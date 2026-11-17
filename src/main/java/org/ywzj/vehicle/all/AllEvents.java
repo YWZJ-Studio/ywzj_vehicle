@@ -9,7 +9,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -260,13 +259,12 @@ public class AllEvents {
             if (server.getTickCount() % AllConfigs.server.serverBroadcastEntitiesInterval.get() == 0) {
                 for (ServerLevel level : server.getAllLevels()) {
                     // 对符合条件的超视距实体进行广播
-                    // 目前仅供雷达使用
                     List<Entity> entities = new ArrayList<>();
                     for (Entity target : level.getEntities().getAll()) {
                         if (!target.isAlive()) {
                             continue;
                         }
-                        if ((target instanceof AbstractVehicle vehicle && !vehicle.isDestroyed())
+                        if (target instanceof AbstractVehicle
                                 || target instanceof MissileEntity
                                 || target instanceof TargetObstruction
                                 || target instanceof RadarMarkerEntity
@@ -275,28 +273,7 @@ public class AllEvents {
                             entities.add(target);
                         }
                     }
-                    if (entities.isEmpty()) {
-                        continue;
-                    }
-                    ServerBroadcastEntities serverBroadcastEntities = new ServerBroadcastEntities();
-                    serverBroadcastEntities.entities = new ArrayList<>();
-                    for (Entity target : entities) {
-                        CompoundTag data = new CompoundTag();
-                        if (target instanceof RemoteTickEntity targetRemoteTickEntity) {
-                            targetRemoteTickEntity.writeData(data);
-                        }
-                        serverBroadcastEntities.entities.add(new ServerBroadcastEntities.BroadcastEntity(target.getId(),
-                                EntityType.getKey(target.getType()),
-                                target.position(),
-                                target.getDeltaMovement(),
-                                data));
-                    }
-                    for (ServerPlayer player : level.players()) {
-                        Entity vehicle = player.getVehicle();
-                        if (vehicle instanceof AbstractVehicle) {
-                            PacketDistributor.sendToPlayer(player, serverBroadcastEntities);
-                        }
-                    }
+                    ServerBroadcastEntities.broadcast(level, entities);
                 }
             }
         }
