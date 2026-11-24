@@ -156,7 +156,8 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         }
 
         float powerScale = getSuspensionPowerScale();
-        int throttle = (controlUnit.forward ? 1 : 0) - (controlUnit.backward ? 1 : 0);
+        int throttle = controlUnit.holdGear ? Integer.signum(getGear())
+                : (controlUnit.forward ? 1 : 0) - (controlUnit.backward ? 1 : 0);
         int steering = (controlUnit.right ? 1 : 0) - (controlUnit.left ? 1 : 0);
         float turnSpeed = Mth.approach(getTurnSpeed(), steering * maxTurn * powerScale, turnAcceleration * powerScale);
         Vec3 heading = VectorUtil.rotToVec(0, getYRot());
@@ -204,7 +205,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         double gauge = leftTrackPivot.x - rightTrackPivot.x;
         float turn = powerScale > 0 && gauge > 1.0E-5 ? turnSpeed : 0;
         float maxMeanSpeed = Math.abs(applyThrottle(meanSpeed, throttle, powerScale));
-        if (throttle == 0 && steering != 0 && turn != 0 && outerSpeed >= 0) {
+        if (!controlUnit.holdGear && throttle == 0 && steering != 0 && turn != 0 && outerSpeed >= 0) {
             // 仅打方向时，外履带也能带动车辆从静止起转。
             float pivotSpeed = Math.min(maxSpeedForward, (float) (Math.toRadians(maxTurn * powerScale) * gauge));
             if (outerSpeed < pivotSpeed) {
@@ -235,30 +236,34 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
             drive = travel.add(offset.subtract(offset.yRot((float) -yaw)));
             setYRot(getYRot() + yawDegrees);
         }
-        lastSingleFlowDrive = new Vec3(drive.x, 0, drive.z);
         Vec3 movement = new Vec3(drive.x, velocity.y, drive.z);
         boolean poweredDrive = powerScale > 0 && (throttle != 0 || (steering != 0 && turn != 0 && outerSpeed > 0));
-        applyDriveMovement(movement, meanSpeed, Math.signum(turn) * brake * maxTurn, poweredDrive);
+        movement = applyDriveMovement(movement, meanSpeed, Math.signum(turn) * brake * maxTurn, poweredDrive);
+        lastSingleFlowDrive = new Vec3(movement.x, 0, movement.z);
     }
 
     private float applyThrottle(float forwardSpeed, int throttle, float powerScale) {
-        if (throttle > 0) {
-            forwardSpeed = forwardSpeed < 0 ? Math.min(0, forwardSpeed + brakeAcceleration)
-                    : forwardSpeed + forwardAcceleration * powerScale;
-        } else if (throttle < 0) {
-            forwardSpeed = forwardSpeed > 0 ? Math.max(0, forwardSpeed - brakeAcceleration)
-                    : forwardSpeed - backwardAcceleration * powerScale;
+        if (throttle == 0) return forwardSpeed;
+        if (forwardSpeed * throttle < 0) {
+            return Mth.approach(forwardSpeed, 0, brakeAcceleration * (controlUnit.holdGear ? powerScale : 1));
         }
-        return Mth.clamp(forwardSpeed, -maxSpeedBackward, maxSpeedForward);
+        float limit = driveSpeedLimit(throttle > 0);
+        if (Math.abs(forwardSpeed) >= limit) return forwardSpeed;
+        float acceleration = throttle > 0 ? forwardAcceleration : backwardAcceleration;
+        return Mth.approach(forwardSpeed, throttle * limit, acceleration * powerScale);
     }
 
-    private void applyDriveMovement(Vec3 movement, float forwardSpeed, float turnSpeed, boolean poweredDrive) {
-        if (poweredDrive && movement.horizontalDistanceSqr() > 0) {
-            movement = compensateDriveFriction(movement);
-        }
-        setDeltaMovement(movement);
+    private float driveSpeedLimit(boolean forward) {
+        if (controlUnit.holdGear) return Math.abs(manualTargetSpeed(maxSpeedForward, maxSpeedBackward));
+        return forward ? maxSpeedForward : maxSpeedBackward;
+    }
+
+    private Vec3 applyDriveMovement(Vec3 movement, float forwardSpeed, float turnSpeed, boolean poweredDrive) {
+        boolean compensateFriction = poweredDrive && Math.abs(forwardSpeed) <= driveSpeedLimit(forwardSpeed >= 0);
+        setDeltaMovement(compensateFriction && movement.horizontalDistanceSqr() > 0 ? compensateDriveFriction(movement) : movement);
         entityData.set(FORWARD_SPEED, forwardSpeed);
         entityData.set(TURN_SPEED, turnSpeed);
+        return movement;
     }
 
     private Vec3 compensateDriveFriction(Vec3 velocity) {
@@ -273,15 +278,17 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
     protected void tickEngineSpeed() {
         super.tickEngineSpeed();
         float engineSpeed = getEngineSpeed();
-        if (controlUnit.forward || controlUnit.backward || controlUnit.left || controlUnit.right) {
+        boolean forward = controlUnit.holdGear ? getGear() > 0 : controlUnit.forward;
+        boolean backward = controlUnit.holdGear ? getGear() < 0 : controlUnit.backward;
+        if (forward || backward || controlUnit.left || controlUnit.right) {
             if (hasPower()) {
                 Vec3 velocity = getDeltaMovement();
                 Vec3 vehicleDirection = getLookAngle();
                 float angle = (float) Math.toDegrees(VectorUtil.angleBetween(velocity, vehicleDirection));
-                if ((angle < 90 && controlUnit.forward) || (angle > 90 && controlUnit.backward)) {
-                    setEngineSpeed(Mth.clamp(engineSpeed + 1, 0, 100));
+                if ((angle < 90 && forward) || (angle > 90 && backward)) {
+                    setEngineSpeed(Mth.clamp(engineSpeed + 1, 0, driveEngineSpeedLimit()));
                 } else if (controlUnit.left || controlUnit.right) {
-                    setEngineSpeed(Mth.clamp(engineSpeed + 2, 0, 100));
+                    setEngineSpeed(Mth.clamp(engineSpeed + 2, 0, driveEngineSpeedLimit()));
                 } else {
                     setEngineSpeed(Mth.clamp(engineSpeed - 2, 0, 100));
                 }

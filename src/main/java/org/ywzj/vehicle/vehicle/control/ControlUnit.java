@@ -14,6 +14,7 @@ public class ControlUnit {
     private final AbstractVehicle vehicle;
     private LivingEntity operator;
     private int operatorId;
+    public boolean holdGear;
     public boolean forward;
     public boolean backward;
     public boolean left;
@@ -59,6 +60,7 @@ public class ControlUnit {
     }
 
     public void reset() {
+        holdGear = false;
         forward = false;
         backward = false;
         left = false;
@@ -103,6 +105,9 @@ public class ControlUnit {
             if (entity instanceof AbstractVehicle vehicle) {
                 if (ctxSupplier.get().getSender() != vehicle.controlUnit.operator) {
                     return;
+                }
+                if (message.forward || message.backward) {
+                    vehicle.controlUnit.holdGear = false;
                 }
                 vehicle.controlUnit.forward = message.forward;
                 vehicle.controlUnit.backward = message.backward;

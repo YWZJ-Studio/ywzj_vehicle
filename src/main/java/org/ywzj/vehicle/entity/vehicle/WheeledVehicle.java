@@ -140,21 +140,35 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         }
 
         // 前后控制
-        Vec3 propulsiveForce = Vec3.ZERO;
-        if (controlUnit.forward) {
+        Vec3 driveAcceleration = Vec3.ZERO;
+        double accelerationPerNewton = PhysicsHelper.accelerationPerTick(1, physicsEngine.physicsInfo.mass);
+        double driveFriction = controlUnit.holdGear && onGround() ? physicsEngine.physicsInfo.friction * accelerationPerNewton : 0;
+        if (controlUnit.holdGear) {
+            if (powerScale > 0 && !handbrake) {
+                Vec3 heading = vehicleDirection.normalize();
+                double speed = velocity.dot(heading);
+                double target = manualTargetSpeed(maxSpeedForward, maxSpeedBackward);
+                if (target != 0 && speed * Math.signum(target) <= Math.abs(target)) {
+                    double force = speed * target < 0 ? brakeForce : (target > 0 ? forwardForce : backwardForce) * powerScale;
+                    double delta = target + Math.signum(target) * driveFriction - speed;
+                    double step = force * accelerationPerNewton;
+                    driveAcceleration = heading.scale(Mth.clamp(delta, -step, step));
+                }
+            }
+        } else if (controlUnit.forward) {
             if (motion != 0 && angle > 90) {
-                propulsiveForce = vehicleDirection.normalize().scale(brakeForce);
+                driveAcceleration = vehicleDirection.normalize().scale(brakeForce * accelerationPerNewton);
             } else {
                 if (motion < maxSpeedForward) {
-                    propulsiveForce = vehicleDirection.normalize().scale(forwardForce * powerScale);
+                    driveAcceleration = vehicleDirection.normalize().scale(forwardForce * powerScale * accelerationPerNewton);
                 }
             }
         } else if (controlUnit.backward) {
             if (motion != 0 && angle < 90) {
-                propulsiveForce = vehicleDirection.normalize().scale(-brakeForce);
+                driveAcceleration = vehicleDirection.normalize().scale(-brakeForce * accelerationPerNewton);
             } else {
                 if (motion < maxSpeedBackward) {
-                    propulsiveForce = vehicleDirection.normalize().scale(-backwardForce * powerScale);
+                    driveAcceleration = vehicleDirection.normalize().scale(-backwardForce * powerScale * accelerationPerNewton);
                 }
             }
         }
@@ -162,7 +176,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         // 失去抓地力
         if (!onGround() && !(isInWater() && canWade)) {
             motion *= 0.33f;
-            propulsiveForce = Vec3.ZERO;
+            driveAcceleration = Vec3.ZERO;
         }
 
         // 速度与转向角度产生转向力，并产生车头偏转
@@ -173,7 +187,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         Vec3 turnAcceleration = turnDirection.normalize().scale(turnStep / 100);
         this.setYRot(this.getYRot() + turnStep);
         // 受力产生加速度
-        Vec3 deltaVelocity = propulsiveForce.scale(PhysicsHelper.accelerationPerTick(1, physicsEngine.physicsInfo.mass)).add(turnAcceleration);
+        Vec3 deltaVelocity = driveAcceleration.add(turnAcceleration);
         velocity = velocity.add(deltaVelocity);
         motion = velocity.length();
         angle = (float) Math.toDegrees(VectorUtil.angleBetween(velocity, vehicleDirection));
@@ -218,13 +232,15 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     protected void tickEngineSpeed() {
         super.tickEngineSpeed();
         float engineSpeed = getEngineSpeed();
-        if (controlUnit.forward || controlUnit.backward) {
+        boolean forward = controlUnit.holdGear ? getGear() > 0 : controlUnit.forward;
+        boolean backward = controlUnit.holdGear ? getGear() < 0 : controlUnit.backward;
+        if (forward || backward) {
             if (hasPower()) {
                 Vec3 velocity = getDeltaMovement();
                 Vec3 vehicleDirection = getLookAngle();
                 float angle = (float) Math.toDegrees(VectorUtil.angleBetween(velocity, vehicleDirection));
-                if ((angle < 90 && controlUnit.forward) || (angle > 90 && controlUnit.backward)) {
-                    setEngineSpeed(Mth.clamp(engineSpeed + 1, 0, 100));
+                if ((angle < 90 && forward) || (angle > 90 && backward)) {
+                    setEngineSpeed(Mth.clamp(engineSpeed + 1, 0, driveEngineSpeedLimit()));
                 } else {
                     setEngineSpeed(Mth.clamp(engineSpeed - 2, 0, 100));
                 }

@@ -113,8 +113,7 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     }
 
     protected void setReloadTime(int reloadTime) {
-        this.reloadTime = reloadTime;
-        if (reloadTime == 0) {
+        if (this.reloadTime > 0 && reloadTime == 0) {
             if (getReloadSound() != null) {
                 Vec3 soundPosition = getWeaponUnit().worldPivotPosition();
                 VehicleSound reloadSound = new VehicleSound(getReloadSound(), soundPosition.subtract(vehicle.position()),
@@ -123,6 +122,7 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
                 reloadSound.play();
             }
         }
+        this.reloadTime = reloadTime;
     }
 
     public boolean isCoolingDown() {

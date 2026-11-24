@@ -21,6 +21,7 @@ public class ModShaders {
     private static ShaderInstance circleShader;
     private static final ResourceLocation OPTICAL_SCOPE_SHADER_LOCATION = YwzjVehicle.modLocation("optical_scope");
     private static ShaderInstance opticalScopeShader;
+    private static final ResourceLocation CUSTOM_SCOPE_SHADER_LOCATION = YwzjVehicle.modLocation("custom_scope");
     private static ShaderInstance customScopeShader;
 
     public static final VertexFormat HUD_CIRCLE = new VertexFormat(
@@ -43,7 +44,7 @@ public class ModShaders {
                 shaderInstance -> opticalScopeShader = shaderInstance
         );
         event.registerShader(
-                new ShaderInstance(event.getResourceProvider(), YwzjVehicle.modLocation("custom_scope"), DefaultVertexFormat.POSITION_TEX),
+                new ShaderInstance(event.getResourceProvider(), CUSTOM_SCOPE_SHADER_LOCATION, DefaultVertexFormat.POSITION_TEX),
                 shaderInstance -> customScopeShader = shaderInstance
         );
     }

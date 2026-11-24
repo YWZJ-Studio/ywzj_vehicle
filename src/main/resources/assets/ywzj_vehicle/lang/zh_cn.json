@@ -35,6 +35,8 @@
   "key.ywzj_vehicle.functional_down.desc": "功能下",
   "key.ywzj_vehicle.functional_left.desc": "功能左",
   "key.ywzj_vehicle.functional_right.desc": "功能右",
+  "key.ywzj_vehicle.shift_down.desc": "减档",
+  "key.ywzj_vehicle.shift_up.desc": "加档",
   "key.ywzj_vehicle.toggle_engine.desc": "引擎开关",
   "key.ywzj_vehicle.toggle_landing_gear.desc": "起落架升降",
   "key.ywzj_vehicle.toggle_airbrake.desc": "减速板开关",
