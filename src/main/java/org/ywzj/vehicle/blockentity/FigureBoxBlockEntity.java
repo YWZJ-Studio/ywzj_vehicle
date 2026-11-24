@@ -1,20 +1,24 @@
 package org.ywzj.vehicle.blockentity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllBlockEntities;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.util.NbtUtil;
 
 import static org.ywzj.vehicle.item.FigureBoxItem.ENTITY_DATA;
 import static org.ywzj.vehicle.item.FigureBoxItem.ENTITY_TYPE;
@@ -37,14 +41,6 @@ public class FigureBoxBlockEntity extends BlockEntity {
         super(AllBlockEntities.FIGURE_BOX_BLOCK_ENTITY.get(), pos, state);
     }
 
-    @Override
-    public AABB getRenderBoundingBox() {
-        AABB baseBox = super.getRenderBoundingBox();
-        return baseBox.inflate(scale + Math.abs(xShift),
-                scale + Math.abs(yShift),
-                scale + Math.abs(zShift));
-    }
-
     public Entity getEntity() {
         return entity;
     }
@@ -65,13 +61,13 @@ public class FigureBoxBlockEntity extends BlockEntity {
 
     private void updateEntity() {
         if (level != null && entityType != null && entityData != null) {
-            if (entity != null && entityType.equals(EntityType.getKey(entity.getType()).toString())) {
+            if (entity != null && entityType.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString())) {
                 return;
             }
-            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(YwzjVehicle.resourceLocation(entityType));
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(YwzjVehicle.resourceLocation(entityType));
             if (type != null) {
-                Entity entity = type.create(level);
-                entity.load(entityData);
+                Entity entity = type.create(level, EntitySpawnReason.LOAD);
+                NbtUtil.loadEntity(entity, entityData);
                 setEntity(entity);
                 if (entity instanceof AbstractVehicle vehicle) {
                     vehicle.initData();
@@ -81,11 +77,12 @@ public class FigureBoxBlockEntity extends BlockEntity {
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    public void saveAdditional(ValueOutput output) {
+        CompoundTag tag = new CompoundTag();
+        super.saveAdditional(output);
         if (entity != null) {
             CompoundTag entityData = new CompoundTag();
-            entity.saveWithoutId(entityData);
+            NbtUtil.saveEntity(entity, entityData);
             tag.putString(ENTITY_TYPE, EntityType.getKey(entity.getType()).toString());
             tag.put(ENTITY_DATA, entityData);
         }
@@ -97,23 +94,25 @@ public class FigureBoxBlockEntity extends BlockEntity {
         tag.putFloat("xRot", xRot);
         tag.putFloat("yRot", yRot);
         tag.putFloat("zRot", zRot);
+        output.store(tag);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    public void loadAdditional(ValueInput input) {
+        CompoundTag tag = NbtUtil.read(input);
+        super.loadAdditional(input);
         if (tag.contains(ENTITY_TYPE) && tag.contains(ENTITY_DATA)) {
-            entityType = tag.getString(ENTITY_TYPE);
-            entityData = tag.getCompound(ENTITY_DATA);
+            entityType = tag.getStringOr(ENTITY_TYPE, "");
+            entityData = tag.getCompoundOrEmpty(ENTITY_DATA);
         }
-        open = tag.getBoolean("open");
-        scale = tag.getFloat("scale");
-        xShift = tag.getFloat("xShift");
-        yShift = tag.getFloat("yShift");
-        zShift = tag.getFloat("zShift");
-        xRot = tag.getFloat("xRot");
-        yRot = tag.getFloat("yRot");
-        zRot = tag.getFloat("zRot");
+        open = tag.getBooleanOr("open", false);
+        scale = tag.getFloatOr("scale", 0F);
+        xShift = tag.getFloatOr("xShift", 0F);
+        yShift = tag.getFloatOr("yShift", 0F);
+        zShift = tag.getFloatOr("zShift", 0F);
+        xRot = tag.getFloatOr("xRot", 0F);
+        yRot = tag.getFloatOr("yRot", 0F);
+        zRot = tag.getFloatOr("zRot", 0F);
         updateEntity();
     }
 
@@ -124,15 +123,13 @@ public class FigureBoxBlockEntity extends BlockEntity {
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        CompoundTag tag = new CompoundTag();
-        saveAdditional(tag);
-        return tag;
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveCustomOnly(registries);
     }
 
     @Override
-    public void handleUpdateTag(CompoundTag tag) {
-        load(tag);
+    public void handleUpdateTag(ValueInput input) {
+        loadAdditional(input);
     }
 
     @Override
@@ -141,8 +138,8 @@ public class FigureBoxBlockEntity extends BlockEntity {
     }
 
     @Override
-    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket packet) {
-        handleUpdateTag(packet.getTag());
+    public void onDataPacket(Connection net, ValueInput input) {
+        handleUpdateTag(input);
     }
 
 }

@@ -1,29 +1,29 @@
 package org.ywzj.vehicle.client.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import com.sighs.apricityui.screen.ApricityScreen;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.apache.commons.lang3.StringUtils;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.ywzj.vehicle.client.render.RenderScene;
+import org.ywzj.vehicle.client.render.util.GuiModelPreview;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientDecorationAction;
 import org.ywzj.vehicle.util.RenderHelper;
 import org.ywzj.vehicle.vehicle.part.DecorationUnit;
 
 import java.util.Locale;
 
-public class DecorationSettingsScreen extends ApricityScreen {
+public class DecorationSettingsScreen extends VehicleAuiScreen {
 
     private static final String TEMPLATE = "screens/decoration_settings.html";
     private final DecorationUnit decorationUnit;
@@ -225,7 +225,7 @@ public class DecorationSettingsScreen extends ApricityScreen {
         update.selfYRot = decorationUnit.selfYRot;
         update.selfZRot = decorationUnit.selfZRot;
         update.offsetFromBone = decorationUnit.offsetFromBone;
-        Channel.CHANNEL.sendToServer(update);
+        ClientPacketDistributor.sendToServer(update);
     }
 
     private void removeDecoration() {
@@ -237,16 +237,16 @@ public class DecorationSettingsScreen extends ApricityScreen {
         }
         update.vehicleId = decorationUnit.getVehicle().getId();
         update.decorationUnitId = decorationUnit.getId();
-        Channel.CHANNEL.sendToServer(update);
+        ClientPacketDistributor.sendToServer(update);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderPreview(graphics);
     }
 
-    private void renderPreview(GuiGraphics graphics) {
+    private void renderPreview(GuiGraphicsExtractor graphics) {
         Bounds bounds = getPreviewBounds();
         if (bounds == null) {
             return;
@@ -256,45 +256,36 @@ public class DecorationSettingsScreen extends ApricityScreen {
         double length = vehicle.getStructureLength();
         float scale = (float) (Math.min(bounds.width(), bounds.height()) * 1.5 / Math.max(length, 3)) * viewScale;
         graphics.enableScissor((int) bounds.left, (int) bounds.top, (int) Math.ceil(bounds.right), (int) Math.ceil(bounds.bottom));
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
         try {
-            poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 512);
-            poseStack.mulPoseMatrix(new Matrix4f().scaling(scale, scale, -scale));
-            poseStack.mulPose(Axis.XP.rotationDegrees(viewRotX));
-            poseStack.mulPose(Axis.YP.rotationDegrees(viewRotY));
-            Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
-            poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
-            EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-            dispatcher.setRenderShadow(false);
-            Lighting.setupForEntityInInventory();
-            float targetScale = decorationUnit.scale;
-            float targetXRotation = decorationUnit.selfXRot;
-            float targetYRotation = decorationUnit.selfYRot;
-            float targetZRotation = decorationUnit.selfZRot;
-            Vec3 targetOffset = decorationUnit.offsetFromBone;
-            decorationUnit.scale = renderScale;
-            decorationUnit.selfXRot = renderXRotation;
-            decorationUnit.selfYRot = renderYRotation;
-            decorationUnit.selfZRot = renderZRotation;
-            decorationUnit.offsetFromBone = renderOffset;
-            try {
-                RenderSystem.runAsFancy(() -> {
-                    dispatcher.render(vehicle, 0, 0, 0, 0, 1.0F, poseStack, graphics.bufferSource(), 15728880);
-                    drawDecorationArrow(poseStack, graphics);
-                });
-                graphics.flush();
-            } finally {
-                decorationUnit.scale = targetScale;
-                decorationUnit.selfXRot = targetXRotation;
-                decorationUnit.selfYRot = targetYRotation;
-                decorationUnit.selfZRot = targetZRotation;
-                decorationUnit.offsetFromBone = targetOffset;
-            }
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 0);
+                poseStack.mulPose(new Matrix4f().scaling(scale, scale, -scale));
+                poseStack.rotate(Axis.XP.rotationDegrees(viewRotX));
+                poseStack.rotate(Axis.YP.rotationDegrees(viewRotY));
+                Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
+                poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
+                float targetScale = decorationUnit.scale;
+                float targetXRotation = decorationUnit.selfXRot;
+                float targetYRotation = decorationUnit.selfYRot;
+                float targetZRotation = decorationUnit.selfZRot;
+                Vec3 targetOffset = decorationUnit.offsetFromBone;
+                decorationUnit.scale = renderScale;
+                decorationUnit.selfXRot = renderXRotation;
+                decorationUnit.selfYRot = renderYRotation;
+                decorationUnit.selfZRot = renderZRotation;
+                decorationUnit.offsetFromBone = renderOffset;
+                try {
+                    RenderScene.entity(poseStack, buffers, vehicle, 1.0F, 15728880);
+                    drawDecorationArrow(poseStack, buffers);
+                } finally {
+                    decorationUnit.scale = targetScale;
+                    decorationUnit.selfXRot = targetXRotation;
+                    decorationUnit.selfYRot = targetYRotation;
+                    decorationUnit.selfZRot = targetZRotation;
+                    decorationUnit.offsetFromBone = targetOffset;
+                }
+            });
         } finally {
-            dispatcherResetShadow();
-            Lighting.setupFor3DItems();
-            poseStack.popPose();
             graphics.disableScissor();
         }
     }
@@ -341,11 +332,7 @@ public class DecorationSettingsScreen extends ApricityScreen {
         return 1.0f - (float) Math.exp(-48.0f * delta);
     }
 
-    private void dispatcherResetShadow() {
-        Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true);
-    }
-
-    private void drawDecorationArrow(PoseStack poseStack, GuiGraphics graphics) {
+    private void drawDecorationArrow(PoseStack poseStack, GeometryBufferSource buffers) {
         if (decorationUnit.offsetFromVehicle == null || decorationUnit.rotation == null) {
             return;
         }
@@ -362,7 +349,7 @@ public class DecorationSettingsScreen extends ApricityScreen {
         poseStack.rotateAround(Axis.YP.rotation(rotation.y), 0, 0, 0);
         poseStack.rotateAround(Axis.XP.rotation(rotation.x), 0, 0, 0);
         poseStack.rotateAround(Axis.ZP.rotation(rotation.z), 0, 0, 0);
-        RenderHelper.renderArrow3D(poseStack, graphics.bufferSource(), 0.15f, 0.3f, 0, 255, 0, 255);
+        RenderHelper.renderArrow3D(poseStack, buffers, 0.15f, 0.3f, 0, 255, 0, 255);
         poseStack.popPose();
     }
 
@@ -379,54 +366,60 @@ public class DecorationSettingsScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalScroll, double delta) {
         Bounds bounds = getPreviewBounds();
         if (bounds != null && bounds.contains(mouseX, mouseY)) {
             viewScale = Mth.clamp(viewScale * (float) Math.pow(1.1, delta), 0.1f, 10.0f);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.mouseScrolled(mouseX, mouseY, horizontalScroll, delta);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         Bounds bounds = getPreviewBounds();
-        if ((button == 0 || button == 1) && bounds != null && bounds.contains(mouseX, mouseY)) {
+        if ((button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) && bounds != null && bounds.contains(mouseX, mouseY)) {
             previewDragging = true;
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (button == 0 && previewDragging) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && previewDragging) {
             viewRotY += (float) dragX;
             viewRotX += (float) dragY;
             return true;
         }
-        if (button == 1 && previewDragging) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT && previewDragging) {
             viewShiftX += (float) dragX;
             viewShiftY += (float) dragY;
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             boolean wasDragging = sliderDragging;
             sliderDragging = false;
             if (wasDragging) {
                 requestServerUpdate();
             }
         }
-        if (previewDragging && (button == 0 || button == 1)) {
+        if (previewDragging && (button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT)) {
             previewDragging = false;
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override

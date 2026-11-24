@@ -13,8 +13,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.all.AllParticleTypes;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -24,15 +22,16 @@ import org.ywzj.vehicle.particle.TrackDustOption;
 import org.ywzj.vehicle.vehicle.structure.OBB;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 
+import java.util.List;
 import java.util.function.Function;
 
 public final class ParticleUtil {
 
-    private static final DustParticleOptions WHITE_DUST = new DustParticleOptions(new Vector3f(1.0F, 1.0F, 1.0F), 3.0F);
+    private static final DustParticleOptions WHITE_DUST = new DustParticleOptions(0xFFFFFF, 3.0F);
 
     public static void spawnWaterSurfaceBubbles(Level level, RandomSource random, VehicleCubeOBB mainCubeOBB) {
         OBB obb = mainCubeOBB.obb();
-        AABB bounds = OBB.toAABB(java.util.List.of(obb));
+        AABB bounds = OBB.toAABB(List.of(obb));
         Vector3f[] axes = obb.getAxes();
         Vector3f extents = obb.extents();
         int minY = Mth.floor(bounds.minY);
@@ -66,9 +65,7 @@ public final class ParticleUtil {
                     }
                     double spawnY = Math.min(worldPoint.y, surfaceY - 0.08);
                     spawnY = Math.max(spawnY, bounds.minY + 0.05);
-                    level.addParticle(ParticleTypes.BUBBLE,
-                            worldPoint.x, spawnY, worldPoint.z,
-                            0, 0.025 + random.nextDouble() * 0.02, 0);
+                    level.addParticle(ParticleTypes.BUBBLE, worldPoint.x, spawnY, worldPoint.z, 0, 0.025 + random.nextDouble() * 0.02, 0);
                     spawned++;
                     break;
                 }
@@ -85,11 +82,7 @@ public final class ParticleUtil {
             for (int i = 0; i < count; i++) {
                 level.addParticle(new SmokeCloudOption(0.3f, 0.3f, 0.3f,
                                 0.0f, 0.0f, 0.0f, 0.7f,
-                                lifetime, startSize, endSize, 0.005f), true,
-                        smokePosition.x, smokePosition.y, smokePosition.z,
-                        velocity.x + (level.random.nextDouble() - 0.5) * 0.05,
-                        velocity.y + (level.random.nextDouble() - 0.5) * 0.05,
-                        velocity.z + (level.random.nextDouble() - 0.5) * 0.05);
+                                lifetime, startSize, endSize, 0.005f), true, false, smokePosition.x, smokePosition.y, smokePosition.z, velocity.x + (level.getRandom().nextDouble() - 0.5) * 0.05, velocity.y + (level.getRandom().nextDouble() - 0.5) * 0.05, velocity.z + (level.getRandom().nextDouble() - 0.5) * 0.05);
             }
         }
     }
@@ -98,8 +91,7 @@ public final class ParticleUtil {
         for (Vec3 position : positions) {
             var surfaceY = EntityUtil.blockSurfaceY(level, position, 0.25);
             if (surfaceY.isPresent()) {
-                level.addParticle(AllParticleTypes.TRACK.get(), true, position.x, surfaceY.getAsDouble() + 0.001, position.z,
-                        trackSize, yaw, 0);
+                level.addParticle(AllParticleTypes.TRACK.get(), true, false, position.x, surfaceY.getAsDouble() + 0.001, position.z, trackSize, yaw, 0);
             }
         }
     }
@@ -129,7 +121,7 @@ public final class ParticleUtil {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public static void spawnSuspensionDust(AbstractVehicle vehicle) {
         for (var suspension : vehicle.getSuspensionUnits()) {
             if (!suspension.isGrounded()) {
@@ -142,7 +134,7 @@ public final class ParticleUtil {
                 int count = Mth.clamp(Mth.ceil(cube.depth / 1.5), 1, 8);
                 for (int sample = 0; sample < count; sample++) {
                     double z = count > 1
-                            ? cube.z + cube.depth * (sample + vehicle.level().random.nextDouble()) / count
+                            ? cube.z + cube.depth * (sample + vehicle.level().getRandom().nextDouble()) / count
                             : rearZ;
                     Vector3f point = transform.rotation().transform(new Vector3f(
                             (float) (cube.x + cube.width / 2), (float) cube.y, (float) z));
@@ -154,11 +146,11 @@ public final class ParticleUtil {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public static void spawnTrackDust(AbstractVehicle vehicle, Vec3... positions) {
         Level level = vehicle.level();
         Vec3 movement = vehicle.getDeltaMovement();
-        RandomSource random = level.random;
+        RandomSource random = level.getRandom();
         float speed = (float) Math.min(movement.length(), 0.5);
         for (Vec3 position : positions) {
             var surfaceY = EntityUtil.blockSurfaceY(level, position, 0.25);
@@ -173,12 +165,11 @@ public final class ParticleUtil {
                 continue;
             }
             if (state.is(BlockTags.SAND) || state.is(BlockTags.SNOW)) {
-                var sprite = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper()
-                        .getBlockModel(state).getParticleIcon();
-                int pixel = sprite.getPixelRGBA(0, random.nextInt(sprite.contents().width()),
+                var sprite = Minecraft.getInstance().getModelManager().getBlockStateModelSet().getParticleMaterial(state, Minecraft.getInstance().level, groundPos).sprite();
+                int pixel = sprite.contents().getOriginalImage().getPixel( random.nextInt(sprite.contents().width()),
                         random.nextInt(sprite.contents().height()));
-                // ABGR 转 RGB。
-                int color = (pixel & 255) << 16 | (pixel & 0xFF00) | (pixel >> 16 & 255);
+                // 新版 NativeImage 直接返回 ARGB。
+                int color = pixel & 0xFFFFFF;
                 float scale = 1 + 7 * speed + (float) Math.random() * 2;
                 float gravity = (float) Math.random() * -0.12f;
                 float randomX = 2 * (random.nextFloat() - 0.5f);
@@ -221,7 +212,7 @@ public final class ParticleUtil {
                 double x = surface.getX() + radius * Math.cos(angle + bias) + random.nextDouble() * 0.5;
                 double y = surface.getY() + 1.3;
                 double z = surface.getZ() + radius * Math.sin(angle + bias) + random.nextDouble() * 0.5;
-                level.addParticle(WHITE_DUST, true, x, y, z, 0, 0, 0);
+                level.addParticle(WHITE_DUST, true, false, x, y, z, 0, 0, 0);
             }
         }
     }
@@ -229,7 +220,7 @@ public final class ParticleUtil {
     public static void spawnWingVortices(Level level, Iterable<Vec3> offsets, Vec3 vehiclePosition, Function<Vec3, Vec3> positionTransform) {
         for (Vec3 offset : offsets) {
             Vec3 position = positionTransform.apply(vehiclePosition.add(offset));
-            level.addParticle(WHITE_DUST, true, position.x, position.y, position.z, 0, 0, 0);
+            level.addParticle(WHITE_DUST, true, false, position.x, position.y, position.z, 0, 0, 0);
         }
     }
 
@@ -246,74 +237,56 @@ public final class ParticleUtil {
                         .subtract(direction.scale(i))
                         .subtract(movement);
                 level.addParticle(new SmokeCloudOption(false, red, green, blue, red, green, blue,
-                                0.5f, 0.1f, 1200, 0.3f, 5f, 0.01f), true,
-                        position.x, position.y, position.z,
-                        random.triangle(0, 0.1f),
-                        random.triangle(0, 0.1f),
-                        random.triangle(0, 0.1f));
+                                0.5f, 0.1f, 1200, 0.3f, 5f, 0.01f), true, false, position.x, position.y, position.z, random.triangle(0, 0.1f), random.triangle(0, 0.1f), random.triangle(0, 0.1f));
             }
         }
     }
 
     public static void spawnMotorcycleDust(Level level, RandomSource random, Vec3 wheelPosition, Vec3 movement, boolean frontWheel) {
-        level.addParticle(new DustSmokeOption(2.5f),
-                wheelPosition.x - movement.x,
-                wheelPosition.y + 0.1,
-                wheelPosition.z - movement.z,
-                movement.x * 0.1,
-                0.02,
-                movement.z * 0.1);
+        level.addParticle(new DustSmokeOption(2.5f), wheelPosition.x - movement.x, wheelPosition.y + 0.1, wheelPosition.z - movement.z, movement.x * 0.1, 0.02, movement.z * 0.1);
         if (random.nextFloat() < 0.5f) {
             return;
         }
         double horizontalSpeedScale = frontWheel ? 0.1 : 0.25;
         double verticalSpeed = frontWheel ? 0.02 : 0.1;
-        level.addParticle(AllParticleTypes.DUST_STONE.get(),
-                wheelPosition.x + random.nextDouble() * 0.1 - movement.x,
-                wheelPosition.y + 0.1,
-                wheelPosition.z + random.nextDouble() * 0.1 - movement.z,
-                movement.x * horizontalSpeedScale + random.nextDouble() * 0.1,
-                verticalSpeed,
-                movement.z * horizontalSpeedScale + random.nextDouble() * 0.1);
+        level.addParticle(AllParticleTypes.DUST_STONE.get(), wheelPosition.x + random.nextDouble() * 0.1 - movement.x, wheelPosition.y + 0.1, wheelPosition.z + random.nextDouble() * 0.1 - movement.z, movement.x * horizontalSpeedScale + random.nextDouble() * 0.1, verticalSpeed, movement.z * horizontalSpeedScale + random.nextDouble() * 0.1);
     }
 
     public static void spawnDestroyedVehicleCloud(Level level, Vec3 center, float vehicleRadius, double vehicleHeight) {
-        double angle = level.random.nextDouble() * Math.PI * 2;
-        float radius = (float) (level.random.nextDouble() * vehicleRadius * 0.3);
+        double angle = level.getRandom().nextDouble() * Math.PI * 2;
+        float radius = (float) (level.getRandom().nextDouble() * vehicleRadius * 0.3);
         double x = center.x + Math.cos(angle) * radius;
-        double y = center.y + (level.random.nextDouble() - 0.5) * Math.max(1, vehicleHeight * 0.25);
+        double y = center.y + (level.getRandom().nextDouble() - 0.5) * Math.max(1, vehicleHeight * 0.25);
         double z = center.z + Math.sin(angle) * radius;
-        float heat = level.random.nextFloat();
+        float heat = level.getRandom().nextFloat();
         float startR = 0.45f + heat * 0.45f;
         float startG = 0.24f + heat * 0.18f;
         float startB = 0.12f + heat * 0.04f;
         float end = 0.06f + heat * 0.08f;
         float size = Math.max(1.5f, vehicleRadius * (0.3f + heat * 0.2f));
-        double vx = Math.cos(angle) * (0.1 + level.random.nextDouble() * 0.08);
-        double vz = Math.sin(angle) * (0.1 + level.random.nextDouble() * 0.08);
-        double vy = vehicleRadius / 30 + level.random.nextDouble() * 0.12;
+        double vx = Math.cos(angle) * (0.1 + level.getRandom().nextDouble() * 0.08);
+        double vz = Math.sin(angle) * (0.1 + level.getRandom().nextDouble() * 0.08);
+        double vy = vehicleRadius / 30 + level.getRandom().nextDouble() * 0.12;
         level.addParticle(new SmokeCloudOption(startR, startG, startB, end, end, end,
-                        (int) (60 + level.random.nextDouble() * 30), size, -0.002f),
-                true, x, y, z, vx, vy, vz);
+                        (int) (60 + level.getRandom().nextDouble() * 30), size, -0.002f), true, false, x, y, z, vx, vy, vz);
     }
 
     public static void spawnDestroyedPartCloud(Level level, Vec3 center, double partDepth) {
-        double angle = level.random.nextDouble() * Math.PI * 2;
-        float radius = (float) (level.random.nextDouble() * partDepth / 2 * 0.5);
+        double angle = level.getRandom().nextDouble() * Math.PI * 2;
+        float radius = (float) (level.getRandom().nextDouble() * partDepth / 2 * 0.5);
         double x = center.x + Math.cos(angle) * radius;
-        double y = center.y + (level.random.nextDouble() - 0.5) * 0.5;
+        double y = center.y + (level.getRandom().nextDouble() - 0.5) * 0.5;
         double z = center.z + Math.sin(angle) * radius;
-        float heat = level.random.nextFloat();
+        float heat = level.getRandom().nextFloat();
         float startR = 0.45f + heat * 0.45f;
         float startG = 0.24f + heat * 0.18f;
         float startB = 0.12f + heat * 0.04f;
         float end = 0.06f + heat * 0.08f;
-        double vx = Math.cos(angle) * (0.02 + level.random.nextDouble() * 0.06);
-        double vz = Math.sin(angle) * (0.02 + level.random.nextDouble() * 0.06);
-        double vy = 0.05 + level.random.nextDouble() * 0.12;
+        double vx = Math.cos(angle) * (0.02 + level.getRandom().nextDouble() * 0.06);
+        double vz = Math.sin(angle) * (0.02 + level.getRandom().nextDouble() * 0.06);
+        double vy = 0.05 + level.getRandom().nextDouble() * 0.12;
         level.addParticle(new SmokeCloudOption(startR, startG, startB, end, end, end,
-                        (int) (40 + level.random.nextDouble() * 20), radius + heat, -0.002f),
-                true, x, y, z, vx, vy, vz);
+                        (int) (40 + level.getRandom().nextDouble() * 20), radius + heat, -0.002f), true, false, x, y, z, vx, vy, vz);
     }
 
     public static void spawnWreckageSmoke(Level level, AABB boundingBox, int count) {
@@ -321,10 +294,10 @@ public final class ParticleUtil {
             double x = Mth.nextDouble(RandomSource.create(), boundingBox.minX, boundingBox.maxX);
             double y = Mth.nextDouble(RandomSource.create(), boundingBox.minY, boundingBox.maxY);
             double z = Mth.nextDouble(RandomSource.create(), boundingBox.minZ, boundingBox.maxZ);
-            double vx = (level.random.nextDouble() - 0.5D) * 0.02D;
-            double vy = level.random.nextDouble() * 0.05D + 0.02D;
-            double vz = (level.random.nextDouble() - 0.5D) * 0.02D;
-            level.addParticle(ParticleTypes.LARGE_SMOKE, true, x, y, z, vx, vy, vz);
+            double vx = (level.getRandom().nextDouble() - 0.5D) * 0.02D;
+            double vy = level.getRandom().nextDouble() * 0.05D + 0.02D;
+            double vz = (level.getRandom().nextDouble() - 0.5D) * 0.02D;
+            level.addParticle(ParticleTypes.LARGE_SMOKE, true, false, x, y, z, vx, vy, vz);
         }
     }
 

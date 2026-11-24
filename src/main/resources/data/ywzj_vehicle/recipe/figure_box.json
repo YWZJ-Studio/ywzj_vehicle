@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "GGG",
+    "GEG",
+    "SSS"
+  ],
+  "key": {
+    "G": "#c:glass_panes",
+    "E": "minecraft:ender_pearl",
+    "S": "#minecraft:wooden_slabs"
+  },
+  "result": {
+    "id": "ywzj_vehicle:figure_box",
+    "count": 1
+  }
+}

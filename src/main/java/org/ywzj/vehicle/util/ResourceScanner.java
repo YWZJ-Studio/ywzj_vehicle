@@ -4,11 +4,12 @@ import com.google.common.collect.Maps;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.util.GsonHelper;
 import org.ywzj.vehicle.YwzjVehicle;
 
 import java.io.IOException;
@@ -37,13 +38,13 @@ public class ResourceScanner {
             }
     );
 
-    private record ParsedResource<T>(ResourceLocation id, ResourceLocation source, T data, Exception error) {
+    private record ParsedResource<T>(Identifier id, Identifier source, T data, Exception error) {
 
-        static <T> ParsedResource<T> success(ResourceLocation id, ResourceLocation source, T data) {
+        static <T> ParsedResource<T> success(Identifier id, Identifier source, T data) {
             return new ParsedResource<>(id, source, data, null);
         }
 
-        static <T> ParsedResource<T> failure(ResourceLocation id, ResourceLocation source, Exception error) {
+        static <T> ParsedResource<T> failure(Identifier id, Identifier source, Exception error) {
             return new ParsedResource<>(id, source, null, error);
         }
 
@@ -58,27 +59,34 @@ public class ResourceScanner {
      * @param pGson Gson实例
      * @return 扫描到的json文件
      */
-    public static Map<ResourceLocation, JsonElement> scanDirectory(ResourceManager pResourceManager, String pName, Gson pGson) {
+    public static Map<Identifier, JsonElement> scanDirectory(ResourceManager pResourceManager, String pName, Gson pGson) {
         return scanDirectory(pResourceManager, FileToIdConverter.json(pName), pGson);
     }
 
-    public static Map<ResourceLocation, JsonElement> scanDirectory(ResourceManager pResourceManager, FileToIdConverter filetoidconverter, Gson pGson) {
+    public static Map<Identifier, JsonElement> scanDirectory(ResourceManager pResourceManager, FileToIdConverter filetoidconverter, Gson pGson) {
         return scanDirectory(pResourceManager, filetoidconverter, pGson, JsonElement.class);
     }
 
-    public static <T> Map<ResourceLocation, T> scanDirectory(ResourceManager pResourceManager,
+    public static <T> Map<Identifier, T> scanDirectory(ResourceManager pResourceManager,
                                                               FileToIdConverter filetoidconverter,
                                                               Gson pGson,
                                                               Class<T> dataClass) {
-        Map<ResourceLocation, T> output = Maps.newHashMap();
+        Map<Identifier, T> output = Maps.newHashMap();
         List<Future<ParsedResource<T>>> futures = new ArrayList<>();
         pGson.getAdapter(dataClass);
-        for (Map.Entry<ResourceLocation, Resource> entry : filetoidconverter.listMatchingResources(pResourceManager).entrySet()) {
-            ResourceLocation resourcelocation = entry.getKey();
-            ResourceLocation id = filetoidconverter.fileToId(resourcelocation);
+        for (Map.Entry<Identifier, Resource> entry : filetoidconverter.listMatchingResources(pResourceManager).entrySet()) {
+            Identifier resourcelocation = entry.getKey();
+            Identifier id = filetoidconverter.fileToId(resourcelocation);
             futures.add(JSON_EXECUTOR.submit(() -> {
                 try (Reader reader = entry.getValue().openAsReader()) {
-                    return ParsedResource.success(id, resourcelocation, GsonHelper.fromJson(pGson, reader, dataClass, true));
+                    // 载具包允许中文注释，不能使用 26.3 强制严格模式的 GsonHelper。
+                    JsonReader jsonReader = new JsonReader(reader);
+                    jsonReader.setStrictness(Strictness.LENIENT);
+                    T data = pGson.getAdapter(dataClass).read(jsonReader);
+                    if (data == null) {
+                        throw new JsonParseException("JSON data was null or empty");
+                    }
+                    return ParsedResource.success(id, resourcelocation, data);
                 } catch (IllegalArgumentException | IOException | JsonParseException exception) {
                     return ParsedResource.failure(id, resourcelocation, exception);
                 }

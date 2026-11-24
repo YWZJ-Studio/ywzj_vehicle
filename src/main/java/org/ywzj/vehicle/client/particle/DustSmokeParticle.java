@@ -1,13 +1,14 @@
 package org.ywzj.vehicle.client.particle;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.*;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.util.RandomSource;
 import org.ywzj.vehicle.particle.DustSmokeOption;
 
-@OnlyIn(Dist.CLIENT)
-public class DustSmokeParticle extends TextureSheetParticle {
+public class DustSmokeParticle extends SingleQuadParticle {
     public static DustSmokeParticleProvider provider(SpriteSet spriteSet) {
         return new DustSmokeParticleProvider(spriteSet);
     }
@@ -19,7 +20,7 @@ public class DustSmokeParticle extends TextureSheetParticle {
             this.spriteSet = spriteSet;
         }
 
-        public Particle createParticle(DustSmokeOption typeIn, ClientLevel worldIn, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed) {
+        public Particle createParticle(DustSmokeOption typeIn, ClientLevel worldIn, double x, double y, double z, double xSpeed, double ySpeed, double zSpeed, RandomSource random) {
             float scale = Math.max(0.01f, typeIn.scale());
             return new DustSmokeParticle(worldIn, x, y, z, xSpeed, ySpeed, zSpeed, scale, this.spriteSet);
         }
@@ -28,7 +29,7 @@ public class DustSmokeParticle extends TextureSheetParticle {
     private final SpriteSet spriteSet;
 
     protected DustSmokeParticle(ClientLevel world, double x, double y, double z, double vx, double vy, double vz, float scale, SpriteSet spriteSet) {
-        super(world, x, y, z);
+        super(world, x, y, z, spriteSet.get(RandomSource.create()));
         this.spriteSet = spriteSet;
         this.setSize(0.35f, 0.35f);
         this.quadSize *= scale;
@@ -42,13 +43,13 @@ public class DustSmokeParticle extends TextureSheetParticle {
     }
 
     @Override
-    public int getLightColor(float partialTick) {
+    public int getLightCoords(float partialTick) {
         return 15728880;
     }
 
     @Override
-    public ParticleRenderType getRenderType() {
-        return ParticleRenderType.PARTICLE_SHEET_LIT;
+    public SingleQuadParticle.Layer getLayer() {
+        return SingleQuadParticle.Layer.TRANSLUCENT;
     }
 
     @Override

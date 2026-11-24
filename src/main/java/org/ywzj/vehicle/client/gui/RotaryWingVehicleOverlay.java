@@ -1,18 +1,16 @@
 package org.ywzj.vehicle.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
-import com.mojang.math.Axis;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 import org.joml.Matrix3f;
+import org.joml.Matrix3x2fStack;
 import org.joml.Quaternionf;
 import org.ywzj.vehicle.client.render.util.Color;
+import org.ywzj.vehicle.client.render.util.GuiGeometry;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.RotaryWingVehicle;
 import org.ywzj.vehicle.util.VehicleHudText;
@@ -20,13 +18,16 @@ import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
 import java.util.Locale;
 
-public class RotaryWingVehicleOverlay implements IGuiOverlay {
+public class RotaryWingVehicleOverlay implements GuiLayer {
 
     private static final float[] GULL_WING = {-11, 0, -6, 0, -3.3f, 4.5f, 0, 0, 3.3f, 4.5f, 6, 0, 11, 0};
     private static final float HUD_LINE_WIDTH = 0.5f;
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        int screenWidth = guiGraphics.guiWidth();
+        int screenHeight = guiGraphics.guiHeight();
         if (!LocalVehiclePlayer.instance.onVehicle()) {
             return;
         }
@@ -42,12 +43,12 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
             renderMainInfo(guiGraphics, centerX, centerY, rotaryWingVehicle);
             renderHeightInfo(guiGraphics, centerX, centerY, rotaryWingVehicle);
             if (viewType == LocalVehiclePlayer.ViewType.THIRD_PERSON || viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
-                PoseStack pose = guiGraphics.pose();
-                pose.pushPose();
+                Matrix3x2fStack pose = guiGraphics.pose();
+                pose.pushMatrix();
                 {
                     if (viewType == LocalVehiclePlayer.ViewType.THIRD_PERSON) {
-                        pose.translate(centerX, centerY, 0);
-                        pose.scale(2, 2, 1);
+                        pose.translate((float) (centerX), (float) (centerY));
+                        pose.scale((float) (2), (float) (2));
                         renderSpeedInfo(guiGraphics, partialTick, 0, 0, rotaryWingVehicle);
                         renderRollInfo(guiGraphics, partialTick, 0, 0, 1f, rotaryWingVehicle, viewType);
                     } else if (viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
@@ -57,7 +58,7 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
                         renderRollInfo(guiGraphics, partialTick, attitudeX, attitudeY, 1f, rotaryWingVehicle, viewType);
                     }
                 }
-                pose.popPose();
+                pose.popMatrix();
             }
         }
     }
@@ -65,7 +66,7 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
     /**
      * 主信息
      */
-    public static void renderMainInfo(GuiGraphics guiGraphics, float centerX, float centerY, RotaryWingVehicle rotaryWingVehicle) {
+    public static void renderMainInfo(GuiGraphicsExtractor guiGraphics, float centerX, float centerY, RotaryWingVehicle rotaryWingVehicle) {
         float leftX = VehicleHudLayout.telemetryX(centerX);
         float leftY = VehicleHudLayout.TELEMETRY_Y;
         int row = VehicleHudLayout.ROW_HEIGHT;
@@ -86,31 +87,31 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
     /**
      * 高度信息
      */
-    public static void renderHeightInfo(GuiGraphics guiGraphics, float centerX, float centerY, RotaryWingVehicle rotaryWingVehicle) {
-        PoseStack pose = guiGraphics.pose();
-        pose.pushPose();
+    public static void renderHeightInfo(GuiGraphicsExtractor guiGraphics, float centerX, float centerY, RotaryWingVehicle rotaryWingVehicle) {
+        Matrix3x2fStack pose = guiGraphics.pose();
+        pose.pushMatrix();
         try {
-            pose.translate(VehicleHudLayout.varioX(centerX) - 10, centerY - 36, 0);
+            pose.translate((float) (VehicleHudLayout.varioX(centerX) - 10), (float) (centerY - 36));
             for (int step = 0; step < 17; step++) {
                 float y = step * 4.5f;
-                drawHudPolyline(pose, step % 4 == 0 ? 0 : 6.5f, y, 10, y);
+                drawHudPolyline(guiGraphics, step % 4 == 0 ? 0 : 6.5f, y, 10, y);
             }
-            drawHudPolyline(pose, 10, 36, 10, 72);
+            drawHudPolyline(guiGraphics, 10, 36, 10, 72);
 
             float offsetY = (float) Mth.clamp(36 * rotaryWingVehicle.getDeltaMovement().y, -36, 36);
-            pose.translate(13, 36 - offsetY, 0);
-            drawHudPolyline(pose, 0, 0, 6, -2, 6, 2, 0, 0);
+            pose.translate((float) (13), (float) (36 - offsetY));
+            drawHudPolyline(guiGraphics, 0, 0, 6, -2, 6, 2, 0, 0);
             VehicleHudText.drawString(guiGraphics, String.format(Locale.ROOT, "%.1f m/s", rotaryWingVehicle.getDeltaMovement().y * 20),
                     12, -7, Color.GREEN);
         } finally {
-            pose.popPose();
+            pose.popMatrix();
         }
     }
 
     /**
      * 速度信息
      */
-    public static void renderSpeedInfo(GuiGraphics guiGraphics, float partialTick, float centerX, float centerY, RotaryWingVehicle rotaryWingVehicle) {
+    public static void renderSpeedInfo(GuiGraphicsExtractor guiGraphics, float partialTick, float centerX, float centerY, RotaryWingVehicle rotaryWingVehicle) {
         Quaternionf q = new Quaternionf();
         q.rotateY((float) Math.toRadians(-Mth.lerp(partialTick, rotaryWingVehicle.yRotO, rotaryWingVehicle.getYRot())))
                 .rotateX((float) Math.toRadians(Mth.lerp(partialTick, rotaryWingVehicle.xRotO, rotaryWingVehicle.getXRot())))
@@ -127,50 +128,45 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
             return;
         }
         float arrowLength = (float) Math.min(30, 15 * planarSpeed / rotaryWingVehicle.maxAirSpeed);
-        PoseStack pose = guiGraphics.pose();
-        pose.pushPose();
+        Matrix3x2fStack pose = guiGraphics.pose();
+        pose.pushMatrix();
         try {
-            pose.translate(centerX, centerY, 0);
-            pose.mulPose(Axis.ZP.rotation((float) Math.atan2(-v.x, v.z)));
+            pose.translate((float) (centerX), (float) (centerY));
+            pose.rotate((float) Math.atan2(-v.x, v.z));
             float headLength = 1.5f;
-            drawHudPolyline(pose, 0, 0, 0, -arrowLength);
-            drawHudPolyline(pose, -headLength * 0.5f, -arrowLength + headLength,
+            drawHudPolyline(guiGraphics, 0, 0, 0, -arrowLength);
+            drawHudPolyline(guiGraphics, -headLength * 0.5f, -arrowLength + headLength,
                     0, -arrowLength, headLength * 0.5f, -arrowLength + headLength);
         } finally {
-            pose.popPose();
+            pose.popMatrix();
         }
     }
 
     /**
      * 滚转信息
      */
-    public static void renderRollInfo(GuiGraphics guiGraphics, float partialTick, float centerX, float centerY, float scale, AbstractVehicle vehicle, LocalVehiclePlayer.ViewType viewType) {
-        PoseStack pose = guiGraphics.pose();
-        pose.pushPose();
+    public static void renderRollInfo(GuiGraphicsExtractor guiGraphics, float partialTick, float centerX, float centerY, float scale, AbstractVehicle vehicle, LocalVehiclePlayer.ViewType viewType) {
+        Matrix3x2fStack pose = guiGraphics.pose();
+        pose.pushMatrix();
         {
-            pose.translate(centerX, centerY, 0);
-            pose.scale(scale, scale, scale);
+            pose.translate((float) (centerX), (float) (centerY));
+            pose.scale((float) (scale), (float) (scale));
             if (viewType == LocalVehiclePlayer.ViewType.THIRD_PERSON) {
-                drawHudPolyline(pose, -17, 0, -12, 0);
-                drawHudPolyline(pose, 12, 0, 17, 0);
-                pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(partialTick, vehicle.zRotO, vehicle.getZRot())));
-                drawHudPolyline(pose, GULL_WING);
+                drawHudPolyline(guiGraphics, -17, 0, -12, 0);
+                drawHudPolyline(guiGraphics, 12, 0, 17, 0);
+                pose.rotate((float) Math.toRadians(Mth.lerp(partialTick, vehicle.zRotO, vehicle.getZRot())));
+                drawHudPolyline(guiGraphics, GULL_WING);
             } else if (viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
-                pose.pushPose();
+                pose.pushMatrix();
                 {
                     float arrowSize = 6.0f;
-                    RenderSystem.enableBlend();
-                    RenderSystem.defaultBlendFunc();
-                    RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                    BufferBuilder buf = Tesselator.getInstance().getBuilder();
-                    buf.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                    buf.vertex(pose.last().pose(), -19, 0, 0).color(0, 255, 0, 255).endVertex();
-                    buf.vertex(pose.last().pose(), -19 -arrowSize / 2, -arrowSize / 2, 0).color(0, 255, 0, 255).endVertex();
-                    buf.vertex(pose.last().pose(), -19 -arrowSize / 2, arrowSize / 2, 0).color(0, 255, 0, 255).endVertex();
-                    Tesselator.getInstance().end();
-                    RenderSystem.disableBlend();
+                    GuiGeometry buf = new GuiGeometry(guiGraphics, GuiGeometry.Mode.TRIANGLES);
+                    buf.addVertex(-19, 0, 0).setColor(0, 255, 0, 255);
+                    buf.addVertex(-19 -arrowSize / 2, -arrowSize / 2, 0).setColor(0, 255, 0, 255);
+                    buf.addVertex(-19 -arrowSize / 2, arrowSize / 2, 0).setColor(0, 255, 0, 255);
+                    buf.submit();
                 }
-                pose.popPose();
+                pose.popMatrix();
                 double xRot = Mth.wrapDegrees(-Mth.lerp(partialTick, vehicle.xRotO, vehicle.getXRot()));
                 int range = 50;
                 float interval = 5;
@@ -179,15 +175,11 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
                 double value = xRot + range / gap * interval;
                 int rot = (int) (Math.floor(value / interval) * interval);
                 double mod = ((xRot % interval) + interval) % interval;
-                pose.mulPose(Axis.ZP.rotationDegrees(-Mth.lerp(partialTick, vehicle.zRotO, vehicle.getZRot())));
-                pose.translate(0, mod / interval * gap, 0);
-                float hudScale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT;
-                guiGraphics.enableScissor((int) ((centerX - 56 * scale) * hudScale),
-                        (int) ((centerY - 32 * scale) * hudScale),
-                        (int) ((centerX + 56 * scale) * hudScale),
-                        (int) ((centerY + 32 * scale) * hudScale));
+                guiGraphics.enableScissor(-56, -32, 56, 32);
+                pose.rotate((float) Math.toRadians(-Mth.lerp(partialTick, vehicle.zRotO, vehicle.getZRot())));
+                pose.translate((float) (0), (float) (mod / interval * gap));
                 while (baseY <= range) {
-                    drawHudLines(pose, 4,
+                    drawHudLines(guiGraphics, 4,
                             -17, baseY, -13, baseY, -12, baseY, -8, baseY, -7, baseY, -3, baseY,
                             3, baseY, 7, baseY, 8, baseY, 12, baseY, 13, baseY, 17, baseY);
                     VehicleHudText.drawCenteredString(guiGraphics, rot + "", 32, baseY - 6, Color.GREEN);
@@ -197,23 +189,19 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
                 guiGraphics.disableScissor();
             }
         }
-        pose.popPose();
+        pose.popMatrix();
     }
 
     public static String secondsToHms(float seconds) {
         return VehicleHudText.secondsToHms(seconds);
     }
 
-    private static void drawHudPolyline(PoseStack pose, float... points) {
-        drawHudLines(pose, 2, points);
+    private static void drawHudPolyline(GuiGraphicsExtractor guiGraphics, float... points) {
+        drawHudLines(guiGraphics, 2, points);
     }
 
-    private static void drawHudLines(PoseStack pose, int stride, float... points) {
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder buf = Tesselator.getInstance().getBuilder();
-        buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+    private static void drawHudLines(GuiGraphicsExtractor guiGraphics, int stride, float... points) {
+        GuiGeometry buf = new GuiGeometry(guiGraphics, GuiGeometry.Mode.QUADS);
         for (int i = 0; i + 3 < points.length; i += stride) {
             float x1 = points[i];
             float y1 = points[i + 1];
@@ -227,13 +215,12 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
             }
             float nx = -dy / length * HUD_LINE_WIDTH / 2;
             float ny = dx / length * HUD_LINE_WIDTH / 2;
-            buf.vertex(pose.last().pose(), x1 - nx, y1 - ny, 0).color(0, 255, 0, 255).endVertex();
-            buf.vertex(pose.last().pose(), x1 + nx, y1 + ny, 0).color(0, 255, 0, 255).endVertex();
-            buf.vertex(pose.last().pose(), x2 + nx, y2 + ny, 0).color(0, 255, 0, 255).endVertex();
-            buf.vertex(pose.last().pose(), x2 - nx, y2 - ny, 0).color(0, 255, 0, 255).endVertex();
+            buf.addVertex(x1 - nx, y1 - ny, 0).setColor(0, 255, 0, 255);
+            buf.addVertex(x1 + nx, y1 + ny, 0).setColor(0, 255, 0, 255);
+            buf.addVertex(x2 + nx, y2 + ny, 0).setColor(0, 255, 0, 255);
+            buf.addVertex(x2 - nx, y2 - ny, 0).setColor(0, 255, 0, 255);
         }
-        Tesselator.getInstance().end();
-        RenderSystem.disableBlend();
+        buf.submit();
     }
 
 }

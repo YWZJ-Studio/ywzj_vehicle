@@ -2,7 +2,7 @@ package org.ywzj.vehicle.custom.part.data;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockBone;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.vehicle.pojo.DefenseStats;
 import org.ywzj.vehicle.vehicle.pojo.PassengerPose;
@@ -34,7 +34,7 @@ public class PartUnitData {
     protected float ownerRenderScale = 1.0F;
     protected Vec3 pivotOffset = Vec3.ZERO;
     protected boolean renderModel;
-    protected ResourceLocation displayId;
+    protected Identifier displayId;
     protected Vec3 displayOffset;
     protected List<String> subPartUnitIds;
     protected VehicleCubeGroup structureGroup;
@@ -190,7 +190,7 @@ public class PartUnitData {
         return renderModel;
     }
 
-    public ResourceLocation getDisplayId() {
+    public Identifier getDisplayId() {
         return displayId;
     }
 

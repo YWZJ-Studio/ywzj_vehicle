@@ -1,22 +1,24 @@
 package org.ywzj.vehicle.client.particle;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.*;
-import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.RandomSource;
 import org.ywzj.vehicle.particle.TrackDustOption;
 
-@OnlyIn(Dist.CLIENT)
-public class TrackDustParticle extends TextureSheetParticle {
+// 仅客户端使用。
+public class TrackDustParticle extends SingleQuadParticle {
 
     private final SpriteSet sprites;
 
     protected TrackDustParticle(ClientLevel level, double x, double y, double z,
                                 double vx, double vy, double vz,
                                 TrackDustOption option, SpriteSet sprites) {
-        super(level, x, y, z);
+        super(level, x, y, z, sprites.get(RandomSource.create()));
         this.sprites = sprites;
         setSize(0.4f, 0.4f);
         quadSize *= option.scale();
@@ -47,14 +49,14 @@ public class TrackDustParticle extends TextureSheetParticle {
     }
 
     @Override
-    public int getLightColor(float partialTick) {
+    public int getLightCoords(float partialTick) {
         BlockPos pos = BlockPos.containing(x, y + 1, z);
-        return level.isLoaded(pos) ? LevelRenderer.getLightColor(level, pos) : 0;
+        return level.isLoaded(pos) ? LightCoordsUtil.getLightCoords(level, pos) : 0;
     }
 
     @Override
-    public ParticleRenderType getRenderType() {
-        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+    public SingleQuadParticle.Layer getLayer() {
+        return SingleQuadParticle.Layer.TRANSLUCENT;
     }
 
     public static class Provider implements ParticleProvider<TrackDustOption> {
@@ -67,7 +69,7 @@ public class TrackDustParticle extends TextureSheetParticle {
 
         @Override
         public Particle createParticle(TrackDustOption option, ClientLevel level,
-                                       double x, double y, double z, double vx, double vy, double vz) {
+                                       double x, double y, double z, double vx, double vy, double vz, RandomSource random) {
             return new TrackDustParticle(level, x, y, z, vx, vy, vz, option, sprites);
         }
 

@@ -1,18 +1,18 @@
 package org.ywzj.vehicle.client.render.entity.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+import org.ywzj.vehicle.client.render.entity.ModelEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
@@ -22,14 +22,14 @@ import org.ywzj.vehicle.vehicle.part.PartUnit;
 import java.util.ArrayList;
 import java.util.List;
 
-public class VehiclePartRender extends EntityRenderer<VehiclePart> {
+public class VehiclePartRender extends ModelEntityRenderer<VehiclePart> {
 
     public VehiclePartRender(EntityRendererProvider.Context pContext) {
         super(pContext);
     }
 
     @Override
-    public void render(VehiclePart part, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, MultiBufferSource bufferSource, int pPackedLight) {
+    public void render(VehiclePart part, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, GeometryBufferSource bufferSource, int pPackedLight) {
         VehicleRender.renderHitbox(part, pPoseStack, bufferSource);
         VehicleDisplay<?, ?> display = ClientAssetsManager.INSTANCE.getVehicleDisplay(part.getDisplayId()).orElse(null);
         if (display == null || display.getModel() == null || display.getTexture() == null) {
@@ -54,9 +54,9 @@ public class VehiclePartRender extends EntityRenderer<VehiclePart> {
         }
         int modelLight = pPackedLight;
         if (part.isDestroyed()) {
-            int blockLight = (int) (LightTexture.block(pPackedLight) / 1.5f);
-            int skyLight = (int) (LightTexture.sky(pPackedLight) / 1.5f);
-            modelLight = LightTexture.pack(blockLight, skyLight);
+            int blockLight = (int) (LightCoordsUtil.block(pPackedLight) / 1.5f);
+            int skyLight = (int) (LightCoordsUtil.sky(pPackedLight) / 1.5f);
+            modelLight = LightCoordsUtil.pack(blockLight, skyLight);
         }
         List<BoneState> hiddenBones = new ArrayList<>();
         for (String excludedBoneName : part.getExcludedBoneNames()) {
@@ -73,7 +73,7 @@ public class VehiclePartRender extends EntityRenderer<VehiclePart> {
             Vec3 bottom = part.getBottomOffset();
             pPoseStack.translate(-bottom.x, -bottom.y, -bottom.z);
             modelInstance.renderSingleBone(pPoseStack, boneIndex, bufferSource,
-                    RenderType.entityCutout(display.getTexture()),
+                    RenderTypes.entityCutout(display.getTexture()),
                     BedrockModelRenderTypes.polyMeshCutout(display.getTexture()),
                     modelLight, OverlayTexture.NO_OVERLAY,
                      1.0F, 1.0F, 1.0F, 1.0F, false);
@@ -84,7 +84,7 @@ public class VehiclePartRender extends EntityRenderer<VehiclePart> {
     }
 
     @Override
-    public ResourceLocation getTextureLocation(@NotNull VehiclePart pEntity) {
+    public Identifier getTextureLocation(@NotNull VehiclePart pEntity) {
         return null;
     }
 

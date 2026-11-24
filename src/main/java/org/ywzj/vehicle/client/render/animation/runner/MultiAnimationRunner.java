@@ -7,7 +7,7 @@ import com.maydaymemory.mae.basic.Pose;
 import com.maydaymemory.mae.control.runner.AnimationRunner;
 import com.maydaymemory.mae.control.runner.IAnimationState;
 import com.maydaymemory.mae.control.runner.PlayingState;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.client.render.animation.util.PoseBlenders;
 
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -60,9 +60,9 @@ public class MultiAnimationRunner<T extends Animation> {
         return blendedPose != null ? blendedPose : DummyPose.INSTANCE;
     }
 
-    public void clip(String channelName, Consumer<Iterable<Keyframe<ResourceLocation>>> consumer) {
+    public void clip(String channelName, Consumer<Iterable<Keyframe<Identifier>>> consumer) {
         for (AnimationRunner runner : animationRunners) {
-            Iterable<Keyframe<ResourceLocation>> clip = runner.clip(channelName);
+            Iterable<Keyframe<Identifier>> clip = runner.clip(channelName);
             if (clip != null) {
                 consumer.accept(clip);
             }

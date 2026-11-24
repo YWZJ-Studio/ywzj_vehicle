@@ -4,12 +4,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
@@ -45,7 +45,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
 
     public record BounceResult(Vec3 location, Vec3 deltaMovement) {}
 
-    public GrenadeEntity(EntityType<? extends Projectile> type, Level level, ResourceLocation weaponId) {
+    public GrenadeEntity(EntityType<? extends Projectile> type, Level level, Identifier weaponId) {
         super(type, level, weaponId);
     }
 
@@ -54,12 +54,12 @@ public abstract class GrenadeEntity extends AmmoEntity {
     }
 
     @Override
-    protected void defineSynchedData() {
-        this.getEntityData().define(EXPLODED, false);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(EXPLODED, false);
     }
 
     @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
         super.writeSpawnData(buffer);
         buffer.writeDouble(this.getDeltaMovement().x);
         buffer.writeDouble(this.getDeltaMovement().y);
@@ -68,7 +68,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf additionalData) {
+    public void readSpawnData(RegistryFriendlyByteBuf additionalData) {
         super.readSpawnData(additionalData);
         this.setDeltaMovement(
                 additionalData.readDouble(),
@@ -119,7 +119,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
         super.tick();
         var result = this.doMultiBounce(this.getDeltaMovement());
 
-        this.checkInsideBlocks();
+        this.applyEffectsFromBlocks(position(), position());
 
         Vec3 vec3 = result.deltaMovement();
         double x = result.location().x();
@@ -227,7 +227,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
                 Entity entity = entityResult.getEntity();
                 if (entity == this.getOwner() || entity == this.vehicle) break;
 
-                Direction direction = Direction.getNearest(endVecOffset.x(), endVecOffset.y(), endVecOffset.z()).getOpposite();
+                Direction direction = Direction.getApproximateNearest(endVecOffset).getOpposite();
                 Vec3 hit = hitResult.getLocation();
                 start = start.lerp(hit, 0.8);
                 Vec3 rest = end.subtract(start);
@@ -291,11 +291,16 @@ public abstract class GrenadeEntity extends AmmoEntity {
         return pDistance < d0 * d0;
     }
 
-    public float getGravity() {
+    @Override
+    protected double getDefaultGravity() {
+        return getGrenadeGravity();
+    }
+
+    public float getGrenadeGravity() {
         return gravity;
     }
 
-    public void setGravity(float gravity) {
+    public void setGrenadeGravity(float gravity) {
         this.gravity = gravity;
     }
 
@@ -349,7 +354,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
 
     public void renderTailParticle() {
         if (this.getTailParticle() != null) {
-            this.level().addParticle(this.getTailParticle(), true, this.getX(), this.getY() + 0.1, this.getZ(), 0.0D, 0.01D, 0.0D);
+            this.level().addParticle(this.getTailParticle(), true, false, this.getX(), this.getY() + 0.1, this.getZ(), 0.0D, 0.01D, 0.0D);
         }
     }
 

@@ -1,15 +1,14 @@
 package org.ywzj.vehicle.client.gui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import org.joml.Matrix3x2fStack;
 import org.ywzj.vehicle.client.render.util.Color;
 import org.ywzj.vehicle.client.render.util.GuiHelper;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
@@ -27,7 +26,7 @@ import org.ywzj.vehicle.vehicle.weapon.VehicleMultiWeapons;
 
 import java.util.Locale;
 
-public class VehicleScopeOverlay implements IGuiOverlay {
+public class VehicleScopeOverlay implements GuiLayer {
 
     private static final float[] CRT_RETICLE_SEGMENTS = {
             -90, 0, -50, 0, 50, 0, 90, 0,
@@ -46,7 +45,10 @@ public class VehicleScopeOverlay implements IGuiOverlay {
     public static int color = Color.GREEN;
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        int screenWidth = guiGraphics.guiWidth();
+        int screenHeight = guiGraphics.guiHeight();
         if (!LocalVehiclePlayer.instance.onVehicle() || LocalVehiclePlayer.instance.viewType != LocalVehiclePlayer.ViewType.SCOPE) {
             return;
         }
@@ -55,20 +57,17 @@ public class VehicleScopeOverlay implements IGuiOverlay {
         renderWeaponEngagementEnvelope(guiGraphics, partialTick, screenWidth, screenHeight, vehicle);
     }
 
-    public void renderCrosshair(GuiGraphics guiGraphics, float partialTick, AbstractVehicle vehicle) {
+    public void renderCrosshair(GuiGraphicsExtractor guiGraphics, float partialTick, AbstractVehicle vehicle) {
         if (vehicle.getOwnOperatorUnit(LocalVehiclePlayer.instance.getPlayer()) instanceof WeaponUnit weaponUnit) {
             if (weaponUnit.getOpticalSightType() == WeaponUnitData.OpticalSightType.OPTICAL_SCOPE) {
                 GuiHelper.drawOpticalScope(guiGraphics, guiGraphics.guiWidth(), guiGraphics.guiHeight());
             }
             Vec3 posO = VectorUtil.worldToScreen(weaponUnit.weaponHitPosO);
             Vec3 pos = VectorUtil.worldToScreen(weaponUnit.weaponHitPos);
-            PoseStack poseStack = guiGraphics.pose();
-            poseStack.pushPose();
+            Matrix3x2fStack poseStack = guiGraphics.pose();
+            poseStack.pushMatrix();
             {
-                poseStack.translate(
-                        Mth.lerp(partialTick, posO.x, pos.x),
-                        Mth.lerp(partialTick, posO.y, pos.y),
-                        0);
+                poseStack.translate((float) (Mth.lerp(partialTick, posO.x, pos.x)), (float) (Mth.lerp(partialTick, posO.y, pos.y)));
                 if (weaponUnit.getOpticalSightType() == WeaponUnitData.OpticalSightType.CRT) {
                     boolean stabilizerOn = weaponUnit.withStabilizer() && !weaponUnit.isDestroyed()
                             && (!weaponUnit.needPower || vehicle.hasPower());
@@ -83,64 +82,63 @@ public class VehicleScopeOverlay implements IGuiOverlay {
                     }
                 }
             }
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
     }
 
-    private static void renderCrtReticle(GuiGraphics guiGraphics, boolean focusLocked) {
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+    private static void renderCrtReticle(GuiGraphicsExtractor guiGraphics, boolean focusLocked) {
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         try {
             float scale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT;
             float halfWidth = Math.max(0.5f, 0.75f / (scale * (float) Minecraft.getInstance().getWindow().getGuiScale()));
-            poseStack.scale(scale, scale, 1);
+            poseStack.scale((float) (scale), (float) (scale));
             renderCrtSegments(guiGraphics, CRT_RETICLE_SEGMENTS, halfWidth);
             if (focusLocked) {
                 renderCrtSegments(guiGraphics, CRT_FOCUS_LOCK_SEGMENTS, halfWidth);
             }
-            guiGraphics.flush();
-        } finally {
-            poseStack.popPose();
+            } finally {
+            poseStack.popMatrix();
         }
     }
 
-    private static void renderCrtSegments(GuiGraphics guiGraphics, float[] segments, float halfWidth) {
-        PoseStack poseStack = guiGraphics.pose();
+    private static void renderCrtSegments(GuiGraphicsExtractor guiGraphics, float[] segments, float halfWidth) {
+        Matrix3x2fStack poseStack = guiGraphics.pose();
         for (int i = 0; i < segments.length; i += 4) {
             float x = segments[i];
             float y = segments[i + 1];
             float dx = segments[i + 2] - x;
             float dy = segments[i + 3] - y;
             float length = (float) Math.hypot(dx, dy);
-            poseStack.pushPose();
+            poseStack.pushMatrix();
             try {
-                poseStack.translate(x, y, 0);
-                poseStack.mulPose(Axis.ZP.rotation((float) Math.atan2(dy, dx)));
-                RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), 0, -halfWidth, length, halfWidth, 0, color);
+                poseStack.translate((float) (x), (float) (y));
+                poseStack.rotate((float) Math.atan2(dy, dx));
+                RenderHelper.fill(guiGraphics, RenderPipelines.GUI, 0, -halfWidth, length, halfWidth, 0, color);
             } finally {
-                poseStack.popPose();
+                poseStack.popMatrix();
             }
         }
     }
 
-    private static void renderSightText(GuiGraphics guiGraphics, String text, float x, float y, boolean centered) {
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+    private static void renderSightText(GuiGraphicsExtractor guiGraphics, String text, float x, float y, boolean centered) {
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         try {
-            poseStack.translate(x, y, 0);
+            poseStack.translate((float) (x), (float) (y));
             float scale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT * 0.9f;
-            poseStack.scale(scale, scale, 1);
+            poseStack.scale((float) (scale), (float) (scale));
             if (centered) {
                 VehicleHudText.drawCenteredString(guiGraphics, text, 0, 0, color);
             } else {
                 VehicleHudText.drawString(guiGraphics, text, 0, 0, color);
             }
         } finally {
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
     }
 
-    public void renderWeaponEngagementEnvelope(GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight, AbstractVehicle vehicle) {
+    public void renderWeaponEngagementEnvelope(GuiGraphicsExtractor guiGraphics, float partialTick, int screenWidth, int screenHeight, AbstractVehicle vehicle) {
         // 射击诸元
         if (vehicle.getOwnOperatorUnit(LocalVehiclePlayer.instance.getPlayer()) instanceof WeaponUnit weaponUnit) {
             weaponUnit.getCurrentWeapon().ifPresent(weapon -> {
@@ -164,14 +162,14 @@ public class VehicleScopeOverlay implements IGuiOverlay {
         }
         int centerX = screenWidth / 2;
         int centerY = screenHeight / 2;
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         {
-            poseStack.translate(centerX, centerY, 0);
+            poseStack.translate((float) (centerX), (float) (centerY));
             if (vehicle.getOwnOperatorUnit(LocalVehiclePlayer.instance.getPlayer()) instanceof WeaponUnit weaponUnit
                     && weaponUnit.getOpticalSightType() == WeaponUnitData.OpticalSightType.CRT) {
                 weaponUnit.getCurrentWeapon().ifPresent(vehicleWeapon -> {
-                    poseStack.scale(0.5f, 0.5f, 0.5f);
+                    poseStack.scale((float) (0.5f), (float) (0.5f));
                     int baseX = 0;
                     int baseY = 140;
                     float yRotRange = weaponUnit.getYRotMax() - weaponUnit.getYRotMin();
@@ -205,26 +203,26 @@ public class VehicleScopeOverlay implements IGuiOverlay {
                 });
             }
         }
-        poseStack.popPose();
+        poseStack.popMatrix();
     }
 
-    private static void drawOpticalSightFrame(GuiGraphics guiGraphics, int left, int right, int top, int bottom, int color) {
+    private static void drawOpticalSightFrame(GuiGraphicsExtractor guiGraphics, int left, int right, int top, int bottom, int color) {
         if (right <= left || bottom <= top) {
             return;
         }
         int horizontal = Math.max(1, (right - left) / 5);
         int vertical = Math.max(1, (bottom - top) / 5);
-        guiGraphics.hLine(left, left + horizontal, top, color);
-        guiGraphics.vLine(left, top, top + vertical, color);
-        guiGraphics.hLine(right - horizontal, right, top, color);
-        guiGraphics.vLine(right, top, top + vertical, color);
-        guiGraphics.hLine(left, left + horizontal, bottom, color);
-        guiGraphics.vLine(left, bottom - vertical, bottom, color);
-        guiGraphics.hLine(right - horizontal, right, bottom, color);
-        guiGraphics.vLine(right, bottom - vertical, bottom, color);
+        guiGraphics.horizontalLine(left, left + horizontal, top, color);
+        guiGraphics.verticalLine(left, top, top + vertical, color);
+        guiGraphics.horizontalLine(right - horizontal, right, top, color);
+        guiGraphics.verticalLine(right, top, top + vertical, color);
+        guiGraphics.horizontalLine(left, left + horizontal, bottom, color);
+        guiGraphics.verticalLine(left, bottom - vertical, bottom, color);
+        guiGraphics.horizontalLine(right - horizontal, right, bottom, color);
+        guiGraphics.verticalLine(right, bottom - vertical, bottom, color);
     }
 
-    private static void drawMissileEngagementFrame(GuiGraphics guiGraphics, int left, int right, int top, int bottom, int color) {
+    private static void drawMissileEngagementFrame(GuiGraphicsExtractor guiGraphics, int left, int right, int top, int bottom, int color) {
         if (right <= left || bottom <= top) {
             return;
         }

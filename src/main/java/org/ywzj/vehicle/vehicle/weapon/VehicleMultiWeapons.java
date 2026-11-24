@@ -1,21 +1,19 @@
 package org.ywzj.vehicle.vehicle.weapon;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.neoforged.neoforge.common.NeoForge;
+import org.jetbrains.annotations.NotNull;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.api.custom.sync.SyncDataSerializers;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
-import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.custom.sync.PartUnitSyncData;
 import org.ywzj.vehicle.custom.weapon.data.BaseVehicleWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -24,10 +22,8 @@ import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeaponData> {
 
@@ -93,16 +89,18 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public boolean doClientShoot() {
         if (!preClientShoot()) {
             return false;
         }
         AbstractVehicleWeapon<?> selected = getSelectedWeapon();
-        if (MinecraftForge.EVENT_BUS.post(new VehicleFireEvent.Pre(vehicle, this, Minecraft.getInstance().player))) {
+        VehicleFireEvent.Pre __fireEvent = new VehicleFireEvent.Pre(vehicle, this, Minecraft.getInstance().player);
+        NeoForge.EVENT_BUS.post(__fireEvent);
+        if (__fireEvent.isCanceled()) {
             return false;
         }
-        if (selected.isCoolingDown()) {
+        if (selected.isCoolingDown() || selected.isReloading()) {
             return false;
         }
         if (!selected.hasAmmo()) {
@@ -115,12 +113,8 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
         } else {
             partUnitIndex = weaponUnit.getParentWeaponUnit() != null ? weaponUnit.getParentWeaponUnit().getIndex() : weaponUnit.getIndex();
         }
-        List<AimContext> aimContexts;
-        if (weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.RIPPLE) {
-            aimContexts = Collections.singletonList(weaponUnit.aimContext());
-        } else if (weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.SALVO || weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.FULL_SALVO) {
-            aimContexts = weaponUnit.aimContexts();
-        } else {
+        List<AimContext> aimContexts = getFiringAimContexts();
+        if (aimContexts.isEmpty()) {
             return false;
         }
         WeaponUnit rootParentWeaponUnit = weaponUnit.getRootParentWeaponUnit();
@@ -139,11 +133,16 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
         });
         selected.lastShootTime = System.currentTimeMillis();
         sendShoot(vehicle, partUnitIndex, getIndex(), aimContexts);
+        refreshFireLoopSound();
         return true;
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    public void refreshFireLoopSound() {
+        getSelectedWeapon().refreshFireLoopSound();
+    }
+
+    @Override
     public void onClientFire() {
         getSelectedWeapon().onClientFire();
     }
@@ -161,6 +160,11 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
     @Override
     public SoundEvent getFireSound() {
         return getSelectedWeapon().getFireSound();
+    }
+
+    @Override
+    public SoundEvent getFireLoopSound() {
+        return getSelectedWeapon().getFireLoopSound();
     }
 
     @Override
@@ -237,48 +241,55 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
         AbstractVehicleWeapon<?> oldWeapon = getSelectedWeapon();
         int oldAmmo = oldWeapon.getRemainAmmo();
 
-        if (oldAmmo > 0 && !vehicle.level().isClientSide()) {
-            ItemStack[] matchingItems = oldWeapon.getData().getReload().getAmmo().getItems();
-            if (matchingItems.length > 0) {
-                AtomicReference<ItemStack> returnStack = new AtomicReference<>(matchingItems[0].copy());
-                returnStack.get().setCount(oldAmmo);
-                vehicle.getCapability(ForgeCapabilities.ITEM_HANDLER).ifPresent(cap -> {
-                    for (int i = 0; i < cap.getSlots(); i++) {
-                        ItemStack stack = cap.getStackInSlot(i);
-                        if (stack.getItem() == AllItems.AMMO_CREATIVE.get()) {
-                            returnStack.set(ItemStack.EMPTY);
-                            return;
-                        }
+        if (oldWeapon.shouldUnloadOnSwitch() && oldAmmo > 0 && !vehicle.level().isClientSide()) {
+            var matchingItem = oldWeapon.getData().getReload().getAmmo().items().findFirst();
+            if (matchingItem.isPresent()) {
+                boolean creative = false;
+                for (int slot = 0; slot < vehicle.getContainerSize(); slot++) {
+                    if (vehicle.getItem(slot).is(AllItems.AMMO_CREATIVE.get())) {
+                        creative = true;
+                        break;
                     }
-                    for (int i = 0; i < cap.getSlots(); i++) {
-                        returnStack.set(cap.insertItem(i, returnStack.get(), false));
-                        if (returnStack.get().isEmpty()) {
-                            break;
-                        }
+                }
+                if (!creative) {
+                    ItemStack remaining = new ItemStack(matchingItem.get(), oldAmmo);
+                    for (int slot = 0; slot < vehicle.getContainerSize() && !remaining.isEmpty(); slot++) {
+                        if (!vehicle.canPlaceItem(slot, remaining)) continue;
+                        ItemStack stored = vehicle.getItem(slot);
+                        if (!stored.isEmpty() && !ItemStack.isSameItemSameComponents(stored, remaining)) continue;
+                        int limit = Math.min(vehicle.getMaxStackSize(), remaining.getMaxStackSize());
+                        int count = Math.min(remaining.getCount(), limit - stored.getCount());
+                        if (count <= 0) continue;
+                        if (stored.isEmpty()) vehicle.setItem(slot, remaining.copyWithCount(count));
+                        else stored.grow(count);
+                        remaining.shrink(count);
+                        vehicle.setChanged();
                     }
-                });
-                if (!returnStack.get().isEmpty()) {
-                    vehicle.spawnAtLocation(returnStack.get());
+                    if (!remaining.isEmpty()) vehicle.spawnAtLocation((ServerLevel) vehicle.level(), remaining);
                 }
             }
         }
 
-        oldWeapon.setRemainAmmo(0);
+        if (oldWeapon.shouldUnloadOnSwitch()) {
+            oldWeapon.setRemainAmmo(0);
+        }
         oldWeapon.reloadTime = 0;
         int size = subWeapons.size();
         selectedIndex = (selectedIndex + (next ? 1 : size - 1)) % size;
-        getSelectedWeapon().setRemainAmmo(0);
+        if (getSelectedWeapon().shouldUnloadOnSwitch()) {
+            getSelectedWeapon().setRemainAmmo(0);
+        }
     }
 
     @Override
-    public CompoundTag serializeNBT() {
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("SelectedIndex", selectedIndex);
         for (int i = 0; i < subWeapons.size(); i++) {
             AbstractVehicleWeapon<?> sub = subWeapons.get(i);
             String subId = sub.getSerializeId();
             if (subId != null) {
-                CompoundTag subData = sub.serializeNBT();
+                CompoundTag subData = sub.serializeNBT(provider);
                 if (!subData.isEmpty()) {
                     tag.put(subId, subData);
                 }
@@ -288,12 +299,12 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
     }
 
     @Override
-    public void deserializeNBT(CompoundTag nbt) {
-        this.selectedIndex = nbt.getInt("SelectedIndex");
+    public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
+        this.selectedIndex = nbt.getIntOr("SelectedIndex", 0);
         for (AbstractVehicleWeapon<?> sub : subWeapons) {
             String subId = sub.getSerializeId();
-            if (subId != null && nbt.contains(subId, Tag.TAG_COMPOUND)) {
-                sub.deserializeNBT(nbt.getCompound(subId));
+            if (subId != null && nbt.contains(subId)) {
+                sub.deserializeNBT(provider, nbt.getCompoundOrEmpty(subId));
             }
         }
     }

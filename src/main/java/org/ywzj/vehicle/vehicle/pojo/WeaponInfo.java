@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.vehicle.pojo;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -13,14 +13,14 @@ public class WeaponInfo {
      */
     @Nullable
     @SerializedName("id")
-    public ResourceLocation id;
+    public Identifier id;
 
     /**
      * 多弹种武器id列表，存在时优先于id，构造为VehicleMultiWeapons
      */
     @Nullable
     @SerializedName("ids")
-    public List<ResourceLocation> ids;
+    public List<Identifier> ids;
 
     /**
      * 子武器站的载具部件ID
@@ -45,7 +45,7 @@ public class WeaponInfo {
     @SerializedName("save_id")
     public String saveId;
 
-    public WeaponInfo(@Nullable ResourceLocation id, @Nullable List<ResourceLocation> ids,
+    public WeaponInfo(@Nullable Identifier id, @Nullable List<Identifier> ids,
                       @Nullable String partUnitId, @Nullable String weaponBayUnitId,
                       boolean secondary, boolean fullSalvo, String saveId) {
         this.id = id;

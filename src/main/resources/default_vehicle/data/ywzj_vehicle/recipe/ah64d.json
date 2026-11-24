@@ -1,0 +1,47 @@
+{
+  "type": "ywzj_vehicle:vehicle_printing",
+  "materials": [
+    {
+      "count": 128,
+      "ingredient": "#c:ingots/iron"
+    },
+    {
+      "count": 96,
+      "ingredient": "#c:ingots/copper"
+    },
+    {
+      "count": 64,
+      "ingredient": "minecraft:redstone"
+    },
+    {
+      "count": 20,
+      "ingredient": "minecraft:glass_pane"
+    },
+    {
+      "count": 8,
+      "ingredient": "minecraft:dispenser"
+    },
+    {
+      "count": 10,
+      "ingredient": "minecraft:diamond"
+    },
+    {
+      "count": 32,
+      "ingredient": "minecraft:gold_ingot"
+    },
+    {
+      "count": 24,
+      "ingredient": "minecraft:lapis_lazuli"
+    }
+  ],
+  "result": {
+    "id": "ywzj_vehicle:vehicle_spawn_item",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "YwzjVehicleId": "ywzj_vehicle:ah64d"
+      }
+    }
+  },
+  "printingTime": 1400
+}

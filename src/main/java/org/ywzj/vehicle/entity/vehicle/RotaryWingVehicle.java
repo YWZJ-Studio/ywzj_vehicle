@@ -2,7 +2,7 @@ package org.ywzj.vehicle.entity.vehicle;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -16,10 +16,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
@@ -29,10 +29,7 @@ import org.ywzj.vehicle.client.render.animation.context.RotaryWingVehicleContext
 import org.ywzj.vehicle.client.resource.vehicle.RotaryWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
-import org.ywzj.vehicle.util.EntityUtil;
-import org.ywzj.vehicle.util.ParticleUtil;
-import org.ywzj.vehicle.util.PhysicsHelper;
-import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.util.*;
 import org.ywzj.vehicle.vehicle.part.DoorUnit;
 import org.ywzj.vehicle.vehicle.part.LandingGearUnit;
 import org.ywzj.vehicle.vehicle.part.RopeUnit;
@@ -43,8 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
-public class RotaryWingVehicle extends AbstractVehicle
-        implements IAnimationEntity<RotaryWingVehicle, RotaryWingVehicleContext> {
+public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEntity<RotaryWingVehicle, RotaryWingVehicleContext> {
 
     public static final EntityDataAccessor<Float> COLLECTIVE_PITCH = SynchedEntityData.defineId(RotaryWingVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> PITCH_INPUT = SynchedEntityData.defineId(RotaryWingVehicle.class, EntityDataSerializers.FLOAT);
@@ -86,6 +82,7 @@ public class RotaryWingVehicle extends AbstractVehicle
     public RotaryWingVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
         this.driverXYRotControl = true;
+        this.renderBeyondRenderDistance = true;
         this.physicsEngine.lockCenterRot = true;
     }
 
@@ -103,24 +100,27 @@ public class RotaryWingVehicle extends AbstractVehicle
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(COLLECTIVE_PITCH, 0f);
-        this.entityData.define(PITCH_INPUT, 0f);
-        this.entityData.define(ROLL_INPUT, 0f);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(COLLECTIVE_PITCH, 0f);
+        builder.define(PITCH_INPUT, 0f);
+        builder.define(ROLL_INPUT, 0f);
     }
 
     @Override
-    public void addAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
+    public void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag compound = new CompoundTag();
+        super.addAdditionalSaveData(output);
         compound.putFloat("CollectivePitch", getCollectivePitch());
+        output.store(compound);
     }
 
     @Override
-    public void readAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
+    public void readAdditionalSaveData(ValueInput input) {
+        CompoundTag compound = NbtUtil.read(input);
+        super.readAdditionalSaveData(input);
         if (compound.contains("CollectivePitch")) {
-            setCollectivePitch(Mth.clamp(compound.getFloat("CollectivePitch"), 0, 100));
+            setCollectivePitch(Mth.clamp(compound.getFloatOr("CollectivePitch", 0F), 0, 100));
         }
         if (landingGear != null) {
             landingGear.setOn(isLandingGearUp());
@@ -128,17 +128,34 @@ public class RotaryWingVehicle extends AbstractVehicle
     }
 
     @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
         super.writeSpawnData(buffer);
         buffer.writeBoolean(isLandingGearUp());
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf buffer) {
+    public void readSpawnData(RegistryFriendlyByteBuf buffer) {
         super.readSpawnData(buffer);
         if (landingGear != null) {
             landingGear.setOn(isLandingGearUp());
         }
+    }
+
+    @Override
+    public CompoundTag serializeDistantRenderData() {
+        CompoundTag data = super.serializeDistantRenderData();
+        data.putFloat("CollectivePitch", getCollectivePitch());
+        data.putFloat("PitchInput", getPitchInput());
+        data.putFloat("RollInput", getRollInput());
+        return data;
+    }
+
+    @Override
+    public void deserializeDistantRenderData(CompoundTag data) {
+        super.deserializeDistantRenderData(data);
+        collectivePitchO = collectivePitch = data.getFloatOr("CollectivePitch", 0);
+        pitchInputO = pitchInput = data.getFloatOr("PitchInput", 0);
+        rollInputO = rollInput = data.getFloatOr("RollInput", 0);
     }
 
     @Override
@@ -397,13 +414,13 @@ public class RotaryWingVehicle extends AbstractVehicle
                     hookPos = new Vec3(hookPos.x, Math.max(cargo.position().y, hookPos.y), hookPos.z);
                 }
                 cargo.teleportTo(hookPos.x, hookPos.y, hookPos.z);
-                cargo.hasImpulse = true;
+                cargo.needsSync = true;
             }
         }
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         super.tickSound();
         float engineSpeed = getPower();
@@ -453,7 +470,7 @@ public class RotaryWingVehicle extends AbstractVehicle
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         super.tickParticle();
         // 飞行扬尘效果
@@ -523,7 +540,7 @@ public class RotaryWingVehicle extends AbstractVehicle
     public void onClientVehicleAction(ClientVehicleAction message, Player player) {
         if (message.toggleLandingGear) {
             if (landingGear == null) {
-                player.displayClientMessage(Component.translatable("tips.no_landing_gear"), true);
+                player.sendOverlayMessage(Component.translatable("tips.no_landing_gear"));
             } else if (hasPower()) {
                 landingGear.setOn(!isLandingGearUp());
             }
@@ -531,10 +548,10 @@ public class RotaryWingVehicle extends AbstractVehicle
         if (message.toggleHoverMode) {
             if (!hoverMode) {
                 hoverMode = true;
-                player.displayClientMessage(Component.translatable("tips.hover_mode_on"), true);
+                player.sendOverlayMessage(Component.translatable("tips.hover_mode_on"));
             } else {
                 hoverMode = false;
-                player.displayClientMessage(Component.translatable("tips.hover_mode_off"), true);
+                player.sendOverlayMessage(Component.translatable("tips.hover_mode_off"));
             }
         }
         super.onClientVehicleAction(message, player);
@@ -715,7 +732,7 @@ public class RotaryWingVehicle extends AbstractVehicle
             if (livingEntity instanceof ServerPlayer serverPlayer) {
                 serverPlayer.teleportTo(targetPos.x, targetPos.y, targetPos.z);
             } else {
-                livingEntity.moveTo(targetPos.subtract(livingEntity.getDeltaMovement()));
+                livingEntity.snapTo(targetPos.subtract(livingEntity.getDeltaMovement()));
             }
             livingEntity.fallDistance = 0;
         }

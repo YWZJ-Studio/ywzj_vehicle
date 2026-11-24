@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:iron_ingot",
+    "minecraft:gunpowder",
+    "minecraft:gunpowder",
+    "minecraft:redstone"
+  ],
+  "result": {
+    "id": "ywzj_vehicle:ammo_missile",
+    "count": 4
+  }
+}

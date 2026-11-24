@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.custom.vehicle;
 
 import com.google.gson.JsonElement;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * @param <D> 数据类型
  */
 public record VehicleDataType<D extends BaseVehicleData> (
-        ResourceLocation id,
+        Identifier id,
         DataSerializer<D> dataSerializer
 ) {
     @Nullable
@@ -22,7 +22,7 @@ public record VehicleDataType<D extends BaseVehicleData> (
     }
 
     @NotNull
-    public ResourceLocation getId() {
+    public Identifier getId() {
         return id;
     }
 
@@ -33,14 +33,14 @@ public record VehicleDataType<D extends BaseVehicleData> (
     }
 
     public static class Builder<D extends BaseVehicleData> {
-        private ResourceLocation id;
+        private Identifier id;
         private DataSerializer<D> dataSerializer;
 
-        private Builder(ResourceLocation id) {
+        private Builder(Identifier id) {
             this.id = id;
         }
 
-        public static <D extends BaseVehicleData> Builder<D> of(ResourceLocation id) {
+        public static <D extends BaseVehicleData> Builder<D> of(Identifier id) {
             return new Builder<>(id);
         }
 

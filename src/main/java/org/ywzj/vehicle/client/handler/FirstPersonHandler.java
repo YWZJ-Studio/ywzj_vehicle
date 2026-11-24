@@ -5,12 +5,12 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderHandEvent;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT)
+@EventBusSubscriber(value = Dist.CLIENT)
 public class FirstPersonHandler {
 
     private static final int MAX_SHAKE_IMPULSES = 8;
@@ -30,7 +30,6 @@ public class FirstPersonHandler {
     private static double currentYawShake;
     private static double currentPitchShake;
     private static double currentRollShake;
-    public static float zRot;
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRenderOverlay(RenderHandEvent event) {
@@ -53,16 +52,18 @@ public class FirstPersonHandler {
 
     @SubscribeEvent
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
-        LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
-        Player player = instance.getPlayer();
+        LocalVehiclePlayer localVehiclePlayer = LocalVehiclePlayer.instance;
+        Player player = localVehiclePlayer.getPlayer();
         if (player == null) {
             return;
         }
-        if (instance.onVehicle()) {
-            if (instance.viewType == LocalVehiclePlayer.ViewType.SCOPE
-                    || instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
-                event.setRoll(zRot);
-            }
+        if (localVehiclePlayer.viewType == LocalVehiclePlayer.ViewType.SCOPE
+                || localVehiclePlayer.viewType == LocalVehiclePlayer.ViewType.OPERATOR
+                || localVehiclePlayer.playerLerpSteps > 0) {
+            float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            event.setPitch(Mth.lerp(partialTick, localVehiclePlayer.cameraAimRotXO, localVehiclePlayer.cameraAimRotX));
+            event.setYaw(Mth.lerp(partialTick, localVehiclePlayer.cameraAimRotYO, localVehiclePlayer.cameraAimRotY));
+            event.setRoll(Mth.lerp(partialTick, localVehiclePlayer.cameraAimRotZO, localVehiclePlayer.cameraAimRotZ));
         }
         shake(event);
     }
@@ -79,7 +80,7 @@ public class FirstPersonHandler {
         double phaseRoll;
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level != null) {
-            RandomSource random = minecraft.level.random;
+            RandomSource random = minecraft.level.getRandom();
             phaseYaw = random.nextDouble() * Math.PI * 2.0;
             phasePitch = random.nextDouble() * Math.PI * 2.0;
             phaseRoll = random.nextDouble() * Math.PI * 2.0;
@@ -102,7 +103,7 @@ public class FirstPersonHandler {
             return;
         }
         boolean onVehicle = LocalVehiclePlayer.instance != null && LocalVehiclePlayer.instance.onVehicle();
-        double deltaFrameTime = minecraft.getDeltaFrameTime();
+        double deltaFrameTime = minecraft.getDeltaTracker().getGameTimeDeltaTicks();
         double dt = Mth.clamp(deltaFrameTime / 20.0, 0.0, 0.01);
         double yawOffset = 0.0;
         double pitchOffset = 0.0;
@@ -151,6 +152,18 @@ public class FirstPersonHandler {
         event.setYaw((float) (event.getYaw() + currentYawShake * shakeMultiplier));
         event.setPitch((float) (event.getPitch() + currentPitchShake * shakeMultiplier));
         event.setRoll((float) (event.getRoll() + currentRollShake * shakeMultiplier));
+    }
+
+    public static double getCurrentYawShake() {
+        return currentYawShake;
+    }
+
+    public static double getCurrentPitchShake() {
+        return currentPitchShake;
+    }
+
+    public static double getCurrentRollShake() {
+        return currentRollShake;
     }
 
     private static double phaseFromSeed(long seed) {

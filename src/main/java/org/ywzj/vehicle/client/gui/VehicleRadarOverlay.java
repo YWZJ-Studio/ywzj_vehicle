@@ -1,18 +1,16 @@
 package org.ywzj.vehicle.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Team;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 import org.apache.commons.lang3.StringUtils;
-import org.joml.Matrix4f;
+import org.joml.Matrix3x2fStack;
 import org.ywzj.vehicle.client.render.util.Color;
+import org.ywzj.vehicle.client.render.util.GuiGeometry;
 import org.ywzj.vehicle.client.render.util.GuiHelper;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.weapon.MissileEntity;
@@ -27,13 +25,16 @@ import org.ywzj.vehicle.vehicle.pojo.WarnType;
 import java.util.List;
 import java.util.Map;
 
-public class VehicleRadarOverlay implements IGuiOverlay {
+public class VehicleRadarOverlay implements GuiLayer {
 
     private static final float INSTRUMENT_SCALE = 1.0f;
     private static final float RWR_RADAR_SPACING = 70;
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        int screenWidth = guiGraphics.guiWidth();
+        int screenHeight = guiGraphics.guiHeight();
         WeaponUnit weaponUnit = LocalVehiclePlayer.instance.getWeaponUnit();
         if (weaponUnit == null) {
             return;
@@ -46,16 +47,16 @@ public class VehicleRadarOverlay implements IGuiOverlay {
         }
     }
 
-    private void renderInstruments(GuiGraphics guiGraphics, float partialTick, WeaponUnit weaponUnit,
+    private void renderInstruments(GuiGraphicsExtractor guiGraphics, float partialTick, WeaponUnit weaponUnit,
                                    float centerX, float radarY) {
         AbstractVehicle vehicle = weaponUnit.getVehicle();
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         {
             List<RadarUnit> radarUnits = weaponUnit.getRadarUnits();
             if (!radarUnits.isEmpty()) {
-                poseStack.translate(centerX - (radarUnits.size() - 1) * 32, radarY, 0);
-                poseStack.scale(INSTRUMENT_SCALE, INSTRUMENT_SCALE, 1);
+                poseStack.translate((float) (centerX - (radarUnits.size() - 1) * 32), (float) (radarY));
+                poseStack.scale((float) (INSTRUMENT_SCALE), (float) (INSTRUMENT_SCALE));
                 int radarCount = radarUnits.size();
                 float radius = radarCount == 1 ? 50.0f : 50.0f / radarCount / 0.6f;
                 for (RadarUnit radarUnit : radarUnits) {
@@ -82,17 +83,16 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                         maxY = 1;
                     }
                     double visualCenterY = (minY + maxY) * radius / 2;
-                    poseStack.translate(0, -visualCenterY, 0);
-                    Matrix4f matrix = poseStack.last().pose();
+                    poseStack.translate((float) (0), (float) (-visualCenterY));
                     if (yRotMax - yRotMin < 360) {
                         drawRotatedText(guiGraphics, yRotMin + "°", -8, 0, radius + 8, (float) -yRotMin, Color.GREEN);
                         drawRotatedText(guiGraphics, yRotMax + "°", 8, 0, radius + 8, (float) -yRotMax, Color.GREEN);
                     }
-                    drawRadarSector(matrix, 0, 0, radius, (float) yRotMin, (float) yRotMax, 32, radarColor);
+                    drawRadarSector(guiGraphics, 0, 0, radius, (float) yRotMin, (float) yRotMax, 32, radarColor);
                     drawRotatedText(guiGraphics, maxScanDistance + " m", 0, 0, radius + 8, 0, Color.GREEN);
                     // 扫描线
                     if (radarUnit.getLockedEntity() == null) {
-                        drawScanLine(matrix, 0, 0, radius, (float) Mth.lerp(partialTick, yRotO, yRot), 0.4f, lineColor);
+                        drawScanLine(guiGraphics, 0, 0, radius, (float) Mth.lerp(partialTick, yRotO, yRot), 0.4f, lineColor);
                     }
                     radarUnit.getDetectedEntities().values().forEach(detectedObject -> {
                         Vec3 v = detectedObject.detectedPosition.subtract(radarUnit.worldRadarPosition());
@@ -104,32 +104,32 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                         // 锁定线
                         Entity lockedEntity = radarUnit.getLockedEntity();
                         if (lockedEntity != null && lockedEntity == detectedObject.entity) {
-                            RenderHelper.drawLine(poseStack, v, 0.5f, Color.GREEN, 3, 1);
+                            RenderHelper.drawLine(guiGraphics, v, 0.5f, Color.GREEN, 3, 1);
                         }
                     });
-                    poseStack.translate(-radius * Math.sin(yRotMax) * 1.3f, visualCenterY, 0);
+                    poseStack.translate((float) (-radius * Math.sin(yRotMax) * 1.3f), (float) (visualCenterY));
                 }
             }
         }
-        poseStack.popPose();
+        poseStack.popMatrix();
         // RWR
         WarningReceiver warningReceiver = vehicle.warningReceiver;
         if (warningReceiver != null) {
-            poseStack.pushPose();
+            poseStack.pushMatrix();
             {
-                poseStack.translate(centerX, radarY - RWR_RADAR_SPACING * INSTRUMENT_SCALE, 0);
-                poseStack.scale(INSTRUMENT_SCALE, INSTRUMENT_SCALE, 1);
+                poseStack.translate((float) (centerX), (float) (radarY - RWR_RADAR_SPACING * INSTRUMENT_SCALE));
+                poseStack.scale((float) (INSTRUMENT_SCALE), (float) (INSTRUMENT_SCALE));
                 // RWR
-                poseStack.pushPose();
+                poseStack.pushMatrix();
                 {
-                    poseStack.scale(0.8f, 0.8f, 0.8f);
+                    poseStack.scale((float) (0.8f), (float) (0.8f));
                     VehicleHudText.drawCenteredString(guiGraphics, "RWR", 0, -40, Color.GREEN);
                 }
-                poseStack.popPose();
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 25, Color.BG_DARK_DIM, 1f, 0, 0);
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 3, Color.GREEN, 0.1f, 0, 0);
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 25, Color.GREEN, 0.01f, 0, 0);
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 20, Color.GREEN, 0.01f, 0, 0);
+                poseStack.popMatrix();
+                GuiHelper.drawCircle(guiGraphics, 0, 0, 25, Color.BG_DARK_DIM, 1f, 0, 0);
+                GuiHelper.drawCircle(guiGraphics, 0, 0, 3, Color.GREEN, 0.1f, 0, 0);
+                GuiHelper.drawCircle(guiGraphics, 0, 0, 25, Color.GREEN, 0.01f, 0, 0);
+                GuiHelper.drawCircle(guiGraphics, 0, 0, 20, Color.GREEN, 0.01f, 0, 0);
                 for (Map.Entry<Integer, WarningReceiver.WarnTarget> warnTargetEntry : warningReceiver.targets.entrySet()) {
                     Entity entity = LocalVehiclePlayer.instance.getPlayer().level().getEntity(warnTargetEntry.getKey());
                     WarningReceiver.WarnTarget warnTarget = warnTargetEntry.getValue();
@@ -146,14 +146,14 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                             .relativeRotDirection(entity.position().subtract(vehicle.position()), true)
                             .normalize()
                             .scale(scale * -25);
-                    poseStack.pushPose();
+                    poseStack.pushMatrix();
                     {
                         if (warnTarget.warnType() ==  WarnType.RADAR_LOCK || warnTarget.warnType() == WarnType.MISSILE_LAUNCH) {
-                            RenderHelper.drawLine(poseStack, direction, 0.8f, Color.GREEN, 3, 1);
+                            RenderHelper.drawLine(guiGraphics, direction, 0.8f, Color.GREEN, 3, 1);
                         }
                         direction = direction.normalize().scale(scale * 28);
-                        poseStack.translate(direction.x, direction.z, 0);
-                        poseStack.scale(0.6f, 0.6f, 0.6f);
+                        poseStack.translate((float) (direction.x), (float) (direction.z));
+                        poseStack.scale((float) (0.6f), (float) (0.6f));
                         String info = warnTargetEntry.getValue().info();
                         int color = Color.GREEN;
                         if (warnTarget.warnType() == WarnType.RADAR_SEARCH) {
@@ -164,64 +164,58 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                         }
                         VehicleHudText.drawCenteredString(guiGraphics, StringUtils.isEmpty(info) ? "?" : info, 0, 0, color);
                     }
-                    poseStack.popPose();
+                    poseStack.popMatrix();
                 }
             }
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
     }
 
-    public void drawTarget(GuiGraphics guiGraphics, double x, double y, int r, int color, RadarUnit.DetectedObject detectedObject, RadarUnit radarUnit) {
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+    public void drawTarget(GuiGraphicsExtractor guiGraphics, double x, double y, int r, int color, RadarUnit.DetectedObject detectedObject, RadarUnit radarUnit) {
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         {
-            poseStack.translate(x - r, y - r, 0);
+            poseStack.translate((float) (x - r), (float) (y - r));
             guiGraphics.fill(0, 0, r * 2, r * 2, color);
             if (!(detectedObject.entity instanceof MissileEntity)) {
-                guiGraphics.vLine(-2, -2, 3, color);
-                guiGraphics.vLine(3, -2, 3, color);
+                guiGraphics.verticalLine(-2, -2, 3, color);
+                guiGraphics.verticalLine(3, -2, 3, color);
                 Team team = detectedObject.entity.getTeam();
                 if (team != null && team.isAlliedTo(LocalVehiclePlayer.instance.getPlayer().getTeam())) {
-                    guiGraphics.hLine(-2, 3, -3, color);
+                    guiGraphics.horizontalLine(-2, 3, -3, color);
                 }
             }
-            poseStack.translate(1, 1, 0);
+            poseStack.translate((float) (1), (float) (1));
             Vec3 velocity = detectedObject.entity.getDeltaMovement();
             if (velocity.length() != 0) {
                 Vec3 direction = velocity.normalize().scale(-5);
                 direction = radarUnit.worldVecToLocalVec(direction);
-                RenderHelper.drawLine(poseStack, direction, 0.8f, color, -1, -1);
+                RenderHelper.drawLine(guiGraphics, direction, 0.8f, color, -1, -1);
             }
         }
-        poseStack.popPose();
+        poseStack.popMatrix();
     }
 
-    private void drawRotatedText(GuiGraphics guiGraphics, String text, int cx, int cy, float r, float angleDeg, int color) {
+    private void drawRotatedText(GuiGraphicsExtractor guiGraphics, String text, int cx, int cy, float r, float angleDeg, int color) {
         float rad = -(float) Math.toRadians(angleDeg + 90);
         float x = cx + (float) Math.cos(rad) * r;
         float y = cy + (float) Math.sin(rad) * r;
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         {
-            poseStack.translate(x, y, 0);
-            poseStack.scale(0.8f, 0.8f, 0.8f);
+            poseStack.translate((float) (x), (float) (y));
+            poseStack.scale((float) (0.8f), (float) (0.8f));
             VehicleHudText.drawCenteredString(guiGraphics, text, 0, 0, color);
         }
-        poseStack.popPose();
+        poseStack.popMatrix();
     }
 
     /**
      * 绘制扇形区域
      */
-    private void drawRadarSector(Matrix4f matrix, int cx, int cy, float r, float startDeg, float endDeg, int segments, int color) {
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+    private void drawRadarSector(GuiGraphicsExtractor guiGraphics, int cx, int cy, float r, float startDeg, float endDeg, int segments, int color) {
 
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder bufferbuilder = tesselator.getBuilder();
-
-        bufferbuilder.begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
+        GuiGeometry bufferbuilder = new GuiGeometry(guiGraphics, GuiGeometry.Mode.TRIANGLE_FAN);
 
         // 颜色拆解
         float a = (float)(color >> 24 & 255) / 255.0F;
@@ -230,33 +224,25 @@ public class VehicleRadarOverlay implements IGuiOverlay {
         float b = (float)(color & 255) / 255.0F;
 
         // 中心点
-        bufferbuilder.vertex(matrix, (float)cx, (float)cy, 0).color(r_col, g, b, a).endVertex();
+        bufferbuilder.addVertex((float)cx, (float)cy, 0).setColor(r_col, g, b, a);
 
         for (int i = 0; i <= segments; i++) {
             float angle = startDeg + (endDeg - startDeg) * ((float)i / segments);
             float rad = -(float) Math.toRadians(angle + 90);
             float x = cx + (float)Math.cos(rad) * r;
             float y = cy + (float)Math.sin(rad) * r;
-            bufferbuilder.vertex(matrix, x, y, 0).color(r_col, g, b, a).endVertex();
+            bufferbuilder.addVertex(x, y, 0).setColor(r_col, g, b, a);
         }
 
-        tesselator.end();
-        RenderSystem.disableBlend();
+        bufferbuilder.submit();
     }
 
     /**
      * 绘制扫描线
      */
-    private void drawScanLine(Matrix4f matrix, int cx, int cy, float r, float angleDeg, float thickness, int color) {
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+    private void drawScanLine(GuiGraphicsExtractor guiGraphics, int cx, int cy, float r, float angleDeg, float thickness, int color) {
 
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder bufferbuilder = tesselator.getBuilder();
-
-        // 使用 QUADS (四边形) 模式来模拟粗线
-        bufferbuilder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        GuiGeometry bufferbuilder = new GuiGeometry(guiGraphics, GuiGeometry.Mode.QUADS);
 
         float a = (float)(color >> 24 & 255) / 255.0F;
         float r_col = (float)(color >> 16 & 255) / 255.0F;
@@ -281,16 +267,15 @@ public class VehicleRadarOverlay implements IGuiOverlay {
         // C: 终点右偏移   | D: 终点左偏移
 
         // 点 A (靠近圆心左侧)
-        bufferbuilder.vertex(matrix, cx - perpX * halfWidth, cy - perpY * halfWidth, 0).color(r_col, g, b, a).endVertex();
+        bufferbuilder.addVertex(cx - perpX * halfWidth, cy - perpY * halfWidth, 0).setColor(r_col, g, b, a);
         // 点 B (靠近圆心右侧)
-        bufferbuilder.vertex(matrix, cx + perpX * halfWidth, cy + perpY * halfWidth, 0).color(r_col, g, b, a).endVertex();
+        bufferbuilder.addVertex(cx + perpX * halfWidth, cy + perpY * halfWidth, 0).setColor(r_col, g, b, a);
         // 点 C (靠近边缘右侧)
-        bufferbuilder.vertex(matrix, cx + dirX * r + perpX * halfWidth, cy + dirY * r + perpY * halfWidth, 0).color(r_col, g, b, a).endVertex();
+        bufferbuilder.addVertex(cx + dirX * r + perpX * halfWidth, cy + dirY * r + perpY * halfWidth, 0).setColor(r_col, g, b, a);
         // 点 D (靠近边缘左侧)
-        bufferbuilder.vertex(matrix, cx + dirX * r - perpX * halfWidth, cy + dirY * r - perpY * halfWidth, 0).color(r_col, g, b, a).endVertex();
+        bufferbuilder.addVertex(cx + dirX * r - perpX * halfWidth, cy + dirY * r - perpY * halfWidth, 0).setColor(r_col, g, b, a);
 
-        tesselator.end();
-        RenderSystem.disableBlend();
+        bufferbuilder.submit();
     }
 
 }

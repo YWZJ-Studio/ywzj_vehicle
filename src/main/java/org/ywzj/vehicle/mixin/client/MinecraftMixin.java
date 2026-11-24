@@ -21,31 +21,13 @@ public class MinecraftMixin {
             method = "handleKeybinds",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/KeyMapping;consumeClick()Z",
-                    ordinal = 4
+                    target = "Lnet/minecraft/client/KeyMapping;consumeClick()Z"
             )
     )
     private boolean redirectInventory(KeyMapping key) {
         Minecraft mc = (Minecraft) (Object) this;
         boolean consumeResult = key.consumeClick();
-        if (key == this.options.keyInventory && mc.player != null && mc.player.getVehicle() instanceof AbstractVehicle) {
-            return false;
-        }
-        return consumeResult;
-    }
-
-    @Redirect(
-            method = "handleKeybinds",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/KeyMapping;consumeClick()Z",
-                    ordinal = 7
-            )
-    )
-    private boolean redirectDrop(KeyMapping key) {
-        Minecraft mc = (Minecraft) (Object) this;
-        boolean consumeResult = key.consumeClick();
-        if (key == this.options.keyDrop && mc.player != null && mc.player.getVehicle() instanceof AbstractVehicle) {
+        if ((key == this.options.keyInventory || key == this.options.keyDrop) && mc.player != null && mc.player.getVehicle() instanceof AbstractVehicle) {
             return false;
         }
         return consumeResult;

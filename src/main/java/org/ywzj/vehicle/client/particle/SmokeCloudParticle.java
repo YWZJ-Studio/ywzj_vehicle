@@ -1,13 +1,14 @@
 package org.ywzj.vehicle.client.particle;
 
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.*;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.util.RandomSource;
 import org.ywzj.vehicle.particle.SmokeCloudOption;
 
-@OnlyIn(Dist.CLIENT)
-public class SmokeCloudParticle extends TextureSheetParticle {
+public class SmokeCloudParticle extends SingleQuadParticle {
 
     public static SmokeCloudParticleProvider provider(SpriteSet spriteSet) {
         return new SmokeCloudParticleProvider(spriteSet);
@@ -22,7 +23,7 @@ public class SmokeCloudParticle extends TextureSheetParticle {
 
         @Override
         public Particle createParticle(SmokeCloudOption option, ClientLevel level, double x, double y, double z,
-                                       double xSpeed, double ySpeed, double zSpeed) {
+                                       double xSpeed, double ySpeed, double zSpeed, RandomSource random) {
             return new SmokeCloudParticle(level, x, y, z, xSpeed, ySpeed, zSpeed, option, this.spriteSet);
         }
     }
@@ -37,7 +38,7 @@ public class SmokeCloudParticle extends TextureSheetParticle {
     protected SmokeCloudParticle(ClientLevel level, double x, double y, double z,
                                  double vx, double vy, double vz,
                                  SmokeCloudOption option, SpriteSet spriteSet) {
-        super(level, x, y, z);
+        super(level, x, y, z, spriteSet.get(RandomSource.create()));
         this.spriteSet = spriteSet;
         this.quadSize = option.size();
         this.lifetime = option.life();
@@ -66,7 +67,7 @@ public class SmokeCloudParticle extends TextureSheetParticle {
         if (this.changing) {
             this.setSpriteFromAge(spriteSet);
         } else {
-            this.pickSprite(spriteSet);
+            this.setSprite(spriteSet.get(random));
         }
     }
 
@@ -94,13 +95,13 @@ public class SmokeCloudParticle extends TextureSheetParticle {
     }
 
     @Override
-    public int getLightColor(float partialTick) {
+    public int getLightCoords(float partialTick) {
         return 15728880;
     }
 
     @Override
-    public ParticleRenderType getRenderType() {
-        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+    public SingleQuadParticle.Layer getLayer() {
+        return SingleQuadParticle.Layer.TRANSLUCENT;
     }
 
 }

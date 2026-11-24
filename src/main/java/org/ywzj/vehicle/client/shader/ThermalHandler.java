@@ -1,238 +1,160 @@
 package org.ywzj.vehicle.client.shader;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.PostChain;
-import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.util.context.ContextKey;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Vector4f;
 import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.client.particle.MissileTrailParticle;
 import org.ywzj.vehicle.client.particle.SmokeCloudParticle;
+import org.ywzj.vehicle.client.render.RenderScene;
 import org.ywzj.vehicle.mixin.client.ParticleEngineAccessor;
+import org.ywzj.vehicle.mixin.client.ParticleGroupAccessor;
+import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
-import java.util.Queue;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber(value = Dist.CLIENT)
 public class ThermalHandler implements ResourceManagerReloadListener {
 
-    private static final ResourceLocation THERMAL_EFFECT = YwzjVehicle.resourceLocation("ywzj_vehicle:shaders/post/thermal.json");
-    private static boolean isActive = false;
-    private static PostChain thermalChain;
-    private static int lastWidth = 0;
-    private static int lastHeight = 0;
-    private static boolean seeThroughWalls = false;
-    private static final double THERMAL_RANGE = 512;
-    private static final double THERMAL_RANGE_SQ = THERMAL_RANGE * THERMAL_RANGE;
+    private static final ContextKey<Effects> EFFECTS = new ContextKey<>(YwzjVehicle.modLocation("effects"));
+    private static final double THERMAL_RANGE_SQ = 512 * 512;
+    private static final VehiclePostProcessor PROCESSOR = new VehiclePostProcessor();
+    private static TextureTarget thermalBuffer;
+    private static boolean active;
 
     public static void setActive(boolean active) {
-        if (isActive != active) {
-            isActive = active;
-            if (!active) {
-                cleanup();
-            }
-        }
-    }
-
-    private static void cleanup() {
-        if (thermalChain != null) {
-            thermalChain.close();
-            thermalChain = null;
-        }
+        ThermalHandler.active = active;
     }
 
     public static boolean isActive() {
-        return isActive;
+        return active;
     }
 
     @Override
-    public void onResourceManagerReload(ResourceManager resourceManager) {
-        cleanup();
+    public void onResourceManagerReload(ResourceManager manager) {
+        PROCESSOR.close();
+        if (thermalBuffer != null) {
+            thermalBuffer.destroyBuffers();
+            thermalBuffer = null;
+        }
     }
 
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (!isActive) {
-            return;
+    public static void extract(ExtractLevelRenderStateEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.gui.screen() != null || (!active && !CrtHandler.isActive() && !OverloadHandler.isActive())) return;
+        List<EntityRenderState> entities = new ArrayList<>();
+        QuadParticleRenderState particles = new QuadParticleRenderState();
+        if (active) {
+            var camera = event.getCamera();
+            var cameraPos = camera.position();
+            var dispatcher = minecraft.getEntityRenderDispatcher();
+            float partialTick = event.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            for (var entity : event.getLevel().entitiesForRendering()) {
+                if (entity.distanceToSqr(cameraPos) > THERMAL_RANGE_SQ) continue;
+                if (dispatcher.shouldRender(entity, event.getFrustum(), cameraPos.x, cameraPos.y, cameraPos.z, partialTick)
+                        || entity.hasIndirectPassenger(minecraft.player)) {
+                    var state = RenderScene.entityState(entity, partialTick, 15728880);
+                    state.lightCoords = 15728880;
+                    state.shadowPieces.clear();
+                    state.nameTag = null;
+                    entities.add(state);
+                }
+            }
+            var group = ((ParticleEngineAccessor) minecraft.particleEngine).getParticles().get(ParticleRenderType.SINGLE_QUADS);
+            if (group != null) {
+                for (var particle : ((ParticleGroupAccessor) group).getParticles()) {
+                    if (!(particle instanceof SmokeCloudParticle || particle instanceof MissileTrailParticle) || !particle.isAlive()) continue;
+                    if (particle.getBoundingBox().getCenter().distanceToSqr(cameraPos) > THERMAL_RANGE_SQ
+                            || !event.getFrustum().isVisible(particle.getBoundingBox())) continue;
+                    ((SingleQuadParticle) particle).extract(particles, camera, partialTick);
+                }
+            }
         }
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
-            prepareAndRenderEntities(event.getPoseStack(), event.getPartialTick(), event.getFrustum(), event.getCamera());
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            renderSmokeCloudParticles(event.getPoseStack(), event.getPartialTick(), event.getFrustum(), event.getCamera());
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            applyPostProcess(event.getPartialTick());
+        float progress = 0;
+        int type = 0;
+        if (OverloadHandler.isActive()) {
+            float stamina = LocalVehiclePlayer.instance.stamina;
+            float multiplier = AllConfigs.common.overloadCapacityMultiplier.get().floatValue();
+            float positiveStart = 100 - 30 * multiplier;
+            float negativeStart = 100 + 10 * multiplier;
+            if (stamina < positiveStart) {
+                progress = (positiveStart - stamina) / (70 * multiplier);
+                type = 2;
+            } else if (stamina > negativeStart) {
+                progress = (stamina - negativeStart) / (50 * multiplier);
+                type = 1;
+            }
         }
+        event.getRenderState().setRenderData(EFFECTS, new Effects(active, CrtHandler.isActive(), OverloadHandler.isActive(),
+                (System.currentTimeMillis() % 100000) / 1000f, progress, type, List.copyOf(entities), particles));
     }
 
-    private static boolean ensureChain(Minecraft mc) {
-        if (thermalChain == null) {
+    @SubscribeEvent
+    public static void render(RenderLevelStageEvent.AfterLevel event) {
+        Effects effects = event.getLevelRenderState().getRenderData(EFFECTS);
+        if (effects == null) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        RenderTarget main = minecraft.gameRenderer.mainRenderTarget();
+        if (effects.thermal) {
+            if (thermalBuffer == null || thermalBuffer.width != main.width || thermalBuffer.height != main.height) {
+                if (thermalBuffer != null) thermalBuffer.destroyBuffers();
+                thermalBuffer = new TextureTarget("Vehicle thermal", main.width, main.height,
+                        main.getColorTexture().getFormat(), main.getDepthTexture().getFormat());
+            }
+            // 复用主场景深度，保持墙体遮挡；烟雾和实体使用同一热源缓冲。
+            var encoder = RenderSystem.getDevice().createCommandEncoder();
+            encoder.clearColorAndDepthTextures(thermalBuffer.getColorTexture(), new Vector4f(0, 0, 0, 0), thermalBuffer.getDepthTexture(), 0);
+            thermalBuffer.copyDepthFrom(main);
+            var camera = event.getLevelRenderState().cameraRenderState;
+            var storage = new SubmitNodeStorage();
+            var pose = new PoseStack();
+            var modelView = RenderSystem.getModelViewStack();
+            modelView.pushMatrix();
             try {
-                thermalChain = new PostChain(mc.getTextureManager(), mc.getResourceManager(), mc.getMainRenderTarget(), THERMAL_EFFECT);
-                thermalChain.resize(mc.getWindow().getWidth(), mc.getWindow().getHeight());
-                lastWidth = mc.getWindow().getWidth();
-                lastHeight = mc.getWindow().getHeight();
-            } catch (Exception e) {
-                e.printStackTrace();
-                isActive = false;
-                return false;
+                modelView.mul(event.getModelViewMatrix());
+                for (var entity : effects.entities) {
+                    minecraft.getEntityRenderDispatcher().submit(entity, camera, entity.x - camera.pos.x,
+                            entity.y - camera.pos.y, entity.z - camera.pos.z, pose, storage);
+                }
+                effects.particles.submit(storage, camera);
+                try (var frame = minecraft.gameRenderer.featureRenderDispatcher().prepareFrame(storage);
+                     var pass = encoder.createRenderPass(() -> "Vehicle thermal sources", thermalBuffer.getColorTextureView(),
+                             Optional.empty(), thermalBuffer.getDepthTextureView(), OptionalDouble.empty())) {
+                    RenderSystem.bindDefaultUniforms(pass);
+                    FeatureRenderDispatcher.renderAllFeatures(pass, frame);
+                }
+            } finally {
+                modelView.popMatrix();
             }
         }
-
-        if (lastWidth != mc.getWindow().getWidth() || lastHeight != mc.getWindow().getHeight()) {
-            lastWidth = mc.getWindow().getWidth();
-            lastHeight = mc.getWindow().getHeight();
-            thermalChain.resize(lastWidth, lastHeight);
-            seeThroughWalls = false;
-        }
-        return true;
+        if (effects.crt) PROCESSOR.process(main, ModShaders.CRT, null, effects.time, 0, 0);
+        if (effects.thermal) PROCESSOR.process(main, ModShaders.THERMAL, thermalBuffer, effects.time, 0, 0);
+        if (effects.overload) PROCESSOR.process(main, ModShaders.OVERLOAD, null, effects.time, effects.progress, effects.type);
     }
 
-    private static void prepareAndRenderEntities(PoseStack poseStack, float partialTick, Frustum frustum, Camera camera) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) {
-            return;
-        }
-        if (!ensureChain(mc)) {
-            return;
-        }
-
-        RenderTarget thermalBuffer = thermalChain.getTempTarget("thermal_buffer");
-        thermalBuffer.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
-        thermalBuffer.clear(Minecraft.ON_OSX);
-
-        // 复制主深度缓冲以实现方块遮挡，仅首次成功前尝试
-        if (!seeThroughWalls) {
-            if (mc.getMainRenderTarget().isStencilEnabled() && !thermalBuffer.isStencilEnabled()) {
-                thermalBuffer.enableStencil();
-            }
-            try {
-                thermalBuffer.copyDepthFrom(mc.getMainRenderTarget());
-            } catch (Throwable ignored) {
-                seeThroughWalls = true;
-            }
-        }
-
-        thermalBuffer.bindWrite(true);
-        poseStack.pushPose();
-        {
-            MultiBufferSource.BufferSource bufferSource = mc.renderBuffers().bufferSource();
-            mc.getEntityRenderDispatcher().setRenderShadow(false);
-            Vec3 cameraPos = camera.getPosition();
-            for (Entity entity : mc.level.entitiesForRendering()) {
-                if (entity.distanceToSqr(cameraPos) > THERMAL_RANGE_SQ) {
-                    continue;
-                }
-                if (mc.getEntityRenderDispatcher().shouldRender(entity, frustum, cameraPos.x(), cameraPos.y(), cameraPos.z())
-                        || entity.hasIndirectPassenger(mc.player)) {
-                    double lerpX = Mth.lerp(partialTick, entity.xo, entity.getX());
-                    double lerpY = Mth.lerp(partialTick, entity.yo, entity.getY());
-                    double lerpZ = Mth.lerp(partialTick, entity.zo, entity.getZ());
-
-                    mc.getEntityRenderDispatcher().render(
-                            entity,
-                            lerpX - cameraPos.x,
-                            lerpY - cameraPos.y,
-                            lerpZ - cameraPos.z,
-                            entity.getViewYRot(partialTick),
-                            partialTick,
-                            poseStack,
-                            bufferSource,
-                            15728880
-                    );
-                }
-            }
-            bufferSource.endBatch();
-        }
-        poseStack.popPose();
-        mc.getMainRenderTarget().bindWrite(true);
-    }
-
-    private static void renderSmokeCloudParticles(PoseStack poseStack, float partialTick, Frustum frustum, Camera camera) {
-        Minecraft mc = Minecraft.getInstance();
-        if (thermalChain == null || mc.level == null || mc.player == null) {
-            return;
-        }
-
-        RenderTarget thermalBuffer = thermalChain.getTempTarget("thermal_buffer");
-        Queue<Particle> particles = ((ParticleEngineAccessor) mc.particleEngine).getParticles().get(ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT);
-        if (particles == null || particles.isEmpty()) {
-            return;
-        }
-
-        RenderTarget previousTarget = Minecraft.useShaderTransparency()
-                ? mc.levelRenderer.getParticlesTarget() : mc.getMainRenderTarget();
-        PoseStack modelViewStack = RenderSystem.getModelViewStack();
-        modelViewStack.pushPose();
-        try {
-            modelViewStack.mulPoseMatrix(poseStack.last().pose());
-            RenderSystem.applyModelViewMatrix();
-            mc.gameRenderer.lightTexture().turnOnLightLayer();
-            RenderSystem.enableDepthTest();
-            RenderSystem.setShader(GameRenderer::getParticleShader);
-            thermalBuffer.bindWrite(true);
-
-            Tesselator tesselator = Tesselator.getInstance();
-            BufferBuilder builder = tesselator.getBuilder();
-            ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT.begin(builder, mc.getTextureManager());
-            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-            RenderSystem.depthMask(false);
-            Vec3 cameraPos = camera.getPosition();
-            for (Particle particle : particles) {
-                if (!(particle instanceof SmokeCloudParticle || particle instanceof MissileTrailParticle) || !particle.isAlive()) {
-                    continue;
-                }
-                if (particle.getBoundingBox().getCenter().distanceToSqr(cameraPos) > THERMAL_RANGE_SQ) {
-                    continue;
-                }
-                if (frustum != null && particle.shouldCull() && !frustum.isVisible(particle.getBoundingBox())) {
-                    continue;
-                }
-                particle.render(builder, camera, partialTick);
-            }
-            ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT.end(tesselator);
-        } finally {
-            modelViewStack.popPose();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.depthMask(true);
-            RenderSystem.disableBlend();
-            RenderSystem.defaultBlendFunc();
-            mc.gameRenderer.lightTexture().turnOffLightLayer();
-            if (previousTarget != null) {
-                previousTarget.bindWrite(true);
-            } else {
-                mc.getMainRenderTarget().bindWrite(true);
-            }
-        }
-    }
-
-    private static void applyPostProcess(float partialTick) {
-        if (thermalChain == null) return;
-        try {
-            thermalChain.process(partialTick);
-        } catch (Exception e) {
-            e.printStackTrace();
-            cleanup();
-        }
-        Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
-    }
+    private record Effects(boolean thermal, boolean crt, boolean overload, float time, float progress, int type,
+                           List<EntityRenderState> entities, QuadParticleRenderState particles) {}
 
 }

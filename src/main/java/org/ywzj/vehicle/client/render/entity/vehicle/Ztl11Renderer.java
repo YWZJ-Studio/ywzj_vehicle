@@ -1,17 +1,17 @@
 package org.ywzj.vehicle.client.render.entity.vehicle;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import org.ywzj.vehicle.all.AllEntities;
+import org.ywzj.vehicle.client.render.entity.ModelEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.entity.vehicle.custom.Ztl11;
@@ -21,14 +21,14 @@ import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 
 import static org.ywzj.vehicle.client.render.animation.util.PoseBlenders.BLENDER;
 
-public class Ztl11Renderer extends EntityRenderer<Ztl11> {
+public class Ztl11Renderer extends ModelEntityRenderer<Ztl11> {
 
     public Ztl11Renderer(EntityRendererProvider.Context pContext) {
         super(pContext);
     }
 
     @Override
-    public void render(Ztl11 vehicle, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, MultiBufferSource bufferSource, int pPackedLight) {
+    public void render(Ztl11 vehicle, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, GeometryBufferSource bufferSource, int pPackedLight) {
         VehicleRender.renderHitbox(vehicle, pPoseStack, bufferSource);
         var display = ClientAssetsManager.INSTANCE.getVehicleDisplay(AllEntities.ZTL11.getId()).orElse(null);
         if (display == null || display.getModel() == null) {
@@ -113,9 +113,9 @@ public class Ztl11Renderer extends EntityRenderer<Ztl11> {
 
             int modelLight = pPackedLight;
             if (vehicle.isDestroyed()) {
-                int blockLight = (int) (LightTexture.block(pPackedLight) / 1.5f);
-                int skyLight = (int) (LightTexture.sky(pPackedLight) / 1.5f);
-                modelLight = LightTexture.pack(blockLight, skyLight);
+                int blockLight = (int) (LightCoordsUtil.block(pPackedLight) / 1.5f);
+                int skyLight = (int) (LightCoordsUtil.sky(pPackedLight) / 1.5f);
+                modelLight = LightCoordsUtil.pack(blockLight, skyLight);
             }
 
             super.render(vehicle, pEntityYaw, pPartialTick, pPoseStack, bufferSource, pPackedLight);
@@ -148,7 +148,7 @@ public class Ztl11Renderer extends EntityRenderer<Ztl11> {
     }
 
     @Override
-    public ResourceLocation getTextureLocation(Ztl11 pEntity) {
+    public Identifier getTextureLocation(Ztl11 pEntity) {
         return null;
     }
 

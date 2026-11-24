@@ -58,7 +58,7 @@ public class VehicleAnimationInstance<T extends BaseAnimationContext> implements
                 var msg = Component.literal("Error evaluating animation pose, check logs for detail")
                         .withStyle(ChatFormatting.RED)
                         .withStyle((s)->s.withHoverEvent(
-                                new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(e.getMessage()))
+                                new HoverEvent.ShowText( Component.literal(e.getMessage()))
                         ));
                 if (this.getContext() instanceof EntityContext<?> entityContext && entityContext.getEntity() != null) {
                     msg.append(" (").append(entityContext.getEntity().toString()).append(")");

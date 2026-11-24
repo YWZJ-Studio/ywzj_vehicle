@@ -9,8 +9,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
@@ -59,10 +57,10 @@ public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<V
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        entityData.define(FORWARD_SPEED, 0f);
-        entityData.define(TURN_ANGLE, 0f);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(FORWARD_SPEED, 0f);
+        builder.define(TURN_ANGLE, 0f);
     }
 
     @Override
@@ -144,7 +142,7 @@ public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<V
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         super.tickSound();
         if (!hasPower()) {

@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.custom.vehicle;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.custom.part.PartUnitEntry;
 import org.ywzj.vehicle.vehicle.pojo.DefenseStats;
@@ -47,7 +47,7 @@ public class BaseVehicleDataPojo {
     public Vec3 centerOffset = Vec3.ZERO;
 
     @SerializedName("structure_model")
-    public ResourceLocation structureModel = null;
+    public Identifier structureModel = null;
 
     @SerializedName("parts")
     public List<PartUnitEntry<?, ?>> parts = List.of();

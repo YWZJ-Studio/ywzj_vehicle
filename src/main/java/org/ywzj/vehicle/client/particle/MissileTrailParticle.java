@@ -2,20 +2,21 @@ package org.ywzj.vehicle.client.particle;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.*;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.synth.ImprovedNoise;
+import net.minecraft.world.level.levelgen.synth.PerlinNoise;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.particle.MissileTrailOption;
 
-@OnlyIn(Dist.CLIENT)
-public class MissileTrailParticle extends TextureSheetParticle {
+// 仅客户端使用。
+public class MissileTrailParticle extends SingleQuadParticle {
 
-    private static final ImprovedNoise FLOW = new ImprovedNoise(RandomSource.create(0x59A17L));
+    private static final PerlinNoise FLOW = new PerlinNoise(RandomSource.create(0x59A17L));
     private static final float INITIAL_ALPHA = 0.5f;
     private static final float SMOKE_ALPHA = 0.65f;
     private final MissileTrailOption option;
@@ -36,7 +37,7 @@ public class MissileTrailParticle extends TextureSheetParticle {
     protected MissileTrailParticle(ClientLevel level, double x, double y, double z,
                                    double vx, double vy, double vz,
                                    MissileTrailOption option, SpriteSet sprites) {
-        super(level, x, y, z);
+        super(level, x, y, z, sprites.get(RandomSource.create()));
         this.option = option;
         Vec3 direction = new Vec3(vx, vy, vz);
         Vec3 axis = direction.lengthSqr() < 1.0E-6 ? new Vec3(0, 1, 0) : direction.normalize();
@@ -63,7 +64,7 @@ public class MissileTrailParticle extends TextureSheetParticle {
         this.flowX = x * frequency;
         this.flowY = y * frequency;
         this.flowZ = z * frequency;
-        this.pickSprite(sprites);
+        this.setSprite(sprites.get(random));
     }
 
     @Override
@@ -83,8 +84,8 @@ public class MissileTrailParticle extends TextureSheetParticle {
         int smokeAge = age;
         float maturity = smoothstep(smokeAge / 45f);
         double time = (level.getGameTime() % 1000000L) * 0.002;
-        double lateral = FLOW.noise(flowX + time, flowY, flowZ);
-        double vertical = FLOW.noise(flowX, flowY - time * 0.7, flowZ + 31.7);
+        double lateral = FLOW.get(flowX + time, flowY, flowZ);
+        double vertical = FLOW.get(flowX, flowY - time * 0.7, flowZ + 31.7);
         double drift = maturity * windInfluence;
         double strength = drift * 0.025;
         this.xd = strength * (sideways.x * lateral + upwards.x * vertical) + drift * 0.006;
@@ -105,7 +106,7 @@ public class MissileTrailParticle extends TextureSheetParticle {
 
     public static void spawnSurface(MissileTrailOption option, BlockHitResult impact,
                                     Vec3 exhaust, double distance, int count) {
-        Vec3 normal = Vec3.atLowerCornerOf(impact.getDirection().getNormal());
+        Vec3 normal = Vec3.atLowerCornerOf(impact.getDirection().getUnitVec3i());
         Vec3 position = impact.getLocation().add(normal.scale(0.15));
         for (int i = 0; i < count; i++) {
             Particle particle = Minecraft.getInstance().particleEngine.createParticle(option,
@@ -121,7 +122,7 @@ public class MissileTrailParticle extends TextureSheetParticle {
             remove();
             return;
         }
-        surfaceNormal = Vec3.atLowerCornerOf(impact.getDirection().getNormal());
+        surfaceNormal = Vec3.atLowerCornerOf(impact.getDirection().getUnitVec3i());
         Vec3 position = impact.getLocation().add(surfaceNormal.scale(0.15));
         setPos(position.x, position.y, position.z);
         Vec3 reference = Math.abs(surfaceNormal.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0);
@@ -187,14 +188,14 @@ public class MissileTrailParticle extends TextureSheetParticle {
     }
 
     @Override
-    public ParticleRenderType getRenderType() {
-        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+    public SingleQuadParticle.Layer getLayer() {
+        return SingleQuadParticle.Layer.TRANSLUCENT;
     }
 
     public record Provider(SpriteSet sprites) implements ParticleProvider<MissileTrailOption> {
         @Override
         public Particle createParticle(MissileTrailOption option, ClientLevel level, double x, double y, double z,
-                                       double xSpeed, double ySpeed, double zSpeed) {
+                                       double xSpeed, double ySpeed, double zSpeed, RandomSource random) {
             return new MissileTrailParticle(level, x, y, z, xSpeed, ySpeed, zSpeed, option, sprites);
         }
     }

@@ -1,6 +1,5 @@
 package org.ywzj.vehicle.client.render.animation.item;
 
-
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.SimpleAnimationState;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.SimpleTransition;
 

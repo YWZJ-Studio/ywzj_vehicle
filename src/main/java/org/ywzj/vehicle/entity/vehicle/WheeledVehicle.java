@@ -9,8 +9,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
@@ -69,10 +67,10 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(FORWARD_SPEED, 0f);
-        this.entityData.define(TURN_ANGLE, 0f);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(FORWARD_SPEED, 0f);
+        builder.define(TURN_ANGLE, 0f);
     }
 
     @Override
@@ -237,7 +235,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         super.tickSound();
         Vec3 velocity = new Vec3(getDeltaMovement().x, 0, getDeltaMovement().z);
@@ -299,7 +297,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         super.tickParticle();
         // 履带印

@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.client.render.animation.compiler;
 
+import org.mozillaa.javascript.Function;
 import org.ywzj.vehicle.client.render.animation.context.BaseAnimationContext;
 import org.ywzj.vehicle.client.render.animation.util.AnimationPlayType;
 import org.ywzj.vehicle.client.render.animation.util.SoundResolver;
@@ -86,7 +87,7 @@ public class ActionCompiler {
             return (context) -> {};
         }
 
-        org.mozillaa.javascript.Function compiledFunction = scriptCompiler.compile(scriptCode);
+        Function compiledFunction = scriptCompiler.compile(scriptCode);
         return (context) -> scriptCompiler.execute(compiledFunction, context);
     }
 }

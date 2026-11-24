@@ -5,16 +5,16 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.GsonUtil;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.event.RegisterBedrockModelEvent;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.resource.BedrockModelResourceSet;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.resource.RawResourceLoader;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.resources.Identifier;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.ywzj.vehicle.client.resource.InternalAssets;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
-@Mod.EventBusSubscriber(bus = Mod.EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber
 public class BedrockModelLoader {
 
     public static final RawResourceLoader COMMON_LOADER = new RawResourceLoader() {
@@ -39,7 +39,7 @@ public class BedrockModelLoader {
         event.register(InternalAssets.MACHINE_MAX_BLOCK_MODEL, COMMON_LOADER);
     }
 
-    public static BedrockModel getModel(ResourceLocation location) {
+    public static BedrockModel getModel(Identifier location) {
         return BedrockModelResourceSet.getInstance().getModel(location);
     }
 

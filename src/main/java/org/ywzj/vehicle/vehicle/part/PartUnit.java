@@ -2,22 +2,19 @@ package org.ywzj.vehicle.vehicle.part;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockBone;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockCubePerFace;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.util.INBTSerializable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.UnmodifiableView;
 import org.joml.Quaternionf;
@@ -46,7 +43,7 @@ import java.util.stream.Collectors;
  * 具有结构模型的载具部件基类<br/>
  * 任何乘位都应关联于一个载具部件，以计算座位与镜头位置
  */
-public class PartUnit<T extends PartUnitData> implements INBTSerializable<CompoundTag> {
+public class PartUnit<T extends PartUnitData> {
 
     protected final int index;
     protected final String id;
@@ -70,7 +67,7 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
     protected float ownerRenderScale = 1.0F;
     protected Vec3 pivotOffset = Vec3.ZERO;
     protected boolean renderModel;
-    protected ResourceLocation displayId;
+    protected Identifier displayId;
     protected Vec3 displayOffset;
     protected PartUnit<?> parentPartUnit;
     protected List<PartUnit<?>> subPartUnits = new ArrayList<>();
@@ -141,11 +138,11 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
 
     public void onRemoved() {}
 
-    @OnlyIn(Dist.CLIENT)
-    public void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, float partialTick) {}
+    // 仅客户端使用。
+    public void render(PoseStack poseStack, GeometryBufferSource bufferSource, int packedLight, float partialTick) {}
 
-    @OnlyIn(Dist.CLIENT)
-    public void renderTips(GuiGraphics graphics) {}
+    // 仅客户端使用。
+    public void renderTips(GuiGraphicsExtractor graphics) {}
 
     public void tick() {
         if (!this.getVehicle().level().isClientSide()) {
@@ -156,7 +153,7 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
         tickHurt();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {}
 
     protected void tickHurt() {
@@ -401,7 +398,7 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
         this.pivotOffset = pivotOffset;
     }
 
-    public ResourceLocation getDisplayId() {
+    public Identifier getDisplayId() {
         return displayId;
     }
 
@@ -492,7 +489,7 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
         this.detached = detached;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void onUpdateReceived(List<SyncDataEntry<?>> entries) {
         syncData.onUpdateReceived(entries);
     }
@@ -512,21 +509,19 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
         }
     }
 
-    @Override
-    public CompoundTag serializeNBT() {
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
         CompoundTag tag = new CompoundTag();
         tag.putBoolean("Detached", detached);
         tag.putFloat("Health", health);
         return tag;
     }
 
-    @Override
-    public void deserializeNBT(CompoundTag nbt) {
-        if (nbt.contains("Detached", Tag.TAG_ANY_NUMERIC)) {
-            this.detached = nbt.getBoolean("Detached");
+    public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
+        if (nbt.contains("Detached")) {
+            this.detached = nbt.getBooleanOr("Detached", false);
         }
-        if (nbt.contains("Health", Tag.TAG_ANY_NUMERIC)) {
-            this.health = nbt.getFloat("Health");
+        if (nbt.contains("Health")) {
+            this.health = nbt.getFloatOr("Health", 0F);
         }
     }
 

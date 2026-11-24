@@ -3,16 +3,22 @@ package org.ywzj.vehicle.blockentity;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.TreeModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.tree.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -25,6 +31,7 @@ import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.recipe.VehiclePrintingRecipe;
+import org.ywzj.vehicle.util.NbtUtil;
 
 import java.util.*;
 
@@ -35,7 +42,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
     private boolean hasProduct;
     public float progress;
     public float step;
-    public ResourceLocation craftingVehicleId;
+    public Identifier craftingVehicleId;
     public VehicleDisplay<?, ?> vehicleDisplay;
     public BaseVehicleData vehicleData;
     public TreeBedrockModel printingModel;
@@ -49,7 +56,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
         super(AllBlockEntities.MACHINE_MAX_BLOCK_ENTITY.get(), pos, state);
     }
 
-    public void craft(ResourceLocation craftingVehicleId, VehiclePrintingRecipe vehiclePrintingRecipe) {
+    public void craft(Identifier craftingVehicleId, VehiclePrintingRecipe vehiclePrintingRecipe) {
         this.craftingVehicleId = craftingVehicleId;
         this.progress = 0;
         this.crafting = true;
@@ -73,7 +80,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, MachineMaxBlockEntity blockEntity) {
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             if (blockEntity.crafting) {
                 blockEntity.progress = Math.min(1, blockEntity.progress + blockEntity.step);
                 if (blockEntity.progress >= 1) {
@@ -84,21 +91,17 @@ public class MachineMaxBlockEntity extends BlockEntity {
             }
         } else {
             blockEntity.tickAnimation();
-            if (blockEntity.crafting && level.random.nextFloat() < 0.2F) {
-                Vec3 worldPos = pos.getCenter();
-                double xOffset = (level.random.nextDouble() - 0.5D) * 0.5D;
-                double zOffset = (level.random.nextDouble() - 0.5D) * 0.5D;
-                level.addParticle(
-                        ParticleTypes.POOF,
-                        worldPos.x + xOffset, worldPos.y + 1D, worldPos.z + zOffset,
-                        0.0D, 0.1D, 0.0D
-                );
+            if (blockEntity.crafting && level.getRandom().nextFloat() < 0.2F) {
+                Vec3 worldPos = Vec3.atCenterOf(pos);
+                double xOffset = (level.getRandom().nextDouble() - 0.5D) * 0.5D;
+                double zOffset = (level.getRandom().nextDouble() - 0.5D) * 0.5D;
+                level.addParticle(ParticleTypes.POOF, worldPos.x + xOffset, worldPos.y + 1D, worldPos.z + zOffset, 0.0D, 0.1D, 0.0D);
             }
         }
     }
 
     public void sync() {
-        if (level != null && !level.isClientSide) {
+        if (level != null && !level.isClientSide()) {
             setChanged();
             level.sendBlockUpdated(
                     worldPosition,
@@ -163,8 +166,18 @@ public class MachineMaxBlockEntity extends BlockEntity {
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void collectImplicitComponents(DataComponentMap.Builder components) {
+        super.collectImplicitComponents(components);
+        if (level != null) {
+            // 机器掉落后通过新版方块实体组件保留打印进度，放置时由原版恢复。
+            components.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(getType(), saveCustomOnly(level.registryAccess())));
+        }
+    }
+
+    @Override
+    public void saveAdditional(ValueOutput output) {
+        CompoundTag tag = new CompoundTag();
+        super.saveAdditional(output);
         if (craftingVehicleId != null) {
             tag.putString("craftingVehicleId", craftingVehicleId.toString());
         }
@@ -172,18 +185,20 @@ public class MachineMaxBlockEntity extends BlockEntity {
         tag.putBoolean("hasProduct", hasProduct);
         tag.putFloat("progress", progress);
         tag.putFloat("step", step);
+        output.store(tag);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    public void loadAdditional(ValueInput input) {
+        CompoundTag tag = NbtUtil.read(input);
+        super.loadAdditional(input);
         craftingVehicleId = tag.contains("craftingVehicleId")
-                ? YwzjVehicle.resourceLocation(tag.getString("craftingVehicleId"))
+                ? YwzjVehicle.resourceLocation(tag.getStringOr("craftingVehicleId", ""))
                 : null;
-        crafting = tag.getBoolean("crafting");
-        hasProduct = tag.getBoolean("hasProduct");
-        progress = tag.getFloat("progress");
-        step = tag.getFloat("step");
+        crafting = tag.getBooleanOr("crafting", false);
+        hasProduct = tag.getBooleanOr("hasProduct", false);
+        progress = tag.getFloatOr("progress", 0F);
+        step = tag.getFloatOr("step", 0F);
 
         if (level != null && level.isClientSide()) {
             if (hasPrintingPreview()) {
@@ -318,15 +333,13 @@ public class MachineMaxBlockEntity extends BlockEntity {
     public record PrintingCube(int boneIndex, ICube cube, Vec3 modelCenter) {}
 
     @Override
-    public CompoundTag getUpdateTag() {
-        CompoundTag tag = new CompoundTag();
-        saveAdditional(tag);
-        return tag;
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveCustomOnly(registries);
     }
 
     @Override
-    public void handleUpdateTag(CompoundTag tag) {
-        load(tag);
+    public void handleUpdateTag(ValueInput input) {
+        loadAdditional(input);
     }
 
     @Override
@@ -335,8 +348,8 @@ public class MachineMaxBlockEntity extends BlockEntity {
     }
 
     @Override
-    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket packet) {
-        handleUpdateTag(packet.getTag());
+    public void onDataPacket(Connection net, ValueInput input) {
+        handleUpdateTag(input);
     }
 
 }

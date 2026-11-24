@@ -1,22 +1,21 @@
 package org.ywzj.vehicle.client.render.entity.vehicle;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Quaternionf;
 import org.ywzj.vehicle.all.AllKeys;
@@ -25,6 +24,7 @@ import org.ywzj.vehicle.api.event.VehicleFireEvent;
 import org.ywzj.vehicle.client.particle.BulletHoleParticle;
 import org.ywzj.vehicle.client.render.animation.VehicleAnimationInstance;
 import org.ywzj.vehicle.client.render.animation.context.EntityContext;
+import org.ywzj.vehicle.client.render.entity.ModelEntityRenderer;
 import org.ywzj.vehicle.client.render.util.OBBRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
@@ -42,15 +42,15 @@ import java.util.List;
 
 import static org.ywzj.vehicle.client.render.animation.util.PoseBlenders.BLENDER;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT)
-public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> {
+@EventBusSubscriber(value = Dist.CLIENT)
+public class VehicleRender<T extends AbstractVehicle> extends ModelEntityRenderer<T> {
 
     public VehicleRender(EntityRendererProvider.Context pContext) {
         super(pContext);
     }
 
     @Override
-    public void render(T vehicle, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, MultiBufferSource bufferSource, int pPackedLight) {
+    public void render(T vehicle, float pEntityYaw, float pPartialTick, PoseStack pPoseStack, GeometryBufferSource bufferSource, int pPackedLight) {
         renderHitbox(vehicle, pPoseStack, bufferSource);
         VehicleDisplay<?, ?> display = ClientAssetsManager.INSTANCE.getVehicleDisplay(vehicle.getDisplayId()).orElse(null);
         if (display == null) {
@@ -60,7 +60,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
                 && LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR
                 && display.getCabinDisplay() != null;
         VehicleBedrockModel model = isCabinView ? display.getCabinDisplay().getModel() : display.getModel();
-        ResourceLocation texture = isCabinView ? display.getCabinDisplay().getTexture() : display.getTexture();
+        Identifier texture = isCabinView ? display.getCabinDisplay().getTexture() : display.getTexture();
         if (model == null || texture == null) {
             return;
         }
@@ -73,9 +73,9 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
         }
         int modelLight = pPackedLight;
         if (vehicle.isDestroyed()) {
-            int blockLight = (int) (LightTexture.block(pPackedLight) / 1.5f);
-            int skyLight = (int) (LightTexture.sky(pPackedLight) / 1.5f);
-            modelLight = LightTexture.pack(blockLight, skyLight);
+            int blockLight = (int) (LightCoordsUtil.block(pPackedLight) / 1.5f);
+            int skyLight = (int) (LightCoordsUtil.sky(pPackedLight) / 1.5f);
+            modelLight = LightCoordsUtil.pack(blockLight, skyLight);
         }
         pPoseStack.pushPose();
         try {
@@ -107,12 +107,15 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
         }
     }
 
-    public static void renderHitbox(AbstractVehicle vehicle, PoseStack poseStack, MultiBufferSource bufferSource) {
-        VertexConsumer buffer = bufferSource.getBuffer(RenderType.lines());
-        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+    public static void renderHitbox(AbstractVehicle vehicle, PoseStack poseStack, GeometryBufferSource bufferSource) {
         boolean renderSelfVehicleHitbox = vehicle == LocalVehiclePlayer.instance.vehicle && AllKeys.INSPECT_VEHICLE.isDown();
+        boolean renderAllHitboxes = Minecraft.getInstance().debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES) || renderSelfVehicleHitbox;
+        if (!renderAllHitboxes && !(AllKeys.INSPECT_VEHICLE.isDown() && LocalVehiclePlayer.instance.lookAtPartUnit != null)) {
+            return;
+        }
+        VertexConsumer buffer = bufferSource.getBuffer(RenderTypes.lines());
         List<PartUnit<?>> partUnits = new ArrayList<>();
-        if (dispatcher.shouldRenderHitBoxes() || renderSelfVehicleHitbox) {
+        if (renderAllHitboxes) {
             // 物理框
             if (vehicle.getMainCubeOBB() != null) {
                 OBBRenderer.INSTANCE.render(vehicle.position(),
@@ -227,7 +230,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
     }
 
     @Override
-    public ResourceLocation getTextureLocation(@NotNull T pEntity) {
+    public Identifier getTextureLocation(@NotNull T pEntity) {
         return null;
     }
 

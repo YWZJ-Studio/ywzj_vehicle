@@ -1,71 +1,58 @@
 package org.ywzj.vehicle.recipe;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.GsonHelper;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraftforge.common.crafting.CraftingHelper;
+import com.mojang.serialization.*;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.item.ItemStackTemplate;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-import org.ywzj.vehicle.custom.serialize.GsonUtil;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.stream.Stream;
 
-@ParametersAreNonnullByDefault
-public class VehiclePrintingSerializer implements RecipeSerializer<VehiclePrintingRecipe> {
+public class VehiclePrintingSerializer {
 
-    @NotNull
-    @Override
-    public VehiclePrintingRecipe fromJson(ResourceLocation id, JsonObject jsonObject) {
-        JsonObject resultJson = GsonHelper.getAsJsonObject(jsonObject, "result");
-        ItemStack result = CraftingHelper.getItemStack(resultJson, true);
+    private static final MapCodec<VehiclePrintingRecipe> RECIPE_CODEC = RecordCodecBuilder.mapCodec(instance ->
+            instance.group(
+                    // 配方注册时物品组件尚未绑定，实际使用配方时再创建物品堆。
+                    ItemStackTemplate.CODEC.fieldOf("result").forGetter(VehiclePrintingRecipe::getResultTemplate),
+                    VehiclePrintingIngredient.CODEC.listOf().fieldOf("materials").forGetter(VehiclePrintingRecipe::getInputs),
+                    Codec.INT.fieldOf("printingTime").forGetter(VehiclePrintingRecipe::getPrintingTime)
+            ).apply(instance, VehiclePrintingRecipe::new)
+    );
 
-        JsonArray inputsJson = GsonHelper.getAsJsonArray(jsonObject, "materials");
-        List<VehiclePrintingIngredient> inputs = new ArrayList<>();
-        for (int i = 0; i < inputsJson.size(); i++) {
-            VehiclePrintingIngredient ingredient = GsonUtil.GSON.fromJson(inputsJson.get(i), VehiclePrintingIngredient.class);
-            inputs.add(ingredient);
+    public static final MapCodec<VehiclePrintingRecipe> CODEC = new MapCodec<>() {
+        @Override
+        public <T> DataResult<VehiclePrintingRecipe> decode(DynamicOps<T> ops, MapLike<T> input) {
+            // 只转换载具打印配方的旧字段，仍由原版 Codec 校验物品、标签和组件。
+            Dynamic<T> recipe = VehiclePrintingRecipeData.normalize(new Dynamic<>(ops, ops.createMap(input.entries())));
+            return ops.getMap(recipe.getValue()).flatMap(map -> RECIPE_CODEC.decode(ops, map));
         }
-        int printingTime = GsonHelper.getAsInt(jsonObject, "printingTime");
 
-        return new VehiclePrintingRecipe(id, result, inputs, printingTime);
+        @Override
+        public <T> RecordBuilder<T> encode(VehiclePrintingRecipe input, DynamicOps<T> ops, RecordBuilder<T> prefix) {
+            return RECIPE_CODEC.encode(input, ops, prefix);
+        }
+
+        @Override
+        public <T> Stream<T> keys(DynamicOps<T> ops) {
+            return RECIPE_CODEC.keys(ops);
+        }
+    };
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, VehiclePrintingRecipe> STREAM_CODEC = StreamCodec.composite(
+            ItemStackTemplate.STREAM_CODEC, VehiclePrintingRecipe::getResultTemplate,
+            VehiclePrintingIngredient.STREAM_CODEC.apply(ByteBufCodecs.list()), VehiclePrintingRecipe::getInputs,
+            ByteBufCodecs.VAR_INT, VehiclePrintingRecipe::getPrintingTime,
+            VehiclePrintingRecipe::new
+    );
+
+    public @NotNull MapCodec<VehiclePrintingRecipe> codec() {
+        return CODEC;
     }
 
-    @Nullable
-    @Override
-    public VehiclePrintingRecipe fromNetwork(ResourceLocation recipeId, FriendlyByteBuf buffer) {
-        ItemStack result = buffer.readItem();
-
-        int inputCount = buffer.readInt();
-        List<VehiclePrintingIngredient> inputs = new ArrayList<>();
-        for (int i = 0; i < inputCount; i++) {
-            Ingredient ingredient = Ingredient.fromNetwork(buffer);
-            int count = buffer.readInt();
-            inputs.add(new VehiclePrintingIngredient(ingredient, count));
-        }
-        int printingTime = buffer.readInt();
-
-        return new VehiclePrintingRecipe(recipeId, result, inputs, printingTime);
-    }
-
-    @Override
-    public void toNetwork(FriendlyByteBuf buffer, VehiclePrintingRecipe recipe) {
-        buffer.writeItem(recipe.getResultItem(RegistryAccess.EMPTY));
-
-        List<VehiclePrintingIngredient> inputs = recipe.getInputs();
-        buffer.writeInt(inputs.size());
-        for (VehiclePrintingIngredient input : inputs) {
-            input.ingredient().toNetwork(buffer);
-            buffer.writeInt(input.count());
-        }
-        buffer.writeInt(recipe.getPrintingTime());
+    public @NotNull StreamCodec<RegistryFriendlyByteBuf, VehiclePrintingRecipe> streamCodec() {
+        return STREAM_CODEC;
     }
 
 }

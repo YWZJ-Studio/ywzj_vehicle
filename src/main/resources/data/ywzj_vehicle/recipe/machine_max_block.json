@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SPS",
+    "SFS",
+    "III"
+  ],
+  "key": {
+    "I": "minecraft:iron_block",
+    "F": "minecraft:fire_charge",
+    "S": "minecraft:light_gray_concrete",
+    "P": "minecraft:piston"
+  },
+  "result": {
+    "id": "ywzj_vehicle:machine_max_block",
+    "count": 1
+  }
+}

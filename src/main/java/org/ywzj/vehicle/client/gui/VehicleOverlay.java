@@ -1,13 +1,11 @@
 package org.ywzj.vehicle.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -16,12 +14,15 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Team;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.minecraft.world.scores.TeamColor;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import org.joml.Math;
+import org.joml.Matrix3x2fStack;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.client.render.util.Color;
+import org.ywzj.vehicle.client.render.util.GuiGeometry;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.message.ServerHitVehicleEvent;
 import org.ywzj.vehicle.util.RenderHelper;
@@ -34,23 +35,27 @@ import org.ywzj.vehicle.vehicle.pojo.WarnType;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class VehicleOverlay implements IGuiOverlay {
+public class VehicleOverlay implements GuiLayer {
 
     public static ConcurrentHashMap<Long, Component> tips = new ConcurrentHashMap<>();
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        int screenWidth = guiGraphics.guiWidth();
+        int screenHeight = guiGraphics.guiHeight();
         renderLookAt(guiGraphics, partialTick);
         LocalVehiclePlayer localVehiclePlayer = LocalVehiclePlayer.instance;
         if (!localVehiclePlayer.onVehicle()) {
             return;
         }
         if (localVehiclePlayer.viewType != LocalVehiclePlayer.ViewType.THIRD_PERSON) {
-            renderCompassBar(guiGraphics, screenWidth);
+            renderCompassBar(guiGraphics);
         }
         renderTips(guiGraphics, screenWidth, screenHeight);
     }
@@ -58,22 +63,19 @@ public class VehicleOverlay implements IGuiOverlay {
     /**
      * 罗盘
      */
-    public static void renderCompassBar(GuiGraphics guiGraphics, int screenWidth) {
+    public static void renderCompassBar(GuiGraphicsExtractor guiGraphics) {
         try (VehicleHudLayout layout = VehicleHudLayout.begin(guiGraphics)) {
-            float yaw = Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
+            float yaw = Minecraft.getInstance().gameRenderer.mainCamera().yRot();
 
-            PoseStack poseStack = guiGraphics.pose();
-            poseStack.pushPose();
+            Matrix3x2fStack poseStack = guiGraphics.pose();
+            poseStack.pushMatrix();
             {
-                RenderSystem.enableBlend();
                 float centerX = layout.width() / 2;
-                poseStack.translate(centerX, 32, 0);
-                poseStack.pushPose();
+                poseStack.translate((float) (centerX), (float) (32));
+                poseStack.pushMatrix();
                 {
-                    float hudScale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT;
-                    guiGraphics.enableScissor((int) ((centerX - 120) * hudScale), (int) (30 * hudScale),
-                            (int) ((centerX + 120) * hudScale), (int) (72 * hudScale));
-                    poseStack.translate(-yaw * 4 - 0.5f, 0, 0);
+                    guiGraphics.enableScissor(-120, -2, 120, 40);
+                    poseStack.translate((float) (-yaw * 4 - 0.5f), (float) (0));
                     for (int x = -225; x <= 225; x += 5) {
                         switch (x) {
                             case -135, 225 -> renderDirection(guiGraphics, poseStack, x, "NE");
@@ -89,29 +91,25 @@ public class VehicleOverlay implements IGuiOverlay {
                                     int s = x > 180 ? x - 360 : (x < -180 ? x + 360 : x);
                                     renderDirection(guiGraphics, poseStack, x, s + "");
                                 } else {
-                                    guiGraphics.vLine(x * 4, 0, 6, Color.GREEN);
+                                    guiGraphics.verticalLine(x * 4, 0, 6, Color.GREEN);
                                 }
                             }
                         }
                     }
                     guiGraphics.disableScissor();
                 }
-                poseStack.popPose();
-                RenderSystem.defaultBlendFunc();
-                RenderSystem.setShader(GameRenderer::getPositionColorShader);
-                BufferBuilder buf = Tesselator.getInstance().getBuilder();
-                buf.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                buf.vertex(poseStack.last().pose(), 0, 23, 0).color(0, 255, 0, 255).endVertex();
-                buf.vertex(poseStack.last().pose(), -3, 29, 0).color(0, 255, 0, 255).endVertex();
-                buf.vertex(poseStack.last().pose(), 3, 29, 0).color(0, 255, 0, 255).endVertex();
-                Tesselator.getInstance().end();
-                RenderSystem.disableBlend();
+                poseStack.popMatrix();
+                GuiGeometry buf = new GuiGeometry(guiGraphics, GuiGeometry.Mode.TRIANGLES);
+                buf.addVertex(0, 23, 0).setColor(0, 255, 0, 255);
+                buf.addVertex(-3, 29, 0).setColor(0, 255, 0, 255);
+                buf.addVertex(3, 29, 0).setColor(0, 255, 0, 255);
+                buf.submit();
             }
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
     }
 
-    public void renderTips(GuiGraphics guiGraphics, int screenWidth, int screenHeight) {
+    public void renderTips(GuiGraphicsExtractor guiGraphics, int screenWidth, int screenHeight) {
         LocalVehiclePlayer localVehiclePlayer = LocalVehiclePlayer.instance;
         Set<Component> alerts = new LinkedHashSet<>();
         WarningReceiver warningReceiver = localVehiclePlayer.vehicle.warningReceiver;
@@ -128,7 +126,7 @@ public class VehicleOverlay implements IGuiOverlay {
         }
         if (localVehiclePlayer.endureTick > 5
                 && (localVehiclePlayer.displayG >= 2 || localVehiclePlayer.displayG <= -1)) {
-            alerts.add(Component.translatable("ui.overload", String.format(java.util.Locale.ROOT, "%.1f", localVehiclePlayer.displayG)).append("G"));
+            alerts.add(Component.translatable("ui.overload", String.format(Locale.ROOT, "%.1f", localVehiclePlayer.displayG)).append("G"));
         }
         if (!localVehiclePlayer.missiles.isEmpty()) {
             alerts.add(Component.translatable("ui.homing").withStyle(ChatFormatting.GREEN));
@@ -143,23 +141,23 @@ public class VehicleOverlay implements IGuiOverlay {
         try (VehicleHudLayout layout = VehicleHudLayout.begin(guiGraphics)) {
             float centerX = layout.width() / 2;
             float centerY = VehicleHudLayout.CENTER_Y;
-            guiGraphics.pose().pushPose();
+            guiGraphics.pose().pushMatrix();
             try {
                 float topY = centerY - 45 - (alerts.size() - 1) * VehicleHudLayout.ROW_HEIGHT * 1.2f;
-                guiGraphics.pose().translate(centerX, topY, 0);
-                guiGraphics.pose().scale(1.2f, 1.2f, 1);
+                guiGraphics.pose().translate((float) (centerX), (float) (topY));
+                guiGraphics.pose().scale((float) (1.2f), (float) (1.2f));
                 int row = 0;
                 for (Component alert : alerts) {
                     VehicleHudText.drawCenteredString(guiGraphics, alert, 0, row * VehicleHudLayout.ROW_HEIGHT, Color.RED);
                     row++;
                 }
             } finally {
-                guiGraphics.pose().popPose();
+                guiGraphics.pose().popMatrix();
             }
         }
     }
 
-    private void renderLookAt(GuiGraphics guiGraphics, float partialTick) {
+    private void renderLookAt(GuiGraphicsExtractor guiGraphics, float partialTick) {
         double showVehicleInfoDistance = AllConfigs.server.showVehicleInfoDistance.get();
         if (showVehicleInfoDistance <= 0) {
             return;
@@ -168,13 +166,13 @@ public class VehicleOverlay implements IGuiOverlay {
         Player player = instance.getPlayer();
         AbstractVehicle vehicle = instance.lookAtVehicle;
         PartUnit<?> partUnit = instance.lookAtPartUnit;
-        if (vehicle != null) {
-            double distance = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceTo(instance.lookAtVehicle.getEyePosition());
+        if (vehicle != null && vehicle != instance.vehicle) {
+            double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(instance.lookAtVehicle.getEyePosition());
             if (distance > showVehicleInfoDistance) {
                 return;
             }
-            PoseStack poseStack = guiGraphics.pose();
-            poseStack.pushPose();
+            Matrix3x2fStack poseStack = guiGraphics.pose();
+            poseStack.pushMatrix();
             {
                 AABB aabb = vehicle.getBoundingBox();
                 Vec3 pos = new Vec3(Mth.lerp(partialTick, vehicle.xo, vehicle.getX()),
@@ -191,7 +189,7 @@ public class VehicleOverlay implements IGuiOverlay {
                     }
                 }
             }
-            poseStack.popPose();
+            poseStack.popMatrix();
             if (partUnit != null) {
                 partUnit.renderTips(guiGraphics);
             }
@@ -209,19 +207,19 @@ public class VehicleOverlay implements IGuiOverlay {
                         Mth.lerp(partialTick, hitVehicle.zo, hitVehicle.getZ()));
                 Vec3 screenPos = VectorUtil.worldToScreen(pos);
                 if (screenPos.z >= 0) {
-                    double distance = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceTo(hitVehicle.getEyePosition());
-                    float size = (float) Mth.clamp((50 / VectorUtil.fov) * 0.5f * org.joml.Math.max((512 - distance) / 512, 0.1), 0.66, 1);
+                    double distance = Minecraft.getInstance().gameRenderer.mainCamera().position().distanceTo(hitVehicle.getEyePosition());
+                    float size = (float) Mth.clamp((50 / VectorUtil.fov) * 0.5f * Math.max((512 - distance) / 512, 0.1), 0.66, 1);
                     VehicleOverlay.renderHealth(guiGraphics, screenPos.x, screenPos.y, 90, 5, hitVehicle, size);
                 }
             }
         }
     }
 
-    public static void renderHealth(GuiGraphics guiGraphics, double x, double y, int barWidth, int barHeight, AbstractVehicle vehicle, float size) {
+    public static void renderHealth(GuiGraphicsExtractor guiGraphics, double x, double y, int barWidth, int barHeight, AbstractVehicle vehicle, float size) {
         int nameColor = Color.WHITE;
         Team team = vehicle.getTeam();
         if (team != null) {
-            Integer teamColor = team.getColor().getColor();
+            Integer teamColor = team.getColor().map(TeamColor::rgb).orElse(null);
             if (teamColor != null) {
                 nameColor = teamColor;
             }
@@ -231,11 +229,11 @@ public class VehicleOverlay implements IGuiOverlay {
                 vehicle.isDestroyed(), size);
     }
 
-    private static void renderPartHealth(GuiGraphics guiGraphics, PartUnit<?> partUnit, float partialTick, float size) {
+    private static void renderPartHealth(GuiGraphicsExtractor guiGraphics, PartUnit<?> partUnit, float partialTick, float size) {
         int nameColor = Color.WHITE;
         Team team = partUnit.getVehicle().getTeam();
         if (team != null) {
-            Integer teamColor = team.getColor().getColor();
+            Integer teamColor = team.getColor().map(TeamColor::rgb).orElse(null);
             if (teamColor != null) {
                 nameColor = teamColor;
             }
@@ -259,23 +257,23 @@ public class VehicleOverlay implements IGuiOverlay {
                 partUnit.isDestroyed(), size);
     }
 
-    private static void renderHealth(GuiGraphics guiGraphics, double x, double y, int barWidth, int barHeight,
+    private static void renderHealth(GuiGraphicsExtractor guiGraphics, double x, double y, int barWidth, int barHeight,
                                      Component name, int nameColor, float health, float maxHealth,
                                      float healthO, int hurtTick, boolean destroyed, float size) {
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         {
             Font font = Minecraft.getInstance().font;
             float barHalfWidth = (float) barWidth / 2;
             float barHalfHeight = (float) barHeight / 2;
-            poseStack.translate(x, y + barHalfHeight - 8, 0);
-            poseStack.scale(size, size, size);
-            guiGraphics.drawCenteredString(font, name, 0, -14, nameColor);
-            RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), -barHalfWidth, -barHalfHeight, barHalfWidth, barHalfHeight, -512, Color.BG_DARK);
-            RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), -barHalfWidth - 1, -barHalfHeight, -barHalfWidth, barHalfHeight, -512, Color.GRAY);
-            RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), barHalfWidth, -barHalfHeight, barHalfWidth + 1, barHalfHeight, -512, Color.GRAY);
-            RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), -barHalfWidth, -barHalfHeight - 1, barHalfWidth, -barHalfHeight, -512, Color.GRAY);
-            RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), -barHalfWidth, barHalfHeight, barHalfWidth, barHalfHeight + 1, -512, Color.GRAY);
+            poseStack.translate((float) (x), (float) (y + barHalfHeight - 8));
+            poseStack.scale((float) (size), (float) (size));
+            guiGraphics.centeredText(font, name, 0, -14, nameColor);
+            RenderHelper.fill(guiGraphics, RenderPipelines.GUI, -barHalfWidth, -barHalfHeight, barHalfWidth, barHalfHeight, -512, Color.BG_DARK);
+            RenderHelper.fill(guiGraphics, RenderPipelines.GUI, -barHalfWidth - 1, -barHalfHeight, -barHalfWidth, barHalfHeight, -512, Color.GRAY);
+            RenderHelper.fill(guiGraphics, RenderPipelines.GUI, barHalfWidth, -barHalfHeight, barHalfWidth + 1, barHalfHeight, -512, Color.GRAY);
+            RenderHelper.fill(guiGraphics, RenderPipelines.GUI, -barHalfWidth, -barHalfHeight - 1, barHalfWidth, -barHalfHeight, -512, Color.GRAY);
+            RenderHelper.fill(guiGraphics, RenderPipelines.GUI, -barHalfWidth, barHalfHeight, barHalfWidth, barHalfHeight + 1, -512, Color.GRAY);
 
             float percent = maxHealth > 0 ? Math.max(0, Math.min(1, health / maxHealth)) : 0f;
             float hurtT = Math.max(0f, Math.min(1f, hurtTick / 10f));
@@ -298,21 +296,21 @@ public class VehicleOverlay implements IGuiOverlay {
             int barColor = (0xFF << 24) | (red << 16) | (green << 8);
 
             int filledWidth = (int) (barWidth * percent);
-            RenderHelper.fill(guiGraphics, RenderType.guiOverlay(), -barHalfWidth, -barHalfHeight, -barHalfWidth + filledWidth, barHalfHeight, -512, barColor);
+            RenderHelper.fill(guiGraphics, RenderPipelines.GUI, -barHalfWidth, -barHalfHeight, -barHalfWidth + filledWidth, barHalfHeight, -512, barColor);
             int lastFilledWidth = (int) (barWidth * lastPercent);
             if (lastFilledWidth != filledWidth) {
                 RenderHelper.fill(
-                        guiGraphics, RenderType.guiOverlay(),
+                        guiGraphics, RenderPipelines.GUI,
                         -barHalfWidth + Math.min(filledWidth, lastFilledWidth), -barHalfHeight,
                         -barHalfWidth + Math.max(filledWidth, lastFilledWidth), barHalfHeight,
                         -512, Color.WHITE
                 );
             }
 
-            poseStack.pushPose();
+            poseStack.pushMatrix();
             {
                 String text = String.format("%.0f/%.0f", health, maxHealth);
-                poseStack.translate(0, -3.5, 0);
+                poseStack.translate((float) (0), (float) (-3.5));
                 RenderHelper.drawCenteredString(guiGraphics, font, text, 0, 0, Color.WHITE);
                 float healthDiff = healthO - health;
                 if (healthDiff > 0) {
@@ -321,16 +319,16 @@ public class VehicleOverlay implements IGuiOverlay {
                     RenderHelper.drawCenteredString(guiGraphics, font, "+" + String.format("%.2f", -healthDiff), barWidth / 2, 1 + barHeight, Color.GREEN);
                 }
             }
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
-        poseStack.popPose();
+        poseStack.popMatrix();
     }
 
-    public static void renderDirection(GuiGraphics graphics, PoseStack poseStack, int x, String s) {
-        graphics.vLine(x * 4, 0, 8, Color.GREEN);
-        poseStack.translate(1f, 0, 0);
+    public static void renderDirection(GuiGraphicsExtractor graphics, Matrix3x2fStack poseStack, int x, String s) {
+        graphics.verticalLine(x * 4, 0, 8, Color.GREEN);
+        poseStack.translate((float) (1f), (float) (0));
         VehicleHudText.drawCenteredString(graphics, s, x * 4, 12, Color.GREEN);
-        poseStack.translate(-1f, 0, 0);
+        poseStack.translate((float) (-1f), (float) (0));
     }
 
 }

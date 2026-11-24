@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.client.render.animation.compiler;
 
+import org.mozillaa.javascript.Function;
 import org.ywzj.vehicle.client.render.animation.context.BaseAnimationContext;
 import org.ywzj.vehicle.client.resource.animation.ConditionDefinition;
 
@@ -47,7 +48,7 @@ public class ConditionCompiler {
             return context -> true;
         }
 
-        org.mozillaa.javascript.Function compiledFunction = scriptCompiler.compile(scriptCode);
+        Function compiledFunction = scriptCompiler.compile(scriptCode);
         return context -> scriptCompiler.evaluateBoolean(compiledFunction, context);
     }
 

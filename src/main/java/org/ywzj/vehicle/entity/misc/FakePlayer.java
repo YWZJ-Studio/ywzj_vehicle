@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -12,8 +13,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.util.NbtUtil;
 
 public class FakePlayer extends Mob {
 
@@ -58,7 +62,7 @@ public class FakePlayer extends Mob {
     }
 
     @Override
-    public boolean hurt(DamageSource damageSource, float amount) {
+    public boolean hurtServer(ServerLevel serverLevel, DamageSource damageSource, float amount) {
         if (copyPlayer != null) {
             copyPlayer.unRide();
             copyPlayer.teleportTo(this.getX(), this.getY(), this.getZ());
@@ -67,11 +71,11 @@ public class FakePlayer extends Mob {
             copyPlayer.setXRot(getXRot());
             copyPlayer.hurt(damageSource, amount);
         }
-        return super.hurt(damageSource, amount);
+        return super.hurtServer(serverLevel, damageSource, amount);
     }
 
     @Override
-    protected void dropAllDeathLoot(DamageSource source) {}
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource damageSource, boolean flag) {}
 
     @Override
     public Component getName() {
@@ -83,21 +87,24 @@ public class FakePlayer extends Mob {
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(NAME, DEFAULT_NAME);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(NAME, DEFAULT_NAME);
     }
 
     @Override
-    public void addAdditionalSaveData(CompoundTag nbt) {
-        super.addAdditionalSaveData(nbt);
+    public void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag nbt = new CompoundTag();
+        super.addAdditionalSaveData(output);
         nbt.putString("name", this.entityData.get(NAME));
+        output.store(nbt);
     }
 
     @Override
-    public void readAdditionalSaveData(CompoundTag nbt) {
-        super.readAdditionalSaveData(nbt);
-        this.entityData.set(NAME, nbt.getString("name").equals("") ? DEFAULT_NAME : nbt.getString("name"));
+    public void readAdditionalSaveData(ValueInput input) {
+        CompoundTag nbt = NbtUtil.read(input);
+        super.readAdditionalSaveData(input);
+        this.entityData.set(NAME, nbt.getStringOr("name", "").equals("") ? DEFAULT_NAME : nbt.getStringOr("name", ""));
     }
 
     @Override

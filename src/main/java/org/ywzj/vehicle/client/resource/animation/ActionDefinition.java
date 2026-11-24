@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.animation;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.client.render.animation.util.AnimationPlayType;
 
 // 状态机动作
@@ -25,7 +25,6 @@ public class ActionDefinition {
     @SerializedName("speed")
     private Object speed;
 
-
     // script action field
     @SerializedName("script")
     private String script;
@@ -39,7 +38,7 @@ public class ActionDefinition {
 
     // play_sound fields
     @SerializedName("sound")
-    private ResourceLocation sound;
+    private Identifier sound;
 
     @SerializedName("volume")
     private Float volume;
@@ -79,7 +78,7 @@ public class ActionDefinition {
         return value;
     }
 
-    public ResourceLocation getSound() {
+    public Identifier getSound() {
         return sound;
     }
 

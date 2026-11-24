@@ -6,7 +6,7 @@ import com.maydaymemory.mae.control.runner.AnimationRunner;
 import com.maydaymemory.mae.control.runner.PlayingState;
 import com.maydaymemory.mae.control.runner.StopState;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -16,10 +16,6 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.network.PlayMessages;
-import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
@@ -51,12 +47,8 @@ public class RocketEntity extends AmmoEntity {
         this.keepChunkLoaded = true;
     }
 
-    public RocketEntity(EntityType<? extends Projectile> entityType, Level level) {
+    public RocketEntity(EntityType<? extends RocketEntity> entityType, Level level) {
         super(entityType, level, null);
-    }
-
-    public RocketEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
-        super(AllEntities.ROCKET.get(), level, null);
     }
 
     public void shoot(AbstractVehicle vehicle, Component name, Vec3 spawnPos, float ammoXRot, float ammoYRot, float inaccuracy, LivingEntity shooter) {
@@ -75,7 +67,7 @@ public class RocketEntity extends AmmoEntity {
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf additionalData) {
+    public void readSpawnData(RegistryFriendlyByteBuf additionalData) {
         super.readSpawnData(additionalData);
         VehicleWeaponIndex<?, ?> vehicleWeaponIndex = CommonAssetsManager.vehicleWeaponManager().getIndex(getWeaponId()).orElse(null);
         if (vehicleWeaponIndex != null && vehicleWeaponIndex.data() instanceof VehicleRocketWeaponData data) {
@@ -147,7 +139,7 @@ public class RocketEntity extends AmmoEntity {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickParticle() {
         if (isMotorBurning() && engineNozzleOffset != null) {
             Vec3 previousPosition = new Vec3(this.xo, this.yo, this.zo);
@@ -163,20 +155,18 @@ public class RocketEntity extends AmmoEntity {
             Level level = level();
             for (int i = 0; i <= segments; i++) {
                 Vec3 particlePos = posO.add(dir.scale(i * 0.5));
-                double dx = (level.random.nextDouble() - 0.5) * 0.2;
-                double dy = (level.random.nextDouble() - 0.5) * 0.2;
-                double dz = (level.random.nextDouble() - 0.5) * 0.2;
+                double dx = (level.getRandom().nextDouble() - 0.5) * 0.2;
+                double dy = (level.getRandom().nextDouble() - 0.5) * 0.2;
+                double dz = (level.getRandom().nextDouble() - 0.5) * 0.2;
                 level.addParticle(new SmokeCloudOption(0.7f, 0.7f, 0.7f,
                                 0.66f, 0.66f, 0.66f,
-                                40, 0.2f, 0.005f), true,
-                        particlePos.x + dx, particlePos.y + dy, particlePos.z + dz,
-                        0.015, 0.015, 0.015);
+                                40, 0.2f, 0.005f), true, false, particlePos.x + dx, particlePos.y + dy, particlePos.z + dz, 0.015, 0.015, 0.015);
             }
             particlePosO = pos;
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickSound() {
         if (sound == null) {
             sound = new VehicleSound(AllSounds.ROCKET_FLYING.get(), 1f, 1f, 1f, false, 50, true, true, this.getId());

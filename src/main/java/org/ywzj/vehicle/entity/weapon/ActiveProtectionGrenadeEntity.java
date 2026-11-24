@@ -13,8 +13,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.PlayMessages;
-import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.custom.weapon.data.VehicleGrenadeWeaponData;
 
 import java.util.Comparator;
@@ -29,10 +27,6 @@ public class ActiveProtectionGrenadeEntity extends GrenadeEntity {
 
     public ActiveProtectionGrenadeEntity(EntityType<ActiveProtectionGrenadeEntity> type, Level level) {
         super(type, level);
-    }
-
-    public ActiveProtectionGrenadeEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
-        super(AllEntities.APS_GRENADE.get(), level);
     }
 
     @Override
@@ -60,38 +54,14 @@ public class ActiveProtectionGrenadeEntity extends GrenadeEntity {
             Vec3 from = this.position();
             Vec3 to = target.position();
             for (ServerPlayer player : level.getPlayers(player -> player.distanceTo(this) < 256)) {
-                level.sendParticles(
-                        player,
-                        ParticleTypes.EXPLOSION,
-                        true,
-                        from.x, from.y, from.z,
-                        3,
-                        0.2F, 0.2F, 0.2F,
-                        0.15
-                );
-                level.sendParticles(
-                        player,
-                        ParticleTypes.EXPLOSION,
-                        true,
-                        to.x, to.y, to.z,
-                        3,
-                        0.2F, 0.2F, 0.2F,
-                        0.15
-                );
+                level.sendParticles(player, ParticleTypes.EXPLOSION, true, false, from.x, from.y, from.z, 3, 0.2F, 0.2F, 0.2F, 0.15);
+                level.sendParticles(player, ParticleTypes.EXPLOSION, true, false, to.x, to.y, to.z, 3, 0.2F, 0.2F, 0.2F, 0.15);
                 Vec3 delta = to.subtract(from);
                 int steps = 16;
                 for (int i = 0; i <= steps; i++) {
                     double t = i / (double) steps;
                     Vec3 pos = from.add(delta.scale(t));
-                    level.sendParticles(
-                            ParticleTypes.SMOKE,
-                            pos.x,
-                            pos.y,
-                            pos.z,
-                            1,
-                            0.0, 0.02, 0.0,
-                            0.0
-                    );
+                    level.sendParticles(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 1, 0.0, 0.02, 0.0, 0.0);
                 }
                 level.playSound(
                         null,
@@ -105,7 +75,7 @@ public class ActiveProtectionGrenadeEntity extends GrenadeEntity {
             this.discard();
             target.discard();
             if (target.getOwner() instanceof ServerPlayer player) {
-                player.displayClientMessage(Component.translatable("tips.active_protection_system_intercept"), true);
+                player.sendOverlayMessage(Component.translatable("tips.active_protection_system_intercept"));
             }
         }
     }

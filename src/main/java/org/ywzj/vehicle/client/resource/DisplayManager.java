@@ -2,13 +2,11 @@ package org.ywzj.vehicle.client.resource;
 
 import com.google.common.collect.ImmutableMap;
 import com.google.gson.JsonElement;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import org.jetbrains.annotations.NotNull;
@@ -26,13 +24,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-@OnlyIn(Dist.CLIENT)
-public class DisplayManager extends SimplePreparableReloadListener<Map<ResourceLocation, JsonElement>> {
+// 仅客户端使用。
+public class DisplayManager extends SimplePreparableReloadListener<Map<Identifier, JsonElement>> {
 
     public final Marker marker;
     private final String path;
-    private Map<ResourceLocation, BaseDisplay> displayMap = Map.of();
-    private final Map<ResourceLocation, List<BaseDisplay>> displayGroups = new ConcurrentHashMap<>();
+    private Map<Identifier, BaseDisplay> displayMap = Map.of();
+    private final Map<Identifier, List<BaseDisplay>> displayGroups = new ConcurrentHashMap<>();
     private final ScriptManager scriptManager;
     private final ScriptContextFactory scriptContextFactory;
 
@@ -47,26 +45,26 @@ public class DisplayManager extends SimplePreparableReloadListener<Map<ResourceL
 
     @NotNull
     @Override
-    public Map<ResourceLocation, JsonElement> prepare(@NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
+    public Map<Identifier, JsonElement> prepare(@NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
         return ResourceScanner.scanDirectory(manager, "display/" + path, GsonUtil.GSON);
     }
 
     @Override
-    public void apply(@NotNull Map<ResourceLocation, JsonElement> resources, @NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
-        ImmutableMap.Builder<ResourceLocation, BaseDisplay> displayMapBuilder = ImmutableMap.builder();
+    public void apply(@NotNull Map<Identifier, JsonElement> resources, @NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
+        ImmutableMap.Builder<Identifier, BaseDisplay> displayMapBuilder = ImmutableMap.builder();
         displayGroups.clear();
         
         for (var displayIdAndDataJson : resources.entrySet()) {
             try {
                 var obj = GsonHelper.convertToJsonObject(displayIdAndDataJson.getValue(), "vehicle display");
                 String type = GsonHelper.getAsString(obj, "type", "ywzj_vehicle:generic");
-                ResourceLocation typeId = ResourceLocation.tryParse(type);
+                Identifier typeId = Identifier.tryParse(type);
                 if (typeId == null) {
                     YwzjVehicle.LOGGER.warn(marker, "Failed to load vehicle display: {}, invalid type id {}", displayIdAndDataJson.getKey(), type);
                     continue;
                 }
 
-                var dataType = ModRegistries.VEHICLE_DISPLAY_TYPE_SUPPLIER.get().getValue(typeId);
+                var dataType = ModRegistries.VEHICLE_DISPLAY_TYPE.getValue(typeId);
                 if (dataType == null) {
                     YwzjVehicle.LOGGER.warn(marker, "Failed to load vehicle display: {}, unknown type {}", displayIdAndDataJson.getKey(), typeId);
                     continue;
@@ -98,11 +96,11 @@ public class DisplayManager extends SimplePreparableReloadListener<Map<ResourceL
     }
 
     @UnmodifiableView
-    public Map<ResourceLocation, BaseDisplay> getDisplayMap() {
+    public Map<Identifier, BaseDisplay> getDisplayMap() {
         return displayMap;
     }
 
-    public Map<ResourceLocation, List<BaseDisplay>> getDisplayGroups() {
+    public Map<Identifier, List<BaseDisplay>> getDisplayGroups() {
         return displayGroups;
     }
 

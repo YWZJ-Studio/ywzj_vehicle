@@ -4,7 +4,6 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,22 +24,23 @@ public abstract class CameraMixin {
     protected abstract void setPosition(double pX, double pY, double pZ);
 
     @Shadow
-    protected abstract void setRotation(float pYRot, float pXRot);
+    protected abstract void move(float pDistanceOffset, float pVerticalOffset, float pHorizontalOffset);
 
     @Shadow
-    protected abstract void move(double pDistanceOffset, double pVerticalOffset, double pHorizontalOffset);
+    private float getMaxZoom(float pStartingDistance) { throw new AssertionError(); }
 
     @Shadow
-    protected abstract double getMaxZoom(double pStartingDistance);
+    public abstract float xRot();
 
     @Shadow
-    public abstract float getXRot();
+    protected abstract void setRotation(float yRot, float xRot, float zRot);
 
     @Shadow
     private Entity entity;
 
-    @Inject(method = "setup", at = @At("TAIL"))
-    public void setupVehicleCamera(BlockGetter pLevel, Entity pEntity, boolean pDetached, boolean pThirdPersonReverse, float pPartialTick, CallbackInfo ci) {
+    @Inject(method = "alignWithEntity", at = @At("TAIL"))
+    public void setupVehicleCamera(float pPartialTick, CallbackInfo ci) {
+        Entity pEntity = entity;
         if (!Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
             return;
         }
@@ -63,8 +63,9 @@ public abstract class CameraMixin {
             Vector3f euler = instance.cameraRotationO()
                     .slerp(instance.cameraRotation(), pPartialTick)
                     .getEulerAnglesYXZ(new Vector3f());
-            FirstPersonHandler.zRot = (float) Math.toDegrees(euler.z);
-            this.setRotation((float) Math.toDegrees(-euler.y), (float) Math.toDegrees(euler.x));
+            this.setRotation((float) Math.toDegrees(-euler.y) + (float) FirstPersonHandler.getCurrentYawShake(),
+                    (float) Math.toDegrees(euler.x) + (float) FirstPersonHandler.getCurrentPitchShake(),
+                    (float) Math.toDegrees(euler.z) + (float) FirstPersonHandler.getCurrentRollShake());
             if (instance.viewType == LocalVehiclePlayer.ViewType.THIRD_PERSON) {
                 zoomThirdPerson(vehicle);
             }
@@ -72,7 +73,7 @@ public abstract class CameraMixin {
     }
 
     private void zoomThirdPerson(AbstractVehicle vehicle) {
-        move(-getMaxZoom(vehicle.thirdPersonDistance(getXRot())), 0, 0);
+        move(-getMaxZoom((float) vehicle.thirdPersonDistance(xRot())), 0, 0);
     }
 
     @Inject(method = "isDetached", at = @At("HEAD"), cancellable = true)

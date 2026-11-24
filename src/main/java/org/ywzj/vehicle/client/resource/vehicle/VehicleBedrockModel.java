@@ -3,17 +3,16 @@ package org.ywzj.vehicle.client.resource.vehicle;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockModelPOJO;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakedBedrockModel;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakerOptions;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.client.render.ModRenderTypes;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
@@ -94,34 +93,34 @@ public class VehicleBedrockModel extends BedrockModel {
         return instance;
     }
 
-    @OnlyIn(Dist.CLIENT)
-    public void renderToBuffer(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture, int packedLight) {
+    // 仅客户端使用。
+    public void renderToBuffer(PoseStack poseStack, GeometryBufferSource bufferSource, Identifier texture, int packedLight) {
         renderToBuffer(defaultModelInstance, poseStack, bufferSource, texture, packedLight);
     }
 
-    @OnlyIn(Dist.CLIENT)
-    public void renderToBuffer(BakedModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture, int packedLight) {
+    // 仅客户端使用。
+    public void renderToBuffer(BakedModelInstance instance, PoseStack poseStack, GeometryBufferSource bufferSource, Identifier texture, int packedLight) {
         setSpecialBoneVisible(instance, false);
         instance.renderToBuffer(poseStack, bufferSource,
-                RenderType.entityCutout(texture),
+                RenderTypes.entityCutout(texture),
                 BedrockModelRenderTypes.polyMeshCutout(texture),
                 packedLight,
                 OverlayTexture.NO_OVERLAY);
     }
 
-    @OnlyIn(Dist.CLIENT)
-    public void renderSpecialBones(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+    // 仅客户端使用。
+    public void renderSpecialBones(PoseStack poseStack, GeometryBufferSource bufferSource, int packedLight, int packedOverlay) {
         renderSpecialBones(defaultModelInstance, poseStack, bufferSource, null, packedLight, packedOverlay, null, false);
     }
 
-    @OnlyIn(Dist.CLIENT)
-    public void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones, boolean isLocalPlayerVehicle) {
+    // 仅客户端使用。
+    public void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, GeometryBufferSource bufferSource, Identifier texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones, boolean isLocalPlayerVehicle) {
         renderSpecialBones(instance, poseStack, bufferSource, texture, packedLight, packedOverlay, invisibleBones, isLocalPlayerVehicle, -1);
     }
 
-    @OnlyIn(Dist.CLIENT)
-    private void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource,
-                                    ResourceLocation texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones,
+    // 仅客户端使用。
+    private void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, GeometryBufferSource bufferSource,
+                                    Identifier texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones,
                                     boolean isLocalPlayerVehicle, int rootIndex) {
         setSpecialBoneVisible(instance, true);
         if (invisibleBones != null) {
@@ -136,7 +135,7 @@ public class VehicleBedrockModel extends BedrockModel {
                     && LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
                 continue;
             }
-            ResourceLocation effectTexture = entry.effect.texture != null ? entry.effect.texture : texture;
+            Identifier effectTexture = entry.effect.texture != null ? entry.effect.texture : texture;
             RenderType quadType;
             RenderType meshType;
             switch (entry.effect.type) {
@@ -161,9 +160,9 @@ public class VehicleBedrockModel extends BedrockModel {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void renderPart(BakedModelInstance instance, int boneIndex, PoseStack poseStack,
-                           MultiBufferSource bufferSource, ResourceLocation texture, int packedLight) {
+                           GeometryBufferSource bufferSource, Identifier texture, int packedLight) {
         BoneState[] bones = instance.getBoneIndexes();
         boolean[] visibility = new boolean[bones.length];
         List<BoneState> hiddenBones = new ArrayList<>();
@@ -177,7 +176,7 @@ public class VehicleBedrockModel extends BedrockModel {
             instance.getBone(boneIndex).visible = true;
             setSpecialBoneVisible(instance, false);
             instance.renderSingleBone(poseStack, boneIndex, bufferSource,
-                    RenderType.entityCutout(texture), BedrockModelRenderTypes.polyMeshCutout(texture),
+                    RenderTypes.entityCutout(texture), BedrockModelRenderTypes.polyMeshCutout(texture),
                     packedLight, OverlayTexture.NO_OVERLAY, 1, 1, 1, 1, false);
             renderSpecialBones(instance, poseStack, bufferSource, texture, packedLight, OverlayTexture.NO_OVERLAY,
                     hiddenBones, false, boneIndex);

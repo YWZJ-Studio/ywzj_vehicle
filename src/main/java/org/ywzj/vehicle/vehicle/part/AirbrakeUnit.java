@@ -18,7 +18,7 @@ public class AirbrakeUnit extends SwitchableUnit<AirbrakeUnitData> {
     public void setOn(boolean on) {
         if (update(on)) {
             if (vehicle.getDriver() instanceof ServerPlayer player) {
-                player.displayClientMessage(Component.translatable(on ? "tips.airbrake_on" : "tips.airbrake_off"), true);
+                player.sendOverlayMessage(Component.translatable(on ? "tips.airbrake_on" : "tips.airbrake_off"));
             }
         }
     }

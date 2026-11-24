@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.entity.vehicle;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -12,11 +12,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Math;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.all.AllDamageTypes;
@@ -24,12 +24,12 @@ import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
-import org.ywzj.vehicle.capability.VehicleCapabilityProvider;
 import org.ywzj.vehicle.client.render.animation.context.FixedWingVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
+import org.ywzj.vehicle.util.NbtUtil;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
@@ -41,8 +41,7 @@ import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 import java.util.List;
 import java.util.Optional;
 
-public class FixedWingVehicle extends AbstractVehicle
-        implements IAnimationEntity<FixedWingVehicle, FixedWingVehicleContext> {
+public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntity<FixedWingVehicle, FixedWingVehicleContext> {
 
     public static final EntityDataAccessor<Float> THROTTLE_LEVEL = SynchedEntityData.defineId(FixedWingVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> PITCH_INPUT = SynchedEntityData.defineId(FixedWingVehicle.class, EntityDataSerializers.FLOAT);
@@ -82,6 +81,8 @@ public class FixedWingVehicle extends AbstractVehicle
     public float yawInputO;
     public float rollInput;
     public float rollInputO;
+    private double yRotDiffO;
+    private double stallSpinDirection;
     public LandingGearUnit landingGear;
     public AirbrakeUnit airbrakeUnit;
     public ThrustUnit thrustUnit;
@@ -97,6 +98,7 @@ public class FixedWingVehicle extends AbstractVehicle
     public FixedWingVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
         this.driverXYRotControl = true;
+        this.renderBeyondRenderDistance = true;
         this.physicsEngine.lockCenterRot = true;
     }
 
@@ -114,29 +116,32 @@ public class FixedWingVehicle extends AbstractVehicle
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(THROTTLE_LEVEL, 0f);
-        this.entityData.define(PITCH_INPUT, 0f);
-        this.entityData.define(YAW_INPUT, 0f);
-        this.entityData.define(ROLL_INPUT, 0f);
-        this.entityData.define(AEROBATIC_SMOKE_ON, false);
-        this.entityData.define(AEROBATIC_SMOKE_R, 179);
-        this.entityData.define(AEROBATIC_SMOKE_G, 179);
-        this.entityData.define(AEROBATIC_SMOKE_B, 179);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(THROTTLE_LEVEL, 0f);
+        builder.define(PITCH_INPUT, 0f);
+        builder.define(YAW_INPUT, 0f);
+        builder.define(ROLL_INPUT, 0f);
+        builder.define(AEROBATIC_SMOKE_ON, false);
+        builder.define(AEROBATIC_SMOKE_R, 179);
+        builder.define(AEROBATIC_SMOKE_G, 179);
+        builder.define(AEROBATIC_SMOKE_B, 179);
     }
 
     @Override
-    public void addAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
+    public void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag compound = new CompoundTag();
+        super.addAdditionalSaveData(output);
         compound.putFloat("ThrottleLevel", getThrottleLevel());
+        output.store(compound);
     }
 
     @Override
-    public void readAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
+    public void readAdditionalSaveData(ValueInput input) {
+        CompoundTag compound = NbtUtil.read(input);
+        super.readAdditionalSaveData(input);
         if (compound.contains("ThrottleLevel")) {
-            setThrottleLevel(Mth.clamp(compound.getFloat("ThrottleLevel"), 0, 100));
+            setThrottleLevel(Mth.clamp(compound.getFloatOr("ThrottleLevel", 0F), 0, 100));
         }
         if (landingGear != null) {
             landingGear.setOn(isLandingGearUp());
@@ -144,13 +149,13 @@ public class FixedWingVehicle extends AbstractVehicle
     }
 
     @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
         super.writeSpawnData(buffer);
         buffer.writeBoolean(isLandingGearUp());
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf buffer) {
+    public void readSpawnData(RegistryFriendlyByteBuf buffer) {
         super.readSpawnData(buffer);
         if (landingGear != null) {
             landingGear.setOn(isLandingGearUp());
@@ -158,17 +163,36 @@ public class FixedWingVehicle extends AbstractVehicle
     }
 
     @Override
+    public CompoundTag serializeDistantRenderData() {
+        CompoundTag data = super.serializeDistantRenderData();
+        data.putFloat("ThrottleLevel", getThrottleLevel());
+        data.putFloat("PitchInput", getPitchInput());
+        data.putFloat("YawInput", getYawInput());
+        data.putFloat("RollInput", getRollInput());
+        return data;
+    }
+
+    @Override
+    public void deserializeDistantRenderData(CompoundTag data) {
+        super.deserializeDistantRenderData(data);
+        throttleLevelO = throttleLevel = data.getFloatOr("ThrottleLevel", 0);
+        pitchInputO = pitchInput = data.getFloatOr("PitchInput", 0);
+        yawInputO = yawInput = data.getFloatOr("YawInput", 0);
+        rollInputO = rollInput = data.getFloatOr("RollInput", 0);
+    }
+
+    @Override
     public void onClientVehicleAction(ClientVehicleAction message, Player player) {
         if (message.toggleLandingGear) {
             if (landingGear == null) {
-                player.displayClientMessage(Component.translatable("tips.no_landing_gear"), true);
+                player.sendOverlayMessage(Component.translatable("tips.no_landing_gear"));
             } else if (hasPower()) {
                 landingGear.setOn(!isLandingGearUp());
             }
         }
         if (message.toggleAirbrake) {
             if (airbrakeUnit == null) {
-                player.displayClientMessage(Component.translatable("tips.no_airbrake"), true);
+                player.sendOverlayMessage(Component.translatable("tips.no_airbrake"));
             } else if (hasPower()) {
                 airbrakeUnit.setOn(!airbrakeUnit.isOn());
             }
@@ -220,11 +244,9 @@ public class FixedWingVehicle extends AbstractVehicle
 
     @Override
     protected void tickEnergy() {
-        getCapability(VehicleCapabilityProvider.CAPABILITY).ifPresent(cap -> {
-            float fuel = cap.getFuel();
-            fuel = org.joml.Math.max(0, fuel - energyInfo.energyConsumptionPerTick * getPower() / 100 * getThrottleLevel() / 100);
-            setEnergy(fuel);
-        });
+        float energy = getEnergy();
+        energy = Math.max(0, energy - energyInfo.energyConsumptionPerTick * getPower() / 100 * getThrottleLevel() / 100);
+        setEnergy(energy);
     }
 
     private void tickInput() {
@@ -291,7 +313,7 @@ public class FixedWingVehicle extends AbstractVehicle
                     thrustUnit.setXAimRot(Math.min(thrustUnit.getXAimRot() + 5, thrustUnit.getXRotMax()));
                 }
                 if (controlUnit.getOperator() instanceof Player player) {
-                    player.displayClientMessage(Component.translatable("tips.thrust_vector", thrustUnit.getXAimRot()), true);
+                    player.sendOverlayMessage(Component.translatable("tips.thrust_vector", thrustUnit.getXAimRot()));
                 }
             }
         }
@@ -381,7 +403,7 @@ public class FixedWingVehicle extends AbstractVehicle
         // 迎角
         double angelX = VectorUtil.angleBetween(airSpeed, upDirection) - Math.PI / 2;
         // 空气阻力
-        float scaleAir = position().y < 64 ? 1 : (float) (Math.pow(Math.max(0, ceiling - position().y), 0.5) / Math.pow(ceiling - 64, 0.5));
+        float scaleAir = position().y < 64 ? 1 : (float) (java.lang.Math.pow(Math.max(0, ceiling - position().y), 0.5) / java.lang.Math.pow(ceiling - 64, 0.5));
         scaleAir = (float) Math.max(0.001, scaleAir);
         double liftToDragK = this.liftToDragK * scaleAir;
         double k = ((airDragKMax - airDragKMin) * Math.abs(Math.sin(angelX)) + airDragKMin);
@@ -402,6 +424,9 @@ public class FixedWingVehicle extends AbstractVehicle
                     (degreeX - angleOfAttackMax) :
                     (angleOfAttackMin - degreeX);
             fl = f * liftToDragK * Math.exp(-1 * exceed);
+        }
+        if (isDestroyed()) {
+            fl *= 0.2;
         }
         Vec3 force = upDirection.scale(fl);
         if (fl != 0) {
@@ -437,6 +462,7 @@ public class FixedWingVehicle extends AbstractVehicle
             q.rotateX((float) Math.toRadians(xRotInput * d));
         }
         // 偏航
+        double yRotDiff;
         if (yRotInput != 0) {
             double d0 = Math.min(yTurnRate, ke * yTurnRate);
             double d1 = yRotInput * d0;
@@ -446,19 +472,23 @@ public class FixedWingVehicle extends AbstractVehicle
             if (thrustUnit != null) {
                 r1 += yRotInput * yTurnRate / 2f * power * Math.abs(thrustUnit.worldRot().x - getXRot()) / 90;
             }
-            q.rotateY((float) Math.toRadians(r1));
+            yRotDiff = Math.toRadians(r1);
         } else {
             // 无输入时尾舵使得自动回正
             double d = VectorUtil.angleBetween(airSpeed, leftDirection) - Math.PI / 2;
-            q.rotateY((float) (ke * -d / 5));
+            yRotDiff = ke * -d / 5;
         }
         // 失速尾旋
         Vec3 downDirection = upDirection.scale(-1);
-        if (VectorUtil.angleBetween(airSpeed, downDirection) < Math.PI / 4) {
+        double stallAngle = VectorUtil.angleBetween(airSpeed, downDirection);
+        if (onGround || airSpeed.lengthSqr() < 1.0E-6 || stallAngle >= Math.toRadians(50)) {
+            stallSpinDirection = 0;
+        } else if (stallAngle < Math.PI / 4) {
             double vd = airSpeed.dot(downDirection);
-            double kvd = Math.min(1.5, vd);
-            q.rotateY((float) (Math.PI / 72 * kvd));
+            yRotDiff += stallSpinRotation(yRotDiff, -leftDirection.y, vd);
         }
+        q.rotateY((float) yRotDiff);
+        yRotDiffO = onGround ? 0 : yRotDiff;
         Vector3f rot = new Vector3f();
         q.getEulerAnglesYXZ(rot);
         setXRot((float) Math.toDegrees(rot.x));
@@ -471,8 +501,22 @@ public class FixedWingVehicle extends AbstractVehicle
         return force;
     }
 
+    private double stallSpinRotation(double yRotDiff, double bank, double downwardSpeed) {
+        // 一次连续失速只选择一次方向
+        if (stallSpinDirection == 0) {
+            if (Math.abs(yRotDiffO) > Math.toRadians(0.05)) {
+                stallSpinDirection = Math.signum(yRotDiffO);
+            } else if (Math.abs(bank) > 0.01) {
+                stallSpinDirection = Math.signum(bank);
+            } else {
+                stallSpinDirection = Math.signum(yRotDiff);
+            }
+        }
+        return Math.PI / 72 * Math.min(1.5, downwardSpeed) * stallSpinDirection;
+    }
+
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         super.tickSound();
         boolean onGround = level().getBlockState(blockPosition().below()).isSolid();
@@ -573,7 +617,7 @@ public class FixedWingVehicle extends AbstractVehicle
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         super.tickParticle();
         Vec3 airSpeed = getDeltaMovement();

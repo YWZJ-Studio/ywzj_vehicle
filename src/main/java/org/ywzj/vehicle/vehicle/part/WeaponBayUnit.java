@@ -18,7 +18,7 @@ public class WeaponBayUnit extends SwitchableUnit<PartUnitData> {
         }
         super.setOn(on);
         if (vehicle.getDriver() instanceof ServerPlayer player) {
-            player.displayClientMessage(Component.translatable(on ? "tips.bay_open" : "tips.bay_close"), true);
+            player.sendOverlayMessage(Component.translatable(on ? "tips.bay_open" : "tips.bay_close"));
         }
     }
 

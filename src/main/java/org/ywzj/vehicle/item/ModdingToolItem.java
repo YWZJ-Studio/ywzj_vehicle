@@ -6,8 +6,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.client.screen.VehicleModdingToolScreen;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 
@@ -22,19 +20,19 @@ public class ModdingToolItem extends VehicleItem {
         if (player.isShiftKeyDown()) {
             return InteractionResult.PASS;
         }
-        if (player.level().isClientSide) {
+        if (player.level().isClientSide()) {
             if (pHand == InteractionHand.MAIN_HAND) {
                 if (target instanceof AbstractVehicle vehicle) {
                     openScreen(vehicle);
                 }
             }
         }
-        return InteractionResult.sidedSuccess(player.level().isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void openScreen(AbstractVehicle vehicle) {
-        Minecraft.getInstance().setScreen(new VehicleModdingToolScreen(vehicle));
+        Minecraft.getInstance().gui.setScreen(new VehicleModdingToolScreen(vehicle));
     }
 
 }

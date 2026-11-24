@@ -1,21 +1,21 @@
 package org.ywzj.vehicle.client.handler;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RenderLivingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.ywzj.vehicle.YwzjVehicle;
-import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.context.ContextKey;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT, modid = YwzjVehicle.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber(value = Dist.CLIENT)
 public class RenderLivingHandler {
 
+    public static final ContextKey<Boolean> HIDDEN_PASSENGER = new ContextKey<>(Identifier.fromNamespaceAndPath("ywzj_vehicle", "hidden_passenger"));
+
     @SubscribeEvent
-    public static void onRenderLiving(RenderLivingEvent event) {
-        if (event.getEntity().getVehicle() instanceof AbstractVehicle vehicle) {
-            if (vehicle.uav) {
-                event.setCanceled(true);
-            }
+    public static void onRenderLiving(RenderLivingEvent.Pre event) {
+        if (Boolean.TRUE.equals(event.getRenderState().getRenderData(HIDDEN_PASSENGER))) {
+            event.setCanceled(true);
         }
     }
 

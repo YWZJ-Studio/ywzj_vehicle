@@ -1,23 +1,25 @@
 package org.ywzj.vehicle.client.render.item;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.model.SlotModel;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.EntityModelSet;
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.item.PlainTextureItem;
 
 import javax.annotation.Nonnull;
 
-public class PlainTextureItemRenderer extends BlockEntityWithoutLevelRenderer {
+public class PlainTextureItemRenderer extends ModelItemRenderer {
 
     private static final SlotModel PLAIN_TEXTURE_ITEM_MODEL = new SlotModel();
 
@@ -26,14 +28,18 @@ public class PlainTextureItemRenderer extends BlockEntityWithoutLevelRenderer {
     }
 
     @Override
-    public void renderByItem(@Nonnull ItemStack itemStack, @Nonnull ItemDisplayContext transformType, @Nonnull PoseStack poseStack, @Nonnull MultiBufferSource pBuffer, int pPackedLight, int pPackedOverlay) {
+    public void renderByItem(@Nonnull ItemStack itemStack, @Nonnull ItemDisplayContext transformType, @Nonnull PoseStack poseStack, @Nonnull GeometryBufferSource pBuffer, int pPackedLight, int pPackedOverlay) {
         if (itemStack.getItem() instanceof PlainTextureItem) {
-            CompoundTag tag = itemStack.getOrCreateTag();
-            ResourceLocation textureLocation = YwzjVehicle.resourceLocation(tag.getString("textureLocation"));
+            CompoundTag tag = itemStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+            Identifier textureLocation = YwzjVehicle.resourceLocation(tag.getStringOr("textureLocation", ""));
             poseStack.pushPose();
             {
                 poseStack.translate(0.5, 0.5, 0.5);
-                VertexConsumer buffer = pBuffer.getBuffer(RenderType.entityTranslucent(textureLocation));
+                if (transformType == ItemDisplayContext.FIXED) {
+                    poseStack.rotate(Axis.YP.rotationDegrees(180.0F));
+                    poseStack.translate(0.0D, 0.0D, -0.5D);
+                }
+                VertexConsumer buffer = pBuffer.getBuffer(RenderTypes.entityTranslucent(textureLocation));
                 PLAIN_TEXTURE_ITEM_MODEL.renderToBuffer(poseStack, buffer, pPackedLight, pPackedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
             }
             poseStack.popPose();

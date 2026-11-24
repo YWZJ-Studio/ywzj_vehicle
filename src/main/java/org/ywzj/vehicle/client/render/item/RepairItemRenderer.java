@@ -4,24 +4,25 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.client.animation.IFPAnima
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.handler.FirstPersonRenderHandler;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.model.HandedBedrockModel;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.AbstractGeoItemRenderer;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.ywzj.vehicle.client.render.animation.item.RepairItemAnimationInstance;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
+import org.ywzj.vehicle.util.MathUtil;
 
 import static net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
 import static net.minecraft.world.item.ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
@@ -34,7 +35,7 @@ public class RepairItemRenderer extends AbstractGeoItemRenderer<HandedBedrockMod
     public Pair<HandedBedrockModel, RenderType> getModelAndRenderType(ItemStack stack) {
         return Pair.of(
                 ClientAssetsManager.INSTANCE.getInternalAssets().getRepairToolModel(),
-                RenderType.entityCutout(InternalAssets.REPAIR_TOOL_TEXTURE)
+                RenderTypes.entityCutout(InternalAssets.REPAIR_TOOL_TEXTURE)
         );
     }
 
@@ -45,12 +46,12 @@ public class RepairItemRenderer extends AbstractGeoItemRenderer<HandedBedrockMod
 
     @Nullable
     @Override
-    public ResourceLocation getSlotTexture(ItemStack stack) {
+    public Identifier getSlotTexture(ItemStack stack) {
         return REPAIR_TOOL_SLOT_TEXTURE;
     }
 
     @Override
-    public void renderFirstPerson(LocalPlayer player, ItemStack stack, ItemDisplayContext ctx, PoseStack poseStack, MultiBufferSource bufferSource, int light, float partialTick) {
+    public void renderFirstPerson(LocalPlayer player, ItemStack stack, ItemDisplayContext ctx, PoseStack poseStack, GeometryBufferSource bufferSource, int light, float partialTick) {
         // 取消掉默认的位移，全部由定位组接管
         if (ctx == FIRST_PERSON_LEFT_HAND) {
             return;
@@ -72,7 +73,7 @@ public class RepairItemRenderer extends AbstractGeoItemRenderer<HandedBedrockMod
     }
 
     @Override
-    protected void afterRender(PoseStack poseStack, ItemDisplayContext ctx, HandedBedrockModel model, ItemStack stack, MultiBufferSource bufferSource, int light, float partialTicks) {
+    protected void afterRender(PoseStack poseStack, ItemDisplayContext ctx, HandedBedrockModel model, ItemStack stack, GeometryBufferSource bufferSource, int light, float partialTicks) {
         model.applyPose(model.getBindPose());
     }
 
@@ -88,8 +89,7 @@ public class RepairItemRenderer extends AbstractGeoItemRenderer<HandedBedrockMod
 
     private static void applyFirstPersonPositioningTransform(PoseStack poseStack, HandedBedrockModel model) {
         Matrix4f idleViewMatrix = new Matrix4f(model.getBone("camera").getGlobalTransform()).invert();
-        poseStack.mulPoseMatrix(idleViewMatrix);
-        poseStack.last().normal().mul(new Matrix3f(idleViewMatrix).invert().transpose());
+        MathUtil.mulMatrix(poseStack, idleViewMatrix);
     }
 
     @Override

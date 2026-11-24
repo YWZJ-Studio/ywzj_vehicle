@@ -16,7 +16,7 @@ public class Lavad extends WheeledVehicle {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             if (hasPower()) {
                 partRotateTick += 1;
             }

@@ -5,7 +5,7 @@ import com.maydaymemory.mae.basic.Keyframe;
 import com.maydaymemory.mae.basic.Pose;
 import com.maydaymemory.mae.control.runner.AnimationContext;
 import com.maydaymemory.mae.control.runner.AnimationRunner;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import org.ywzj.vehicle.client.render.animation.runner.MultiAnimationRunner;
 
@@ -20,7 +20,7 @@ public class AnimationHandler {
     private final MultiAnimationRunner<BedrockAnimation> multiAnimationRunner = new MultiAnimationRunner<>(animation -> new AnimationRunner(animation, new AnimationContext(animation.getSpecifiedEndTimeS())));
     private final Function<String, BedrockAnimation> animationProvider;
     private final Map<String, List<String>> animations;
-    private Consumer<Iterable<Keyframe<ResourceLocation>>> soundProcessor;
+    private Consumer<Iterable<Keyframe<Identifier>>> soundProcessor;
     protected final RandomSource random = RandomSource.create();
 
     public AnimationHandler(Function<String, BedrockAnimation> animationProvider, Map<String, List<String>> animations) {
@@ -28,7 +28,7 @@ public class AnimationHandler {
         this.animations = animations;
     }
 
-    public void setSoundProcessor(Consumer<Iterable<Keyframe<ResourceLocation>>> soundProcessor) {
+    public void setSoundProcessor(Consumer<Iterable<Keyframe<Identifier>>> soundProcessor) {
         this.soundProcessor = soundProcessor;
     }
 

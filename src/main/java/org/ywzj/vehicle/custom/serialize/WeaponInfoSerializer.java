@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.custom.serialize;
 
 import com.google.gson.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.GsonHelper;
 import org.ywzj.vehicle.vehicle.pojo.WeaponInfo;
 
@@ -14,16 +14,16 @@ public class WeaponInfoSerializer implements JsonDeserializer<WeaponInfo> {
     public WeaponInfo deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext ctx) throws JsonParseException {
         if (GsonHelper.isStringValue(json)) {
             String str = json.getAsString();
-            ResourceLocation id = ResourceLocation.tryParse(str);
+            Identifier id = Identifier.tryParse(str);
             if (id == null) {
                 throw new JsonParseException("Invalid weapon info string: " + str);
             }
             String saveId = id.toString();
             return new WeaponInfo(id, null, null, null, false, false, saveId);
         } else if (json.isJsonArray()) {
-            List<ResourceLocation> ids = new ArrayList<>();
+            List<Identifier> ids = new ArrayList<>();
             for (JsonElement elem : json.getAsJsonArray()) {
-                ResourceLocation rl = ResourceLocation.tryParse(elem.getAsString());
+                Identifier rl = Identifier.tryParse(elem.getAsString());
                 if (rl != null) {
                     ids.add(rl);
                 }
@@ -36,11 +36,11 @@ public class WeaponInfoSerializer implements JsonDeserializer<WeaponInfo> {
         } else if (json.isJsonObject()) {
             JsonObject obj = json.getAsJsonObject();
             String id = GsonHelper.getAsString(obj, "id", null);
-            List<ResourceLocation> ids = null;
+            List<Identifier> ids = null;
             if (obj.has("ids") && obj.get("ids").isJsonArray()) {
                 ids = new ArrayList<>();
                 for (JsonElement elem : obj.getAsJsonArray("ids")) {
-                    ResourceLocation rl = ResourceLocation.tryParse(elem.getAsString());
+                    Identifier rl = Identifier.tryParse(elem.getAsString());
                     if (rl != null) {
                         ids.add(rl);
                     }
@@ -54,7 +54,7 @@ public class WeaponInfoSerializer implements JsonDeserializer<WeaponInfo> {
             boolean secondary = GsonHelper.getAsBoolean(obj, "secondary", false);
             boolean fullSalvo = GsonHelper.getAsBoolean(obj, "full_salvo", false);
             String saveId = GsonHelper.getAsString(obj, "save_id", partUnitId);
-            return new WeaponInfo(id == null ? null : ResourceLocation.tryParse(id), ids, partUnitId, weaponBayUnitId, secondary, fullSalvo, saveId);
+            return new WeaponInfo(id == null ? null : Identifier.tryParse(id), ids, partUnitId, weaponBayUnitId, secondary, fullSalvo, saveId);
         } else {
             throw new JsonParseException("Invalid weapon info format: " + json);
         }

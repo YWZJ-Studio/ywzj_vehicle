@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:iron_ingot",
+    "minecraft:fire_charge"
+  ],
+  "result": {
+    "id": "ywzj_vehicle:repair_tool",
+    "count": 1
+  }
+}

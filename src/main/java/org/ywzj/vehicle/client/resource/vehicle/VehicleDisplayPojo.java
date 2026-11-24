@@ -1,14 +1,14 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class VehicleDisplayPojo extends BaseDisplayPojo {
 
     @SerializedName("cabin_model")
-    public ResourceLocation cabinModel;
+    public Identifier cabinModel;
 
     @SerializedName("cabin_texture")
-    public ResourceLocation cabinTexture;
+    public Identifier cabinTexture;
 
 }

@@ -29,12 +29,12 @@ public class DebugUtil {
     }
 
     public static void particle(Level level, Vec3 pos, Integer color) {
-        if (level.isClientSide) {
-            level.addParticle(new DustParticleOptions(color == null ? new Vector3f(0.0F, 1.0F, 0.0F) : intToVec3(color), 1.0F), true, pos.x, pos.y, pos.z, 0, 0, 0);
+        if (level.isClientSide()) {
+            level.addParticle(new DustParticleOptions(color == null ? 0x00FF00 : color, 1.0F), true, false, pos.x, pos.y, pos.z, 0, 0, 0);
         } else {
             try {
                 level = Minecraft.getInstance().level;
-                level.addParticle(new DustParticleOptions(color == null ? new Vector3f(1.0F, 0.0F, 0.0F) : intToVec3(color), 1.0F), true, pos.x, pos.y, pos.z, 0, 0, 0);
+                level.addParticle(new DustParticleOptions(color == null ? 0xFF0000 : color, 1.0F), true, false, pos.x, pos.y, pos.z, 0, 0, 0);
             } catch(Exception e) {
                 e.printStackTrace();
             }

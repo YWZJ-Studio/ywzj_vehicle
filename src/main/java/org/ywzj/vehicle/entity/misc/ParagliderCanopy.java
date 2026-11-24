@@ -4,14 +4,20 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.item.ParachutePackItem;
+import org.ywzj.vehicle.util.NbtUtil;
 
 public class ParagliderCanopy extends Entity {
 
@@ -41,7 +47,7 @@ public class ParagliderCanopy extends Entity {
     }
 
     public void equip(Entity owner) {
-        if (level().isClientSide || owner == this || owner.level() != level() || !owner.isAlive()) {
+        if (level().isClientSide() || owner == this || owner.level() != level() || !owner.isAlive()) {
             throw new IllegalArgumentException("Canopy requires a live owner in the same server world");
         }
         attachedOwner = owner;
@@ -72,7 +78,7 @@ public class ParagliderCanopy extends Entity {
     }
 
     public Entity getOwner() {
-        return level().isClientSide ? level().getEntity(entityData.get(OWNER_ID)) : attachedOwner;
+        return level().isClientSide() ? level().getEntity(entityData.get(OWNER_ID)) : attachedOwner;
     }
 
     public boolean isFalling() {
@@ -86,7 +92,7 @@ public class ParagliderCanopy extends Entity {
             tickFalling();
             return;
         }
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             return;
         }
         Entity owner = getOwner();
@@ -102,24 +108,24 @@ public class ParagliderCanopy extends Entity {
             return;
         }
         if (requireOpenPack && owner instanceof LivingEntity living
-                && (!living.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(AllItems.PARACHUTE_PACK.get())
-                || !ParachutePackItem.isOpen(living.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST)))) {
+                && (!living.getItemBySlot(EquipmentSlot.CHEST).is(AllItems.PARACHUTE_PACK.get())
+                || !ParachutePackItem.isOpen(living.getItemBySlot(EquipmentSlot.CHEST)))) {
             fallThenDiscard();
         }
     }
 
     @Override
-    public void onRemovedFromWorld() {
+    public void onRemovedFromLevel() {
         attachedOwner = null;
-        super.onRemovedFromWorld();
+        super.onRemovedFromLevel();
     }
 
     private void tickFalling() {
         Vec3 movement = getDeltaMovement();
         double verticalMovement = movement.y;
-        if (!level().isClientSide) {
+        if (!level().isClientSide()) {
             if (!landed && (!level().noCollision(this, getBoundingBox().expandTowards(0, verticalMovement, 0))
-                    || getY() < level().getMinBuildHeight())) {
+                    || getY() < level().getMinY())) {
                 landed = true;
             }
             if (landed && ++landedTicks > POST_LANDING_LIFETIME) {
@@ -137,15 +143,23 @@ public class ParagliderCanopy extends Entity {
     }
 
     @Override
-    protected void defineSynchedData() {
-        entityData.define(OWNER_ID, -1);
-        entityData.define(FALLING, false);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(OWNER_ID, -1);
+        builder.define(FALLING, false);
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {}
+    protected void readAdditionalSaveData(ValueInput input) {
+        CompoundTag tag = NbtUtil.read(input);}
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {}
+    protected void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag tag = new CompoundTag();    output.store(tag);
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
+        return false;
+    }
 
 }

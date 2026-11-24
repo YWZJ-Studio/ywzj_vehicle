@@ -1,0 +1,39 @@
+{
+  "type": "ywzj_vehicle:vehicle_printing",
+  "materials": [
+    {
+      "count": 64,
+      "ingredient": "#c:ingots/iron"
+    },
+    {
+      "count": 24,
+      "ingredient": "#c:ingots/copper"
+    },
+    {
+      "count": 16,
+      "ingredient": "minecraft:redstone"
+    },
+    {
+      "count": 8,
+      "ingredient": "minecraft:glass_pane"
+    },
+    {
+      "count": 1,
+      "ingredient": "minecraft:dispenser"
+    },
+    {
+      "count": 2,
+      "ingredient": "minecraft:diamond"
+    }
+  ],
+  "result": {
+    "id": "ywzj_vehicle:vehicle_spawn_item",
+    "count": 1,
+    "components": {
+      "minecraft:custom_data": {
+        "YwzjVehicleId": "ywzj_vehicle:lav150"
+      }
+    }
+  },
+  "printingTime": 800
+}

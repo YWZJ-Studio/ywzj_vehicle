@@ -8,8 +8,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.apache.commons.lang3.tuple.Pair;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -24,7 +23,6 @@ import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.RotaryWingVehicle;
 import org.ywzj.vehicle.entity.weapon.MissileEntity;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.control.InputHandler;
@@ -34,7 +32,7 @@ import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
 import java.util.concurrent.ConcurrentHashMap;
 
-@OnlyIn(Dist.CLIENT)
+// 仅客户端使用。
 public class LocalVehiclePlayer {
 
     public static LocalVehiclePlayer instance;
@@ -104,10 +102,10 @@ public class LocalVehiclePlayer {
         if (onVehicle()) {
             rot = viewType != LocalVehiclePlayer.ViewType.SCOPE ? LocalVehiclePlayer.CAMERA_UPWARD_ANGLE : 0;
         }
-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        float xRot = camera.getXRot() - rot;
-        float yRot = camera.getYRot();
-        Vec3 start = camera.getPosition();
+        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        float xRot = camera.xRot() - rot;
+        float yRot = camera.yRot();
+        Vec3 start = camera.position();
         Vec3 end = start.add(VectorUtil
                 .rotToVec(xRot, yRot)
                 .normalize()
@@ -211,7 +209,7 @@ public class LocalVehiclePlayer {
                 weaponUnit.tickHit();
             }
         });
-        if (Minecraft.getInstance().screen instanceof CoordinateInputScreen) {
+        if (Minecraft.getInstance().gui.screen() instanceof CoordinateInputScreen) {
             return;
         }
         Player player = getPlayer();
@@ -269,7 +267,7 @@ public class LocalVehiclePlayer {
                     control.partUnitIndex = weaponUnit.getIndex();
                     control.xAimRot = weaponUnit.getXAimRot();
                     control.yAimRot = weaponUnit.getYAimRot();
-                    Channel.CHANNEL.sendToServer(control);
+                    ClientPacketDistributor.sendToServer(control);
                     weaponUnit.getSubWeaponUnits().forEach(subWeaponUnit -> subWeaponUnit.aim(hitPosition));
                 } catch (Exception exception) {
                     exception.printStackTrace();
@@ -505,7 +503,7 @@ public class LocalVehiclePlayer {
     }
 
     public Vec3 cameraAimHit(float xRot) {
-        Vec3 start = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Vec3 start = Minecraft.getInstance().gameRenderer.mainCamera().position();
         Vec3 direction = cameraDirection(xRot);
         Vec3 end = start.add(direction.scale(renderDistance()));
         return VectorUtil.hitPosition(getPlayer(), start, end);
@@ -656,7 +654,7 @@ public class LocalVehiclePlayer {
     }
 
     public void sendMessage(String message) {
-        getPlayer().displayClientMessage(Component.translatable(message), true);
+        getPlayer().sendOverlayMessage(Component.translatable(message));
     }
 
     public static class ServerEntity {

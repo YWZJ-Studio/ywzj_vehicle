@@ -1,13 +1,13 @@
 package org.ywzj.vehicle.api.custom;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Map;
 import java.util.Optional;
 
 public interface IStructureModelManager {
-    Map<ResourceLocation, BedrockModel> getStructureModels();
+    Map<Identifier, BedrockModel> getStructureModels();
 
-    Optional<BedrockModel> getStructureModel(ResourceLocation location);
+    Optional<BedrockModel> getStructureModel(Identifier location);
 }

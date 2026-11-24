@@ -1,14 +1,14 @@
 package org.ywzj.vehicle.custom.weapon.data;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import org.ywzj.vehicle.all.AllItems;
 
 public class BaseVehicleWeaponData {
 
-    private ResourceLocation weaponId;
+    private Identifier weaponId;
 
     @SerializedName("name")
     private String name = "vehicle.weapon.unknown";
@@ -54,6 +54,9 @@ public class BaseVehicleWeaponData {
         @SerializedName("ammo")
         private Ingredient ammo;
 
+        @SerializedName("unload_on_switch")
+        private Boolean unloadOnSwitch;
+
         public Reload(int time, Ingredient ammo) {
             this.time = time;
             this.ammo = ammo;
@@ -79,13 +82,21 @@ public class BaseVehicleWeaponData {
             return ammo.test(stack);
         }
 
+        public boolean shouldUnloadOnSwitch() {
+            return unloadOnSwitch == null || unloadOnSwitch;
+        }
+
+        public void setUnloadOnSwitch(boolean unloadOnSwitch) {
+            this.unloadOnSwitch = unloadOnSwitch;
+        }
+
     }
 
-    public ResourceLocation getWeaponId() {
+    public Identifier getWeaponId() {
         return weaponId;
     }
 
-    public void setWeaponId(ResourceLocation weaponId) {
+    public void setWeaponId(Identifier weaponId) {
         this.weaponId = weaponId;
     }
 

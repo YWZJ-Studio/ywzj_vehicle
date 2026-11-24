@@ -3,6 +3,7 @@ package org.ywzj.vehicle.vehicle.part;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.AnimationRateLimiter;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.time.AnimationClocks;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.maydaymemory.mae.basic.Pose;
 import com.maydaymemory.mae.control.runner.AnimationContext;
@@ -11,18 +12,16 @@ import com.maydaymemory.mae.control.runner.LoopingState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -111,8 +110,8 @@ public class DecorationUnit extends PartUnit<PartUnitData> {
     }
 
     @Override
-    public CompoundTag serializeNBT() {
-        CompoundTag tag = super.serializeNBT();
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
+        CompoundTag tag = super.serializeNBT(provider);
         if (displayId != null) {
             tag.putString("decorationDisplayId", displayId.toString());
         }
@@ -130,32 +129,32 @@ public class DecorationUnit extends PartUnit<PartUnitData> {
     }
 
     @Override
-    public void deserializeNBT(CompoundTag nbt) {
-        super.deserializeNBT(nbt);
+    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
+        super.deserializeNBT(provider, nbt);
         if (nbt.contains("decorationDisplayId")) {
-            displayId = YwzjVehicle.resourceLocation(nbt.getString("decorationDisplayId"));
+            displayId = YwzjVehicle.resourceLocation(nbt.getStringOr("decorationDisplayId", ""));
         }
         if (nbt.contains("baseBoneName")) {
-            baseBoneName = nbt.getString("baseBoneName");
+            baseBoneName = nbt.getStringOr("baseBoneName", "");
         }
-        offsetFromBone = new Vec3(nbt.getFloat("x"), nbt.getFloat("y"), nbt.getFloat("z"));
-        scale = nbt.getFloat("scale");
-        selfXRot = nbt.getFloat("selfXRot");
-        selfYRot = nbt.getFloat("selfYRot");
-        selfZRot = nbt.getFloat("selfZRot");
+        offsetFromBone = new Vec3(nbt.getFloatOr("x", 0F), nbt.getFloatOr("y", 0F), nbt.getFloatOr("z", 0F));
+        scale = nbt.getFloatOr("scale", 0F);
+        selfXRot = nbt.getFloatOr("selfXRot", 0F);
+        selfYRot = nbt.getFloatOr("selfYRot", 0F);
+        selfZRot = nbt.getFloatOr("selfZRot", 0F);
         initAnimation();
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void render(PoseStack pPoseStack, MultiBufferSource bufferSource, int pPackedLight, float partialTick) {
+    // 仅客户端使用。
+    public void render(PoseStack pPoseStack, GeometryBufferSource bufferSource, int pPackedLight, float partialTick) {
         Optional<BaseDisplay> decorationDisplayOptional = ClientAssetsManager.INSTANCE.getDecorationDisplay(displayId);
         if (decorationDisplayOptional.isEmpty()) {
             return;
         }
         BaseDisplay decorationDisplay = decorationDisplayOptional.get();
         VehicleBedrockModel decorationModel = decorationDisplay.getModel();
-        ResourceLocation decorationTexture = decorationDisplay.getTexture();
+        Identifier decorationTexture = decorationDisplay.getTexture();
         if (decorationModel == null || decorationTexture == null) {
             return;
         }
@@ -213,9 +212,9 @@ public class DecorationUnit extends PartUnit<PartUnitData> {
             }
             int modelLight = pPackedLight;
             if (vehicle.isDestroyed()) {
-                int blockLight = (int) (LightTexture.block(pPackedLight) / 1.5f);
-                int skyLight = (int) (LightTexture.sky(pPackedLight) / 1.5f);
-                modelLight = LightTexture.pack(blockLight, skyLight);
+                int blockLight = (int) (LightCoordsUtil.block(pPackedLight) / 1.5f);
+                int skyLight = (int) (LightCoordsUtil.sky(pPackedLight) / 1.5f);
+                modelLight = LightCoordsUtil.pack(blockLight, skyLight);
             }
             decorationModel.renderToBuffer(modelInstance, pPoseStack, bufferSource, decorationTexture, modelLight);
             decorationModel.renderSpecialBones(modelInstance, pPoseStack, bufferSource, decorationTexture, modelLight, OverlayTexture.NO_OVERLAY, null, false);
@@ -224,8 +223,8 @@ public class DecorationUnit extends PartUnit<PartUnitData> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void renderTips(GuiGraphics graphics) {
+    // 仅客户端使用。
+    public void renderTips(GuiGraphicsExtractor graphics) {
         ClientAssetsManager.INSTANCE.getDecorationDisplay(getDisplayId()).ifPresent(display ->
                 RenderHelper.renderTipsPanel(graphics, Component.literal(display.getDisplayId().toString()), List.of(), List.of(Component.translatable("tips.edit_decoration"))));
     }
@@ -249,9 +248,9 @@ public class DecorationUnit extends PartUnit<PartUnitData> {
         return true;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void openScreen() {
-        Minecraft.getInstance().setScreen(new DecorationSettingsScreen(this));
+        Minecraft.getInstance().gui.setScreen(new DecorationSettingsScreen(this));
     }
 
 }

@@ -1,36 +1,33 @@
 package org.ywzj.vehicle.entity;
 
-import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySelector;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.HasCustomInventoryScreen;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.gameevent.GameEvent;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Math;
 import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.util.NbtUtil;
 
 import java.util.List;
 
@@ -38,11 +35,6 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
 
     private static final EntityDataAccessor<Float> HEALTH = SynchedEntityData.defineId(ContainerCraft.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> MAX_HEALTH = SynchedEntityData.defineId(ContainerCraft.class, EntityDataSerializers.FLOAT);
-    private LazyOptional<?> itemHandler = LazyOptional.of(() -> new InvWrapper(this));
-    protected double lerpX;
-    protected double lerpY;
-    protected double lerpZ;
-    protected int lerpSteps;
     protected final NonNullList<ItemStack> items = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
     public float healthO = -1;
     public int hurtTick = 0;
@@ -52,35 +44,35 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
     }
 
     @Override
-    protected void defineSynchedData() {
-        this.entityData.define(HEALTH, -1F);
-        this.entityData.define(MAX_HEALTH, -1F);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(HEALTH, -1F);
+        builder.define(MAX_HEALTH, -1F);
     }
 
     @Override
-    public void addAdditionalSaveData(@NotNull CompoundTag compound) {
-        ContainerHelper.saveAllItems(compound, this.getItemStacks());
+    public void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag compound = new CompoundTag();
+        ContainerHelper.saveAllItems(output, this.getItemStacks());
         compound.putFloat("MaxHealth", this.getMaxHealth());
         compound.putFloat("Health", this.getHealth());
+        output.store(compound);
     }
 
     @Override
-    public void readAdditionalSaveData(@NotNull CompoundTag compound) {
-        ContainerHelper.loadAllItems(compound, this.getItemStacks());
-        if (compound.contains("MaxHealth", 99)) {
-            this.setMaxHealth(compound.getFloat("MaxHealth"));
+    public void readAdditionalSaveData(ValueInput input) {
+        CompoundTag compound = NbtUtil.read(input);
+        ContainerHelper.loadAllItems(input, this.getItemStacks());
+        if (compound.contains("MaxHealth")) {
+            this.setMaxHealth(compound.getFloatOr("MaxHealth", 0F));
         }
-        if (compound.contains("Health", 99)) {
-            this.setHealth(compound.getFloat("Health"));
+        if (compound.contains("Health")) {
+            this.setHealth(compound.getFloatOr("Health", 0F));
         }
     }
 
     @Override
-    public void lerpTo(double pX, double pY, double pZ, float pYaw, float pPitch, int pPosRotationIncrements, boolean pTeleport) {
-        this.lerpX = pX;
-        this.lerpY = pY;
-        this.lerpZ = pZ;
-        this.lerpSteps = pPosRotationIncrements;
+    protected InterpolationHandler createInterpolationHandler() {
+        return level().isClientSide() ? new VehicleInterpolationHandler(this) : InterpolationHandler.NO_OP;
     }
 
     @Override
@@ -145,7 +137,7 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
         } else {
             List<Entity> list = this.level().getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this));
             if (!list.isEmpty()) {
-                int i = this.level().getGameRules().getInt(GameRules.RULE_MAX_ENTITY_CRAMMING);
+                int i = ((ServerLevel) this.level()).getGameRules().get(GameRules.MAX_ENTITY_CRAMMING);
                 if (i > 0 && list.size() > i - 1 && this.random.nextInt(4) == 0) {
                     int j = 0;
                     for (int k = 0; k < list.size(); ++k) {
@@ -245,20 +237,20 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
     }
 
     @Override
-    public @Nullable ResourceLocation getLootTable() {
+    public @Nullable ResourceKey<LootTable> getContainerLootTable() {
         return null;
     }
 
     @Override
-    public void setLootTable(@Nullable ResourceLocation pLootTable) {}
+    public void setContainerLootTable(@Nullable ResourceKey<LootTable> pLootTable) {}
 
     @Override
-    public long getLootTableSeed() {
+    public long getContainerLootTableSeed() {
         return 0;
     }
 
     @Override
-    public void setLootTableSeed(long pLootTableSeed) {}
+    public void setContainerLootTableSeed(long pLootTableSeed) {}
 
     @Override
     public @Nullable AbstractContainerMenu createMenu(int pContainerId, Inventory pPlayerInventory, Player pPlayer) {
@@ -266,30 +258,6 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
             return ChestMenu.sixRows(pContainerId, pPlayerInventory, this);
         }
         return null;
-    }
-
-    @Override
-    public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-        if (cap == ForgeCapabilities.ITEM_HANDLER && this.hasContainer()) {
-            return itemHandler.cast();
-        }
-        return super.getCapability(cap, side);
-    }
-
-    @Override
-    public void invalidateCaps() {
-        super.invalidateCaps();
-        if (this.hasContainer()) {
-            itemHandler.invalidate();
-        }
-    }
-
-    @Override
-    public void reviveCaps() {
-        super.reviveCaps();
-        if (this.hasContainer()) {
-            itemHandler = LazyOptional.of(() -> new InvWrapper(this));
-        }
     }
 
     @Override

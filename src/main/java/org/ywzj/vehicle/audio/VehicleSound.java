@@ -8,11 +8,9 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 
-@OnlyIn(Dist.CLIENT)
+// 仅客户端使用。
 public class VehicleSound extends SimpleSoundInstance implements TickableSoundInstance {
 
     private final Integer fadeTicks;
@@ -87,7 +85,7 @@ public class VehicleSound extends SimpleSoundInstance implements TickableSoundIn
     }
 
     private void updateRelativePos() {
-        Entity cameraEntity = Minecraft.getInstance().cameraEntity;
+        Entity cameraEntity = Minecraft.getInstance().getCameraEntity();
         if (cameraEntity == null) {
             return;
         }
@@ -100,7 +98,7 @@ public class VehicleSound extends SimpleSoundInstance implements TickableSoundIn
             return;
         }
         Vec3 simulatedPos;
-        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
         Vec3 soundPos = entity.position().add(offset);
         if (entity instanceof AbstractVehicle vehicle) {
             soundPos = vehicle.relativeRotPos(soundPos, false);

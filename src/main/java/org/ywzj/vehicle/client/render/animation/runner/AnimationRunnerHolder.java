@@ -6,7 +6,7 @@ import com.maydaymemory.mae.control.Tickable;
 import com.maydaymemory.mae.control.runner.AnimationContext;
 import com.maydaymemory.mae.control.runner.AnimationRunner;
 import com.maydaymemory.mae.control.runner.IAnimationState;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.client.render.animation.util.AnimationPlayType;
@@ -26,7 +26,7 @@ public class AnimationRunnerHolder implements Tickable {
     // 独立动画轨道
     private final ConcurrentHashMap<String, AnimationRunner> namedRunner = new ConcurrentHashMap<>();
     private final Function<String, BedrockAnimation> animationProvider;
-    private Consumer<Iterable<Keyframe<ResourceLocation>>> soundProcessor;
+    private Consumer<Iterable<Keyframe<Identifier>>> soundProcessor;
 
     public AnimationRunnerHolder(Function<String, BedrockAnimation> animationProvider) {
         this.animationProvider = animationProvider;
@@ -44,7 +44,7 @@ public class AnimationRunnerHolder implements Tickable {
             multiAnimationRunner.clip(BedrockAnimation.SOUND_CHANNEL_NAME, soundProcessor);
 
             for (AnimationRunner runner : namedRunner.values()) {
-                Iterable<Keyframe<ResourceLocation>> namedSounds = runner.clip(BedrockAnimation.SOUND_CHANNEL_NAME);
+                Iterable<Keyframe<Identifier>> namedSounds = runner.clip(BedrockAnimation.SOUND_CHANNEL_NAME);
                 if (namedSounds != null) {
                     soundProcessor.accept(namedSounds);
                 }
@@ -52,7 +52,7 @@ public class AnimationRunnerHolder implements Tickable {
         }
     }
 
-    public void setSoundProcessor(Consumer<Iterable<Keyframe<ResourceLocation>>> soundProcessor) {
+    public void setSoundProcessor(Consumer<Iterable<Keyframe<Identifier>>> soundProcessor) {
         this.soundProcessor = soundProcessor;
     }
 

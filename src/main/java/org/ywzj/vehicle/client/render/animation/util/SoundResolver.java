@@ -1,8 +1,8 @@
 package org.ywzj.vehicle.client.render.animation.util;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 @FunctionalInterface
 public interface SoundResolver {
-    void playSound(ResourceLocation soundLocation, float volume, float pitch);
+    void playSound(Identifier soundLocation, float volume, float pitch);
 }

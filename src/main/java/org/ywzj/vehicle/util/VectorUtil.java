@@ -8,12 +8,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.entity.PartEntity;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.apache.commons.lang3.tuple.Pair;
 import org.joml.*;
 import org.ywzj.vehicle.api.entity.OBBEntity;
@@ -30,7 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-@Mod.EventBusSubscriber(Dist.CLIENT)
+@EventBusSubscriber(Dist.CLIENT)
 public class VectorUtil {
 
     public static double fov = 70;
@@ -40,10 +41,13 @@ public class VectorUtil {
     // 感谢 Minecraft-Ping-Wheel 开源
     // https://github.com/LukenSkyne/Minecraft-Ping-Wheel/blob/138295954dab9d2451ad19e16d8d413ef018a2d8/common/src/main/java/nx/pingwheel/common/helper/MathUtils.java#L15
     public static Vec3 worldToScreen(Vec3 pos) {
+        if (pos == null) {
+            return Vec3.ZERO;
+        }
         var mc = Minecraft.getInstance();
         var window = mc.getWindow();
-        var camera = mc.gameRenderer.getMainCamera();
-        var worldPosRel = new Vector4f(camera.getPosition().reverse().add(pos).toVector3f(), 1f);
+        var camera = mc.gameRenderer.mainCamera();
+        var worldPosRel = new Vector4f(camera.position().reverse().add(pos).toVector3f(), 1f);
         worldPosRel.mul(modelViewMatrix);
         worldPosRel.mul(projectionMatrix);
         var depth = worldPosRel.w;
@@ -58,9 +62,7 @@ public class VectorUtil {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void captureFov(ViewportEvent.ComputeFov event) {
-        if (event.usedConfiguredFov()) {
-            fov = event.getFOV();
-        }
+        fov = event.getFOV();
     }
 
     public static Vec3 hitPosition(Entity shooter, Vec3 start, Vec3 end) {
@@ -412,6 +414,12 @@ public class VectorUtil {
         t = Math.max(0, Math.min(1, t));
         Vector2f proj = new Vector2f(a).fma(t, ab);
         return p.distance(proj);
+    }
+
+    @SubscribeEvent
+    public static void extractMatrices(ExtractLevelRenderStateEvent event) {
+        modelViewMatrix = new Matrix4f(event.getRenderState().cameraRenderState.viewRotationMatrix);
+        projectionMatrix = new Matrix4f(event.getRenderState().cameraRenderState.projectionMatrix);
     }
 
 }

@@ -7,9 +7,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.NetworkEvent;
-import org.joml.Vector3f;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.api.event.HitVehicleEvent;
 import org.ywzj.vehicle.client.gui.VehicleHitIndicatorOverlay;
@@ -23,10 +26,11 @@ import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
 
-public class ServerHitVehicleEvent {
+public class ServerHitVehicleEvent implements CustomPacketPayload {
 
+    public static final StreamCodec<FriendlyByteBuf, ServerHitVehicleEvent> STREAM_CODEC = StreamCodec.of((buf, msg) -> msg.encode(buf), ServerHitVehicleEvent::decode);
+    public static final CustomPacketPayload.Type<ServerHitVehicleEvent> TYPE = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(YwzjVehicle.MOD_ID, "hit_vehicle_event"));
     public UUID shooterUuid;
     public int entityId;
     public Vec3 hitPosition;
@@ -55,7 +59,7 @@ public class ServerHitVehicleEvent {
         serverHitVehicleEvent.hitVector = new Vec3(buf.readVector3f());
         serverHitVehicleEvent.caliber = buf.readFloat();
         serverHitVehicleEvent.damage = buf.readFloat();
-        serverHitVehicleEvent.message = buf.readComponent();
+        serverHitVehicleEvent.message = Component.translatable(buf.readUtf());
         return serverHitVehicleEvent;
     }
 
@@ -66,15 +70,14 @@ public class ServerHitVehicleEvent {
         buf.writeVector3f(hitVector.toVector3f());
         buf.writeFloat(caliber);
         buf.writeFloat(damage);
-        buf.writeComponent(message);
+        buf.writeUtf(message.getString());
     }
 
-    public static void onServerMessageReceived(ServerHitVehicleEvent message, Supplier<NetworkEvent.Context> ctxSupplier) {
-        ctxSupplier.get().setPacketHandled(true);
+    public static void handle(ServerHitVehicleEvent message, IPayloadContext ctxSupplier) {
         if (!AllConfigs.common.hitIndicator.get()) {
             return;
         }
-        ctxSupplier.get().enqueueWork(() -> {
+        ctxSupplier.enqueueWork(() -> {
             if (message.shooterUuid.equals(LocalVehiclePlayer.instance.getPlayer().getUUID())) {
                 VehicleHitIndicatorOverlay.lastHitTime = System.currentTimeMillis();
                 if (!VehicleHitIndicatorOverlay.events.isEmpty() && VehicleHitIndicatorOverlay.events.get(0).entityId != message.entityId) {
@@ -102,9 +105,7 @@ public class ServerHitVehicleEvent {
                 VectorUtil.HitBone hitBone = VectorUtil.hitBone(vehicle, start, end, new Vec3(0, 1, 0));
                 if (hitBone != null) {
                     Vec3 hitPos = hitBone.position();
-                    vehicle.level().addParticle(new DustParticleOptions(new Vector3f(1.0F, 1.0F, 1.0F), 1.0F),
-                            true, hitPos.x, hitPos.y, hitPos.z,
-                            0, 0, 0);
+                    vehicle.level().addParticle(new DustParticleOptions(0xFFFFFF, 1.0F), true, false, hitPos.x, hitPos.y, hitPos.z, 0, 0, 0);
                     BulletHoleOption option = new BulletHoleOption(
                             Direction.UP, BlockPos.containing(message.hitPosition),
                             1.0F, 0.0F, 0.0F, message.caliber);
@@ -118,6 +119,11 @@ public class ServerHitVehicleEvent {
                 }
             }
         });
+    }
+
+    @Override
+    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+        return TYPE;
     }
 
 }

@@ -3,14 +3,15 @@ package org.ywzj.vehicle.custom.vehicle;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockBone;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockCube;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.apache.commons.lang3.StringUtils;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllEntities;
@@ -31,7 +32,7 @@ import java.util.*;
 
 public class BaseVehicleData<T extends AbstractVehicle> {
 
-    protected ResourceLocation vehicleId;
+    protected Identifier vehicleId;
     protected Component name;
     protected float maxHealth;
     protected ViewInfo viewInfo;
@@ -44,7 +45,7 @@ public class BaseVehicleData<T extends AbstractVehicle> {
     protected boolean protectPassenger;
     protected boolean experimental;
     protected Vec3 centerOffset;
-    protected ResourceLocation structureModel;
+    protected Identifier structureModel;
     protected double structureLength;
     protected List<PartUnitEntry<?, ?>> parts;
     protected VehicleCubeOBB mainCubeOBB;
@@ -67,9 +68,9 @@ public class BaseVehicleData<T extends AbstractVehicle> {
     }
 
     protected AbstractVehicle fromRegistries(Level level, Vec3 position, float xRot, float yRot) {
-        if (ForgeRegistries.ENTITY_TYPES.containsKey(vehicleId)) {
-            EntityType<?> vehicleType = ForgeRegistries.ENTITY_TYPES.getValue(vehicleId);
-            Entity entity = vehicleType.create(level);
+        if (BuiltInRegistries.ENTITY_TYPE.containsKey(vehicleId)) {
+            EntityType<?> vehicleType = BuiltInRegistries.ENTITY_TYPE.getValue(vehicleId);
+            Entity entity = vehicleType.create(level, EntitySpawnReason.LOAD);
             if (entity instanceof AbstractVehicle vehicle) {
                 vehicle.setPos(position);
                 vehicle.setXRot(xRot);
@@ -169,7 +170,7 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         if (partUnit == null) {
             return Optional.empty();
         }
-        partUnit.deserializeNBT(state);
+        partUnit.deserializeNBT(owner.registryAccess(), state);
         return Optional.of(partUnit);
     }
 
@@ -314,11 +315,11 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         return new VehicleStructOBBs(obbs, new VehicleCubeOBB(mainCubeOBB));
     }
 
-    public ResourceLocation getVehicleId() {
+    public Identifier getVehicleId() {
         return vehicleId;
     }
 
-    public void setVehicleId(ResourceLocation vehicleId) {
+    public void setVehicleId(Identifier vehicleId) {
         this.vehicleId = vehicleId;
     }
 

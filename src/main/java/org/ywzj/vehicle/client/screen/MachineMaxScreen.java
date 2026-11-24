@@ -1,33 +1,40 @@
 package org.ywzj.vehicle.client.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.render.Drawer;
-import com.sighs.apricityui.screen.ApricityScreen;
+import com.sighs.apricityui.render.GeometryQueryScope;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.joml.Matrix4f;
+import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.blockentity.MachineMaxBlockEntity;
+import org.ywzj.vehicle.client.render.RenderScene;
+import org.ywzj.vehicle.client.render.util.GuiModelPreview;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
+import org.ywzj.vehicle.client.resource.ClientRecipeCache;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientMachineMaxAction;
 import org.ywzj.vehicle.recipe.VehiclePrintingIngredient;
 import org.ywzj.vehicle.recipe.VehiclePrintingRecipe;
@@ -35,13 +42,19 @@ import org.ywzj.vehicle.util.AuiTextHelper;
 
 import java.util.*;
 
-public class MachineMaxScreen extends ApricityScreen {
+@EventBusSubscriber(modid = YwzjVehicle.MOD_ID, value = Dist.CLIENT)
+public class MachineMaxScreen extends VehicleAuiScreen {
 
     private static final String TEMPLATE = "screens/machine_max.html";
+    private static final int CATALOG_INDEX_BATCH_SIZE = 128;
+    private static final long CATALOG_BATCH_BUDGET_NS = 2_000_000L;
     private final MachineMaxBlockEntity machine;
-    private final List<BaseVehicleData<?>> allVehicles;
+    private VehicleCatalogCache.Catalog catalog;
+    private List<BaseVehicleData<?>> allVehicles;
     private final List<BaseVehicleData<?>> visibleVehicles = new ArrayList<>();
     private final List<Element> vehicleEntries = new ArrayList<>();
+    private Element selectedVehicleEntry;
+    private boolean pageRendered;
     private final List<MaterialRequirementView> materialRequirementViews = new ArrayList<>();
     private Document document;
     private Element searchInput;
@@ -81,20 +94,16 @@ public class MachineMaxScreen extends ApricityScreen {
     public MachineMaxScreen(MachineMaxBlockEntity machine) {
         super(TEMPLATE);
         this.machine = machine;
-        this.allVehicles = new ArrayList<>();
-        CommonAssetsManager.vehicleDataManager().getVehicleData().values().forEach(vehicle -> {
-            BaseVehicleData<?> vehicleData = (BaseVehicleData<?>) vehicle;
-            if (!vehicleData.isExperimental()) {
-                allVehicles.add(vehicleData);
-            }
-        });
-        allVehicles.sort((left, right) -> left.getName().getString().compareToIgnoreCase(right.getName().getString()));
+        this.catalog = VehicleCatalogCache.current();
+        this.allVehicles = catalog.vehicles();
+        this.selectedVehicleData = catalog.vehicle(VehicleCatalogCache.lastSelectedVehicleId);
         setPauseGame(false);
         setShowDefaultBackground(false);
     }
 
     @Override
     protected void init() {
+        pageRendered = false;
         appliedQuery = null;
         vehicleDetailsDirty = true;
         super.init();
@@ -120,8 +129,9 @@ public class MachineMaxScreen extends ApricityScreen {
         craftButton = element("craft-button");
         closeButton = element("close-button");
 
-        buildVehicleCatalog();
+        resetVehicleCatalog();
         if (searchInput != null) {
+            searchInput.setAttribute("placeholder", Component.translatable("screen.search").getString());
             searchInput.setValue(filter);
         }
         if (craftButton != null) {
@@ -131,64 +141,121 @@ public class MachineMaxScreen extends ApricityScreen {
             closeButton.addEventListener("click", event -> onClose());
         }
 
-        applyFilter(filter);
+        refreshCatalog();
+        showCatalog();
         updateMachineState(true);
     }
 
     @Override
-    public void resize(Minecraft minecraft, int width, int height) {
+    public void resize(int width, int height) {
         appliedQuery = null;
         vehicleDetailsDirty = true;
-        super.resize(minecraft, width, height);
+        super.resize(width, height);
     }
 
     private Element element(String id) {
         return document.getElementById(id);
     }
 
-    private void buildVehicleCatalog() {
+    private void resetVehicleCatalog() {
         if (vehicleList == null) {
             return;
         }
 
+        if (vehicleList.getScrollTop() != 0 || vehicleList.getTargetScrollTop() != 0) {
+            try (GeometryQueryScope ignored = GeometryQueryScope.open()) {
+                vehicleList.setScrollTop(0);
+            }
+        }
         vehicleList.setTextContent("");
         vehicleEntries.clear();
-        for (int index = 0; index < allVehicles.size(); index++) {
-            BaseVehicleData<?> vehicleData = allVehicles.get(index);
+        selectedVehicleEntry = null;
+    }
+
+    private boolean refreshCatalog() {
+        VehicleCatalogCache.Catalog current = VehicleCatalogCache.current();
+        if (catalog == current) {
+            return false;
+        }
+        Identifier selectedId = selectedVehicleData == null
+                ? VehicleCatalogCache.lastSelectedVehicleId : selectedVehicleData.getVehicleId();
+        catalog = current;
+        allVehicles = catalog.vehicles();
+        appliedQuery = null;
+        visibleVehicles.clear();
+        resetVehicleCatalog();
+        clearSelection();
+        selectedVehicleData = catalog.vehicle(selectedId);
+        vehicleDetailsDirty = selectedVehicleData != null;
+        return true;
+    }
+
+    private void showCatalog() {
+        if (catalog.isReady()) {
+            applyFilter(filter);
+        } else {
+            setText(vehicleCount, "0/" + allVehicles.size());
+            setText(vehicleListEmpty, Component.translatable("screen.machine_max.loading").getString());
+            setHidden(vehicleListEmpty, false);
+        }
+    }
+
+    private void indexVehicleCatalog() {
+        if (catalog.indexBatch(CATALOG_INDEX_BATCH_SIZE, CATALOG_BATCH_BUDGET_NS)) {
+            applyFilter(filter);
+        }
+    }
+
+    private void createVehicleCatalogEntries() {
+        if (vehicleList == null) {
+            return;
+        }
+        while (vehicleEntries.size() < visibleVehicles.size()) {
+            int visibleIndex = vehicleEntries.size();
+            BaseVehicleData<?> vehicleData = visibleVehicles.get(visibleIndex);
+            VehicleCatalogCache.Text text = catalog.text(vehicleData);
             Element entry = document.createElement("div");
-            entry.setClassName("list-group-item vehicle-entry");
+            boolean selected = vehicleData == selectedVehicleData;
+            entry.setClassName(selected ? "list-group-item vehicle-entry active" : "list-group-item vehicle-entry");
 
             Element name = document.createElement("div");
             name.setClassName("vehicle-entry-name");
-            name.setTextContent(vehicleData.getName().getString());
+            name.setTextContent(text.name());
 
             Element code = document.createElement("div");
             code.setClassName("vehicle-entry-code");
-            code.setTextContent(vehicleData.getVehicleId().toString());
+            code.setTextContent(text.id());
 
             entry.appendChild(name);
             entry.appendChild(code);
-            int catalogIndex = index;
-            entry.addEventListener("click", event -> selectCatalogVehicle(catalogIndex));
+            entry.addEventListener("click", event -> {
+                if (visibleIndex < vehicleEntries.size() && vehicleEntries.get(visibleIndex) == entry) {
+                    selectVehicle(visibleIndex, true);
+                }
+            });
             vehicleList.appendChild(entry);
             vehicleEntries.add(entry);
+            if (selected) {
+                selectedVehicleEntry = entry;
+            }
         }
     }
 
     private void applyFilter(String text) {
         filter = text == null ? "" : text;
+        if (!catalog.isReady()) {
+            return;
+        }
         String query = filter.strip().toLowerCase(Locale.ROOT);
         if (query.equals(appliedQuery)) {
             return;
         }
         appliedQuery = query;
+        resetVehicleCatalog();
         visibleVehicles.clear();
 
-        for (int index = 0; index < allVehicles.size(); index++) {
-            BaseVehicleData<?> vehicleData = allVehicles.get(index);
-            boolean visible = matches(vehicleData, query);
-            setVehicleEntryVisible(vehicleEntries.get(index), visible);
-            if (visible) {
+        for (BaseVehicleData<?> vehicleData : allVehicles) {
+            if (matches(vehicleData, query)) {
                 visibleVehicles.add(vehicleData);
             }
         }
@@ -196,37 +263,28 @@ public class MachineMaxScreen extends ApricityScreen {
         if (vehicleCount != null) {
             vehicleCount.setTextContent(visibleVehicles.size() + "/" + allVehicles.size());
         }
+        setText(vehicleListEmpty, Component.translatable("screen.machine_max.no_results").getString());
         setHidden(vehicleListEmpty, !visibleVehicles.isEmpty());
 
-        int retainedIndex = selectedVehicleData == null ? -1 : visibleVehicles.indexOf(selectedVehicleData);
+        BaseVehicleData<?> retainedVehicle = selectedVehicleData == null
+                ? catalog.vehicle(VehicleCatalogCache.lastSelectedVehicleId) : selectedVehicleData;
+        int retainedIndex = visibleVehicles.indexOf(retainedVehicle);
         if (retainedIndex >= 0) {
-            selectedIndex = retainedIndex;
-            refreshEntrySelection();
-            if (vehicleDetailsDirty) {
-                updateVehicleDetails(selectedVehicleData);
-            }
+            selectVehicle(retainedIndex, false);
         } else if (!visibleVehicles.isEmpty()) {
             selectVehicle(0, false);
         } else {
             clearSelection();
         }
-        vehicleDetailsDirty = false;
+        createVehicleCatalogEntries();
     }
 
     private boolean matches(BaseVehicleData<?> vehicleData, String query) {
         if (query.isEmpty()) {
             return true;
         }
-        return vehicleData.getName().getString().toLowerCase(Locale.ROOT).contains(query)
-                || vehicleData.getVehicleId().toString().toLowerCase(Locale.ROOT).contains(query);
-    }
-
-    private void selectCatalogVehicle(int catalogIndex) {
-        BaseVehicleData<?> vehicleData = allVehicles.get(catalogIndex);
-        int visibleIndex = visibleVehicles.indexOf(vehicleData);
-        if (visibleIndex >= 0) {
-            selectVehicle(visibleIndex, true);
-        }
+        VehicleCatalogCache.Text text = catalog.text(vehicleData);
+        return text.searchName().contains(query) || text.searchId().contains(query);
     }
 
     private void selectVehicle(int visibleIndex, boolean playSound) {
@@ -239,10 +297,13 @@ public class MachineMaxScreen extends ApricityScreen {
         boolean changed = selectedVehicleData != vehicleData;
         selectedIndex = visibleIndex;
         selectedVehicleData = vehicleData;
+        VehicleCatalogCache.lastSelectedVehicleId = vehicleData.getVehicleId();
         refreshEntrySelection();
 
         if (changed) {
-            updateVehicleDetails(vehicleData);
+            vehicleDetailsDirty = true;
+            previewVehicle = null;
+            selectedVehicleHasRecipe = false;
             if (playSound) {
                 Minecraft.getInstance().getSoundManager()
                         .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -252,26 +313,17 @@ public class MachineMaxScreen extends ApricityScreen {
     }
 
     private void refreshEntrySelection() {
-        for (int index = 0; index < allVehicles.size(); index++) {
-            boolean selected = allVehicles.get(index) == selectedVehicleData;
-            String className = selected
-                    ? "list-group-item vehicle-entry active"
-                    : "list-group-item vehicle-entry";
-            setVehicleEntryClass(vehicleEntries.get(index), className);
+        Element nextEntry = selectedIndex >= 0 && selectedIndex < vehicleEntries.size()
+                ? vehicleEntries.get(selectedIndex) : null;
+        if (nextEntry == selectedVehicleEntry) {
+            return;
         }
-    }
-
-    private void setVehicleEntryVisible(Element entry, boolean visible) {
-        entry.setInlineStyleProperty("display", visible ? "flex" : "none");
-        if (document != null) {
-            document.markDirty(entry, Drawer.RELAYOUT | Drawer.REPAINT);
+        if (selectedVehicleEntry != null) {
+            selectedVehicleEntry.setClassName("list-group-item vehicle-entry");
         }
-    }
-
-    private void setVehicleEntryClass(Element entry, String className) {
-        entry.setClassName(className);
-        if (document != null) {
-            document.markDirty(entry, Drawer.RELAYOUT | Drawer.REPAINT);
+        selectedVehicleEntry = nextEntry;
+        if (selectedVehicleEntry != null) {
+            selectedVehicleEntry.setClassName("list-group-item vehicle-entry active");
         }
     }
 
@@ -304,7 +356,7 @@ public class MachineMaxScreen extends ApricityScreen {
         selectedVehicleHasRecipe = updateRequirements(vehicleData.getVehicleId());
     }
 
-    private boolean updateRequirements(ResourceLocation vehicleId) {
+    private boolean updateRequirements(Identifier vehicleId) {
         if (requirements == null) {
             return false;
         }
@@ -318,7 +370,7 @@ public class MachineMaxScreen extends ApricityScreen {
         }
 
         for (VehiclePrintingIngredient input : recipe.get().getInputs()) {
-            ItemStack[] choices = input.ingredient().getItems();
+            ItemStack[] choices = input.ingredient().items().map(ItemStack::new).toArray(ItemStack[]::new);
             if (choices.length > 0) {
                 requirements.appendChild(createMaterialRow(input, choices));
             }
@@ -327,12 +379,12 @@ public class MachineMaxScreen extends ApricityScreen {
         return true;
     }
 
-    private Optional<VehiclePrintingRecipe> findPrintingRecipe(ResourceLocation vehicleId) {
+    private Optional<VehiclePrintingRecipe> findPrintingRecipe(Identifier vehicleId) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             return Optional.empty();
         }
-        Optional<? extends Recipe<?>> recipe = minecraft.level.getRecipeManager().byKey(vehicleId);
+        Optional<? extends Recipe<?>> recipe = ClientRecipeCache.get(vehicleId);
         return recipe.filter(VehiclePrintingRecipe.class::isInstance)
                 .map(VehiclePrintingRecipe.class::cast);
     }
@@ -400,7 +452,8 @@ public class MachineMaxScreen extends ApricityScreen {
         }
 
         int owned = 0;
-        for (ItemStack stack : minecraft.player.getInventory().items) {
+        for (int slot = 0; slot < minecraft.player.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = minecraft.player.getInventory().getItem(slot);
             if (!stack.isEmpty() && input.ingredient().test(stack)) {
                 owned += stack.getCount();
             }
@@ -409,14 +462,15 @@ public class MachineMaxScreen extends ApricityScreen {
     }
 
     private String joinItemIds(ItemStack[] choices) {
-        Set<ResourceLocation> ids = new LinkedHashSet<>();
+        Set<Identifier> ids = new LinkedHashSet<>();
         for (ItemStack choice : choices) {
             ids.add(BuiltInRegistries.ITEM.getKey(choice.getItem()));
         }
-        return ids.stream().map(ResourceLocation::toString).reduce((left, right) -> left + "|" + right).orElse("");
+        return ids.stream().map(Identifier::toString).reduce((left, right) -> left + "|" + right).orElse("");
     }
 
     private void clearSelection() {
+        vehicleDetailsDirty = false;
         selectedIndex = -1;
         selectedVehicleData = null;
         previewVehicle = null;
@@ -453,11 +507,26 @@ public class MachineMaxScreen extends ApricityScreen {
     @Override
     public void tick() {
         super.tick();
+        if (!pageRendered || document == null || document.getLayout().needsInitialFullCommit()) {
+            return;
+        }
+        if (refreshCatalog()) {
+            showCatalog();
+        }
         if (searchInput != null) {
             String currentFilter = searchInput.getValue() == null ? "" : searchInput.getValue();
             if (!filter.equals(currentFilter)) {
                 applyFilter(currentFilter);
             }
+        }
+        if (!catalog.isReady()) {
+            indexVehicleCatalog();
+            updateMachineState(false);
+            return;
+        }
+        if (vehicleDetailsDirty && selectedVehicleData != null) {
+            vehicleDetailsDirty = false;
+            updateVehicleDetails(selectedVehicleData);
         }
         updateMaterialCounts();
         updateMachineState(false);
@@ -491,7 +560,7 @@ public class MachineMaxScreen extends ApricityScreen {
     }
 
     private String getCraftingVehicleName() {
-        ResourceLocation vehicleId = machine.craftingVehicleId;
+        Identifier vehicleId = machine.craftingVehicleId;
         if (vehicleId == null) {
             return "--";
         }
@@ -517,10 +586,10 @@ public class MachineMaxScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalScroll, double delta) {
         PreviewBounds bounds = getPreviewBounds();
         if (previewVehicle == null || bounds == null || !bounds.contains(mouseX, mouseY)) {
-            return super.mouseScrolled(mouseX, mouseY, delta);
+            return super.mouseScrolled(mouseX, mouseY, horizontalScroll, delta);
         }
 
         double oldZoom = previewZoom;
@@ -537,24 +606,28 @@ public class MachineMaxScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         PreviewBounds bounds = getPreviewBounds();
-        if ((button == 0 || button == 1) && previewVehicle != null && bounds != null && bounds.contains(mouseX, mouseY)) {
+        if ((button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) && previewVehicle != null && bounds != null && bounds.contains(mouseX, mouseY)) {
             previewDragButton = button;
             setPreviewDragging(true);
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (previewDragging && button == previewDragButton && button == 0) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (previewDragging && button == previewDragButton && button == InputConstants.MOUSE_BUTTON_LEFT) {
             previewRotationY -= (float) dragX;
             previewRotationX -= (float) dragY;
             return true;
         }
-        if (previewDragging && button == previewDragButton && button == 1) {
+        if (previewDragging && button == previewDragButton && button == InputConstants.MOUSE_BUTTON_RIGHT) {
             previewPanX += dragX;
             previewPanY += dragY;
             PreviewBounds bounds = getPreviewBounds();
@@ -563,21 +636,27 @@ public class MachineMaxScreen extends ApricityScreen {
             }
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         if (previewDragging && button == previewDragButton) {
             previewDragButton = -1;
             setPreviewDragging(false);
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     private PreviewBounds getPreviewBounds() {
         if (previewAnchor == null || document == null) {
+            return null;
+        }
+        // AUI 可能分多帧完成初始布局；布局完成前，不能用尚未确定的边界绘制预览或处理交互。
+        if (document.getLayout().needsInitialFullCommit()) {
             return null;
         }
         Element.DOMRect rect = previewAnchor.getBoundingClientRect();
@@ -616,51 +695,38 @@ public class MachineMaxScreen extends ApricityScreen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        pageRendered = true;
         renderVehiclePreview(graphics);
     }
 
-    private void renderVehiclePreview(GuiGraphics graphics) {
-        if (previewVehicle == null || previewAnchor == null || document == null) {
+    private void renderVehiclePreview(GuiGraphicsExtractor graphics) {
+        if (previewVehicle == null) {
             return;
         }
 
-        Element.DOMRect rect = previewAnchor.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) {
+        PreviewBounds bounds = getPreviewBounds();
+        if (bounds == null) {
             return;
         }
 
-        float viewportScale = (float) document.getViewport().renderScale();
-        double left = rect.x * viewportScale;
-        double top = rect.y * viewportScale;
-        double right = (rect.x + rect.width) * viewportScale;
-        double bottom = (rect.y + rect.height) * viewportScale;
-        double centerX = (left + right) / 2 + previewPanX;
-        double centerY = (top + bottom) / 2 + (bottom - top) * 0.08 + previewPanY;
+        double centerX = bounds.centerX() + previewPanX;
+        double centerY = bounds.modelCenterY() + previewPanY;
         double modelLength = Math.max(previewVehicle.getStructureLength(), 3);
-        float modelScale = (float) (Math.min(right - left, bottom - top) * 0.78 / modelLength * previewZoom);
+        float modelScale = (float) (Math.min(bounds.width(), bounds.height()) * 0.78 / modelLength * previewZoom);
 
-        graphics.enableScissor((int) Math.floor(left), (int) Math.floor(top),
-                (int) Math.ceil(right), (int) Math.ceil(bottom));
-        PoseStack poseStack = graphics.pose();
-        EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-        poseStack.pushPose();
+        graphics.enableScissor((int) Math.floor(bounds.left), (int) Math.floor(bounds.top),
+                (int) Math.ceil(bounds.right), (int) Math.ceil(bounds.bottom));
         try {
-            poseStack.translate((float) centerX, (float) centerY, 512);
-            poseStack.mulPose(Axis.XP.rotationDegrees(previewRotationX));
-            poseStack.mulPose(Axis.YP.rotationDegrees(previewRotationY));
-            poseStack.mulPoseMatrix(new Matrix4f().scaling(modelScale, modelScale, -modelScale));
-
-            dispatcher.setRenderShadow(false);
-            Lighting.setupForEntityInInventory();
-            RenderSystem.runAsFancy(() -> dispatcher.render(previewVehicle, 0, 0, 0,
-                    previewVehicle.getYRot(), 1.0F, poseStack, graphics.bufferSource(), 15728880));
-            graphics.flush();
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                poseStack.translate((float) centerX, (float) centerY, 0);
+                poseStack.rotate(Axis.XP.rotationDegrees(previewRotationX));
+                poseStack.rotate(Axis.YP.rotationDegrees(previewRotationY));
+                poseStack.mulPose(new Matrix4f().scaling(modelScale, modelScale, -modelScale));
+                RenderScene.entity(poseStack, buffers, previewVehicle, 1.0F, 15728880);
+            });
         } finally {
-            dispatcher.setRenderShadow(true);
-            Lighting.setupFor3DItems();
-            poseStack.popPose();
             graphics.disableScissor();
         }
     }
@@ -674,13 +740,101 @@ public class MachineMaxScreen extends ApricityScreen {
         action.craftingVehicleId = visibleVehicles.get(selectedIndex).getVehicleId();
         action.blockPos = machine.getBlockPos();
         action.action = ClientMachineMaxAction.Action.CRAFT;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
         machine.clearPrintingPreview();
     }
 
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        VehicleCatalogCache.cached = null;
+        VehicleCatalogCache.lastSelectedVehicleId = null;
+    }
+
+    private static final class VehicleCatalogCache {
+
+        private static Catalog cached;
+        private static Identifier lastSelectedVehicleId;
+
+        record Text(String name, String id, String searchName, String searchId) {}
+
+        private VehicleCatalogCache() {}
+
+        static Catalog current() {
+            Map<Identifier, BaseVehicleData> source = CommonAssetsManager.vehicleDataManager().getVehicleData();
+            Language language = Language.getInstance();
+            if (cached == null || cached.source != source || cached.language != language) {
+                cached = new Catalog(source, language);
+            }
+            return cached;
+        }
+
+        static final class Catalog {
+
+            private final Map<Identifier, BaseVehicleData> source;
+            private final Language language;
+            private final List<BaseVehicleData<?>> vehicles = new ArrayList<>();
+            private final List<BaseVehicleData<?>> vehicleView = Collections.unmodifiableList(vehicles);
+            private final Map<BaseVehicleData<?>, Text> texts = new IdentityHashMap<>();
+            private int indexedVehicles;
+            private boolean ready;
+
+            private Catalog(Map<Identifier, BaseVehicleData> source, Language language) {
+                this.source = source;
+                this.language = language;
+                for (BaseVehicleData<?> vehicle : source.values()) {
+                    if (!vehicle.isExperimental()) {
+                        vehicles.add(vehicle);
+                    }
+                }
+            }
+
+            List<BaseVehicleData<?>> vehicles() {
+                return vehicleView;
+            }
+
+            BaseVehicleData<?> vehicle(Identifier id) {
+                BaseVehicleData<?> vehicle = id == null ? null : source.get(id);
+                return vehicle != null && !vehicle.isExperimental() ? vehicle : null;
+            }
+
+            Text text(BaseVehicleData<?> vehicle) {
+                return texts.get(vehicle);
+            }
+
+            boolean isReady() {
+                return ready;
+            }
+
+            boolean indexBatch(int batchSize, long budgetNs) {
+                if (ready) {
+                    return true;
+                }
+                long deadline = System.nanoTime() + budgetNs;
+                int end = Math.min(indexedVehicles + batchSize, vehicles.size());
+                while (indexedVehicles < end) {
+                    BaseVehicleData<?> vehicle = vehicles.get(indexedVehicles++);
+                    String name = vehicle.getName().getString();
+                    String id = vehicle.getVehicleId().toString();
+                    texts.put(vehicle, new Text(name, id,
+                            name.toLowerCase(Locale.ROOT), id.toLowerCase(Locale.ROOT)));
+                    if (System.nanoTime() >= deadline) {
+                        break;
+                    }
+                }
+                if (indexedVehicles == vehicles.size()) {
+                    vehicles.sort(Comparator.comparing(vehicle -> texts.get(vehicle).name(),
+                            String.CASE_INSENSITIVE_ORDER));
+                    ready = true;
+                }
+                return ready;
+            }
+        }
+
     }
 
     private enum MachineState {
@@ -724,4 +878,5 @@ public class MachineMaxScreen extends ApricityScreen {
             return (top + bottom) / 2 + height() * 0.08;
         }
     }
+
 }

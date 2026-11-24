@@ -8,7 +8,7 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.serialize
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.serialize.Vector3fSerializer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -20,7 +20,7 @@ import org.ywzj.vehicle.vehicle.pojo.WeaponInfo;
 public class GsonUtil {
 
     public static final Gson GSON = new GsonBuilder()
-            .registerTypeAdapter(ResourceLocation.class, new ResourceLocation.Serializer())
+            .registerTypeAdapter(Identifier.class, new IdentifierSerializer())
             .registerTypeAdapter(Vec3.class, new Vec3Serializer())
             .registerTypeAdapter(AfterburnerOffset.class, new AfterburnerOffsetSerializer())
             .registerTypeAdapter(Ingredient.class, new IngredientSerializer())

@@ -4,13 +4,11 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
 import com.google.gson.JsonParseException;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.mozillaa.javascript.Context;
 import org.mozillaa.javascript.ContextFactory;
@@ -23,21 +21,20 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 
-@OnlyIn(Dist.CLIENT)
-public class ScriptManager extends SimplePreparableReloadListener<Map<ResourceLocation, Script>> {
+public class ScriptManager extends SimplePreparableReloadListener<Map<Identifier, Script>> {
 
     private final FileToIdConverter filetoidconverter = new FileToIdConverter("scripts", ".js");
-    private Map<ResourceLocation, Script> scripts = Map.of();
+    private Map<Identifier, Script> scripts = Map.of();
 
     @NotNull
     @Override
-    public Map<ResourceLocation, Script> prepare(@NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
-        Map<ResourceLocation, Script> output = Maps.newHashMap();
+    public Map<Identifier, Script> prepare(@NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
+        Map<Identifier, Script> output = Maps.newHashMap();
         try (Context ctx = ContextFactory.getGlobal().enterContext()) {
             ctx.setInterpretedMode(false);
-            for (Map.Entry<ResourceLocation, Resource> entry : filetoidconverter.listMatchingResources(manager).entrySet()) {
-                ResourceLocation resourcelocation = entry.getKey();
-                ResourceLocation id = filetoidconverter.fileToId(resourcelocation);
+            for (Map.Entry<Identifier, Resource> entry : filetoidconverter.listMatchingResources(manager).entrySet()) {
+                Identifier resourcelocation = entry.getKey();
+                Identifier id = filetoidconverter.fileToId(resourcelocation);
                 try (Reader reader = entry.getValue().openAsReader()) {
                     Script compiled = ctx.compileReader(reader, entry.getKey().toString(), 1, null);
                     output.put(id, compiled);
@@ -50,15 +47,15 @@ public class ScriptManager extends SimplePreparableReloadListener<Map<ResourceLo
     }
 
     @Override
-    public void apply(@NotNull Map<ResourceLocation, Script> map, @NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
+    public void apply(@NotNull Map<Identifier, Script> map, @NotNull ResourceManager manager, @NotNull ProfilerFiller pProfiler) {
         scripts = ImmutableMap.copyOf(map);
     }
 
-    public Map<ResourceLocation, Script> getScripts() {
+    public Map<Identifier, Script> getScripts() {
         return Collections.unmodifiableMap(scripts);
     }
 
-    public Optional<Script> getScript(ResourceLocation resourcelocation) {
+    public Optional<Script> getScript(Identifier resourcelocation) {
         return Optional.ofNullable(scripts.get(resourcelocation));
     }
 

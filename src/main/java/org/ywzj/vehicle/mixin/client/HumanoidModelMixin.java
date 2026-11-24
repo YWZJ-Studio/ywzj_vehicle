@@ -2,16 +2,14 @@ package org.ywzj.vehicle.mixin.client;
 
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.vehicle.part.PartUnit;
+import org.ywzj.vehicle.client.handler.RenderStateHandler;
 import org.ywzj.vehicle.vehicle.pojo.PassengerPose;
 
 @Mixin(value = HumanoidModel.class)
@@ -34,17 +32,13 @@ public class HumanoidModelMixin {
     public ModelPart rightLeg;
 
     @Inject(
-            method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V",
+            method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V",
             at = @At(value = "TAIL")
     )
-    private void setupAnim(LivingEntity livingEntity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
-        if (livingEntity.getVehicle() instanceof AbstractVehicle vehicle) {
-            if (livingEntity instanceof Player) {
-                PartUnit<?> partUnit = vehicle.getOwnOperatorUnit(livingEntity);
-                if (partUnit != null && partUnit.getPassengerPose() != null) {
-                    setPose(partUnit.getPassengerPose());
-                }
-            }
+    private void setupAnim(HumanoidRenderState state, CallbackInfo ci) {
+        PassengerPose pose = state.getRenderData(RenderStateHandler.PASSENGER_POSE);
+        if (pose != null) {
+            setPose(pose);
         }
     }
 

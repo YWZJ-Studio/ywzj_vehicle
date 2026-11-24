@@ -5,7 +5,7 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.Bedr
 import com.google.common.collect.ImmutableMap;
 import com.google.gson.JsonElement;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -22,29 +22,29 @@ import java.util.Optional;
 import static org.ywzj.vehicle.util.ResourceScanner.scanDirectory;
 
 @ParametersAreNonnullByDefault
-public class StructureModelManager extends SimplePreparableReloadListener<Map<ResourceLocation, JsonElement>> implements IStructureModelManager {
+public class StructureModelManager extends SimplePreparableReloadListener<Map<Identifier, JsonElement>> implements IStructureModelManager {
 
     private final FileToIdConverter filetoidconverter = new FileToIdConverter("models/bedrock", ".structure.json");
-    private Map<ResourceLocation, BedrockModel> structureModels = Map.of();
-    private Map<ResourceLocation, String> cache = Map.of();
+    private Map<Identifier, BedrockModel> structureModels = Map.of();
+    private Map<Identifier, String> cache = Map.of();
 
     enum ClientCache implements IStructureModelManager {
 
         INSTANCE;
-        private Map<ResourceLocation, BedrockModel> indexes = Map.of();
+        private Map<Identifier, BedrockModel> indexes = Map.of();
 
         @Override
-        public Optional<BedrockModel> getStructureModel(ResourceLocation id) {
+        public Optional<BedrockModel> getStructureModel(Identifier id) {
             return Optional.ofNullable(indexes.get(id));
         }
 
         @Override
-        public Map<ResourceLocation, BedrockModel> getStructureModels() {
+        public Map<Identifier, BedrockModel> getStructureModels() {
             return indexes;
         }
 
-        public void fromNetwork(Map<ResourceLocation, String> idAndData) {
-            Map<ResourceLocation, JsonElement> jsonMap = new HashMap<>();
+        public void fromNetwork(Map<Identifier, String> idAndData) {
+            Map<Identifier, JsonElement> jsonMap = new HashMap<>();
             for (var entry : idAndData.entrySet()) {
                 var element = GsonUtil.GSON.fromJson(entry.getValue(), JsonElement.class);
                 if (element != null) {
@@ -58,9 +58,9 @@ public class StructureModelManager extends SimplePreparableReloadListener<Map<Re
 
     @NotNull
     @Override
-    public Map<ResourceLocation, JsonElement> prepare(ResourceManager manager, ProfilerFiller pProfiler) {
+    public Map<Identifier, JsonElement> prepare(ResourceManager manager, ProfilerFiller pProfiler) {
         var map = scanDirectory(manager, filetoidconverter, GsonUtil.GSON);
-        ImmutableMap.Builder<ResourceLocation, String> builder = ImmutableMap.builder();
+        ImmutableMap.Builder<Identifier, String> builder = ImmutableMap.builder();
         for (var entry : map.entrySet()) {
             builder.put(entry.getKey(), entry.getValue().toString());
         }
@@ -69,30 +69,30 @@ public class StructureModelManager extends SimplePreparableReloadListener<Map<Re
     }
 
     @Override
-    public void apply(Map<ResourceLocation, JsonElement> map, ResourceManager pResourceManager, ProfilerFiller pProfiler) {
+    public void apply(Map<Identifier, JsonElement> map, ResourceManager pResourceManager, ProfilerFiller pProfiler) {
         structureModels = parseIndexes(map);
     }
 
-    public static void fromNetwork(Map<ResourceLocation, String> map) {
+    public static void fromNetwork(Map<Identifier, String> map) {
         ClientCache.INSTANCE.fromNetwork(map);
     }
 
     @Override
-    public Map<ResourceLocation, BedrockModel> getStructureModels() {
+    public Map<Identifier, BedrockModel> getStructureModels() {
         return structureModels;
     }
 
     @Override
-    public Optional<BedrockModel> getStructureModel(ResourceLocation location) {
+    public Optional<BedrockModel> getStructureModel(Identifier location) {
         return Optional.ofNullable(structureModels.get(location));
     }
 
-    public Map<ResourceLocation, String> getCache() {
+    public Map<Identifier, String> getCache() {
         return cache;
     }
 
-    private static Map<ResourceLocation, BedrockModel> parseIndexes(Map<ResourceLocation, JsonElement> jsonMap) {
-        ImmutableMap.Builder<ResourceLocation, BedrockModel> builder = ImmutableMap.builder();
+    private static Map<Identifier, BedrockModel> parseIndexes(Map<Identifier, JsonElement> jsonMap) {
+        ImmutableMap.Builder<Identifier, BedrockModel> builder = ImmutableMap.builder();
         for (var entry : jsonMap.entrySet()) {
             try {
                 var pojo = GsonUtil.GSON.fromJson(entry.getValue(), BedrockModelPOJO.class);

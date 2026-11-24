@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.client.render.animation.context.FixedWingVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
@@ -13,7 +13,7 @@ import java.util.Map;
 public class FixedWingVehicleDisplay extends VehicleDisplay<FixedWingVehicle, FixedWingVehicleContext> {
 
     private final VehicleBedrockModel afterburnerModel;
-    private final ResourceLocation afterburnerTexture;
+    private final Identifier afterburnerTexture;
     private final Map<String, BedrockAnimation> afterburnerAnimations;
 
     public FixedWingVehicleDisplay(FixedWingVehicleDisplayPojo pojo) {
@@ -52,7 +52,7 @@ public class FixedWingVehicleDisplay extends VehicleDisplay<FixedWingVehicle, Fi
         return afterburnerModel;
     }
 
-    public ResourceLocation getAfterburnerTexture() {
+    public Identifier getAfterburnerTexture() {
         return afterburnerTexture;
     }
 

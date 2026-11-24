@@ -1,65 +1,43 @@
 package org.ywzj.vehicle.item;
 
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.ItemUtils;
-import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import org.ywzj.vehicle.client.render.item.RepairItemRenderer;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-
-import java.util.function.Consumer;
 
 public class RepairToolItem extends VehicleItem {
 
-    public RepairToolItem() {
-        super(new Properties().durability(100));
+    public RepairToolItem(Properties properties) {
+        super(properties.durability(100));
     }
 
     @Override
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(new IClientItemExtensions() {
-
-            private RepairItemRenderer renderer;
-
-            @Override
-            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                if (renderer == null) {
-                    renderer = new RepairItemRenderer();
-                }
-                return renderer;
-            }
-
-        });
+    public ItemUseAnimation getUseAnimation(ItemStack pStack) {
+        return ItemUseAnimation.SPYGLASS;
     }
 
     @Override
-    public UseAnim getUseAnimation(ItemStack pStack) {
-        return UseAnim.SPYGLASS;
-    }
-
-    @Override
-    public int getUseDuration(ItemStack pStack) {
+    public int getUseDuration(ItemStack pStack, LivingEntity entity) {
         return 72000;
     }
 
-    public InteractionResultHolder<ItemStack> use(Level pLevel, Player pPlayer, InteractionHand pHand) {
+    public InteractionResult use(Level pLevel, Player pPlayer, InteractionHand pHand) {
         if (pHand == InteractionHand.OFF_HAND) {
-            return InteractionResultHolder.pass(pPlayer.getItemInHand(pHand));
+            return InteractionResult.PASS;
         }
         return ItemUtils.startUsingInstantly(pLevel, pPlayer, pHand);
     }
@@ -99,21 +77,22 @@ public class RepairToolItem extends VehicleItem {
                     }
                 } else if (hitResult.getEntity() instanceof LivingEntity livingEntity) {
                     livingEntity.hurt(pLevel.damageSources().playerAttack((Player) pLivingEntity), 2.0F);
-                    livingEntity.setSecondsOnFire(3);
+                    livingEntity.igniteForSeconds(3);
                 }
             }
-            pStack.hurtAndBreak(1, pLivingEntity, e -> e.broadcastBreakEvent(e.getUsedItemHand()));
+            pStack.hurtAndBreak(1, pLivingEntity, EquipmentSlot.MAINHAND);
         }
     }
 
     @Override
-    public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
+    @SuppressWarnings("removal")
+    public boolean onEntitySwing(ItemStack stack, LivingEntity entity, InteractionHand hand) {
         return true;
     }
 
     @Override
     public InteractionResult interactEntity(ItemStack itemStack, Player player, Entity target, InteractionHand pHand) {
-        return null;
+        return InteractionResult.PASS;
     }
 
 }

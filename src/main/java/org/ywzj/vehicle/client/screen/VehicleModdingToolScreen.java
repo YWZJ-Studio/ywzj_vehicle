@@ -1,28 +1,27 @@
 package org.ywzj.vehicle.client.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.render.Drawer;
-import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.joml.Matrix4f;
 import org.ywzj.vehicle.all.AllConfigs;
+import org.ywzj.vehicle.client.render.RenderScene;
+import org.ywzj.vehicle.client.render.util.GuiModelPreview;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleChangeDisplay;
 import org.ywzj.vehicle.util.AuiTextHelper;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
@@ -33,11 +32,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-public class VehicleModdingToolScreen extends ApricityScreen {
+public class VehicleModdingToolScreen extends VehicleAuiScreen {
 
     private static final String TEMPLATE = "screens/vehicle_modding_tool.html";
     private final AbstractVehicle vehicle;
-    private final List<ResourceLocation> variableDisplayIds = new ArrayList<>();
+    private final List<Identifier> variableDisplayIds = new ArrayList<>();
     private final List<DisplayEntry> displayEntries = new ArrayList<>();
     private Document document;
     private Element searchInput;
@@ -54,7 +53,7 @@ public class VehicleModdingToolScreen extends ApricityScreen {
     private Element smokeBInput;
     private Element smokeSwatch;
     private Element closeButton;
-    private ResourceLocation selectedDisplay;
+    private Identifier selectedDisplay;
     private String filter = "";
     private String appliedQuery;
     private float viewShiftX;
@@ -103,6 +102,7 @@ public class VehicleModdingToolScreen extends ApricityScreen {
 
         buildDisplayCatalog();
         if (searchInput != null) {
+            searchInput.setAttribute("placeholder", Component.translatable("screen.search").getString());
             searchInput.setValue(filter);
             searchInput.addEventListener("input", event -> applyFilter(searchInput.getValue()));
             searchInput.addEventListener("change", event -> applyFilter(searchInput.getValue()));
@@ -111,7 +111,7 @@ public class VehicleModdingToolScreen extends ApricityScreen {
             closeButton.addEventListener("click", event -> onClose());
         }
         if (weaponButton != null) {
-            weaponButton.addEventListener("click", event -> Minecraft.getInstance().setScreen(new VehicleWeaponSelectScreen(vehicle, this)));
+            weaponButton.addEventListener("click", event -> Minecraft.getInstance().gui.setScreen(new VehicleWeaponSelectScreen(vehicle, this)));
             if (!hasWeaponSelections()) {
                 weaponButton.setDisabled(true);
             }
@@ -134,7 +134,7 @@ public class VehicleModdingToolScreen extends ApricityScreen {
         }
         displayList.setTextContent("");
         displayEntries.clear();
-        for (ResourceLocation displayId : variableDisplayIds) {
+        for (Identifier displayId : variableDisplayIds) {
             Element entry = document.createElement("div");
             entry.setClassName("display-entry");
             entry.setAttribute("role", "button");
@@ -175,17 +175,17 @@ public class VehicleModdingToolScreen extends ApricityScreen {
         }
     }
 
-    private void onDisplaySelected(ResourceLocation displayId) {
+    private void onDisplaySelected(Identifier displayId) {
         selectedDisplay = displayId;
         refreshDisplayClasses();
-        Channel.CHANNEL.sendToServer(new ClientVehicleChangeDisplay(vehicle.getId(), displayId));
+        ClientPacketDistributor.sendToServer(new ClientVehicleChangeDisplay(vehicle.getId(), displayId));
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
         refreshVehicleProfile(displayId);
     }
 
     private void refreshVehicleProfile() { refreshVehicleProfile(selectedDisplay); }
 
-    private void refreshVehicleProfile(ResourceLocation displayId) {
+    private void refreshVehicleProfile(Identifier displayId) {
         if (displayId == null) {
             setText(selectedDisplayName, Component.translatable("screen.vehicle_modding_tool.select_display").getString());
             setText(selectedDisplayId, "--");
@@ -273,34 +273,27 @@ public class VehicleModdingToolScreen extends ApricityScreen {
     private void setHidden(Element element, boolean hidden) { if (element != null) element.setClassName(hidden ? "empty-state hidden" : "empty-state"); }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderVehiclePreview(graphics);
     }
 
-    private void renderVehiclePreview(GuiGraphics graphics) {
+    private void renderVehiclePreview(GuiGraphicsExtractor graphics) {
         Bounds bounds = getPreviewBounds();
         if (bounds == null) return;
         double scale = Math.min(bounds.width(), bounds.height()) * 1.5 / Math.max(vehicle.getStructureLength(), 3) * viewScale;
         graphics.enableScissor((int) bounds.left, (int) bounds.top, (int) Math.ceil(bounds.right), (int) Math.ceil(bounds.bottom));
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
         try {
-            poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 512);
-            poseStack.mulPoseMatrix(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
-            poseStack.mulPose(Axis.XP.rotationDegrees(viewRotX));
-            poseStack.mulPose(Axis.YP.rotationDegrees(viewRotY));
-            Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
-            poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
-            EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-            dispatcher.setRenderShadow(false);
-            Lighting.setupForEntityInInventory();
-            RenderSystem.runAsFancy(() -> dispatcher.render(vehicle, 0, 0, 0, 0, 1.0F, poseStack, graphics.bufferSource(), 15728880));
-            graphics.flush();
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 0);
+                poseStack.mulPose(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
+                poseStack.rotate(Axis.XP.rotationDegrees(viewRotX));
+                poseStack.rotate(Axis.YP.rotationDegrees(viewRotY));
+                Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
+                poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
+                RenderScene.entity(poseStack, buffers, vehicle, 1.0F, 15728880);
+            });
         } finally {
-            Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true);
-            Lighting.setupFor3DItems();
-            poseStack.popPose();
             graphics.disableScissor();
         }
     }
@@ -314,44 +307,50 @@ public class VehicleModdingToolScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalScroll, double delta) {
         Bounds bounds = getPreviewBounds();
         if (bounds != null && bounds.contains(mouseX, mouseY)) {
             viewScale = Mth.clamp(viewScale * (float) Math.pow(1.1, delta), 0.1f, 10.0f);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.mouseScrolled(mouseX, mouseY, horizontalScroll, delta);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         Bounds bounds = getPreviewBounds();
-        if ((button == 0 || button == 1) && bounds != null && bounds.contains(mouseX, mouseY)) { previewDragging = true; return true; }
-        return super.mouseClicked(mouseX, mouseY, button);
+        if ((button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) && bounds != null && bounds.contains(mouseX, mouseY)) { previewDragging = true; return true; }
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (previewDragging && button == 0) { viewRotY += (float) dragX; viewRotX += (float) dragY; return true; }
-        if (previewDragging && button == 1) { viewShiftX += (float) dragX; viewShiftY += (float) dragY; return true; }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (previewDragging && button == InputConstants.MOUSE_BUTTON_LEFT) { viewRotY += (float) dragX; viewRotX += (float) dragY; return true; }
+        if (previewDragging && button == InputConstants.MOUSE_BUTTON_RIGHT) { viewShiftX += (float) dragX; viewShiftY += (float) dragY; return true; }
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (previewDragging && (button == 0 || button == 1)) { previewDragging = false; return true; }
-        return super.mouseReleased(mouseX, mouseY, button);
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (previewDragging && (button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT)) { previewDragging = false; return true; }
+        return super.mouseReleased(event);
     }
 
     @Override public boolean shouldCloseOnEsc() { return true; }
     @Override public boolean isPauseScreen() { return false; }
 
     private static final class DisplayEntry {
-        private final ResourceLocation displayId;
+        private final Identifier displayId;
         private final Element element;
         private boolean visible;
 
-        private DisplayEntry(ResourceLocation displayId, Element element) {
+        private DisplayEntry(Identifier displayId, Element element) {
             this.displayId = displayId;
             this.element = element;
             this.visible = true;

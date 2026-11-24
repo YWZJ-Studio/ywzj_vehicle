@@ -7,7 +7,7 @@ import com.maydaymemory.mae.control.runner.LoopingState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -18,12 +18,8 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.PlayMessages;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
-import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.api.entity.RemoteTickEntity;
 import org.ywzj.vehicle.api.entity.SightObstruction;
@@ -38,7 +34,6 @@ import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleMissileWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleWarn;
 import org.ywzj.vehicle.particle.MissileTrailOption;
 import org.ywzj.vehicle.util.EntityUtil;
@@ -108,10 +103,6 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         super(entityType, level, null);
     }
 
-    public MissileEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
-        super(AllEntities.MISSILE.get(), level, null);
-    }
-
     public void shoot(AbstractVehicle vehicle, Component name, Vec3 spawnPos, float ammoXRot, float ammoYRot, LivingEntity shooter) {
         this.vehicle = vehicle;
         this.name = name;
@@ -134,7 +125,7 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
     }
 
     @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
         super.writeSpawnData(buffer);
         buffer.writeInt(getOwner() == null ? -1 : getOwner().getId());
         buffer.writeInt(coldLaunchTimeTick);
@@ -142,7 +133,7 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf additionalData) {
+    public void readSpawnData(RegistryFriendlyByteBuf additionalData) {
         super.readSpawnData(additionalData);
         ownerId = additionalData.readInt();
         coldLaunchTimeTick = additionalData.readInt();
@@ -395,11 +386,11 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         // 通知导弹锁定给目标载具乘客
         if (tickCount % 2 == 0 && targetEntity != null && radar) {
             ServerVehicleWarn packet = new ServerVehicleWarn(this.getId(), targetEntity.getId(), WarnType.MISSILE_LAUNCH, "MSL");
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> targetEntity), packet);
+            PacketDistributor.sendToPlayersTrackingEntity(targetEntity, packet);
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickShake() {
         if (tickCount < coldLaunchTimeTick) {
             return;
@@ -409,7 +400,7 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickParticle() {
         if (engineNozzleOffset == null) {
             particlePosO = null;
@@ -419,7 +410,7 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         int lingerTicks = Math.round(600 * Mth.clamp((caliber - 500f) / 1750f, 0, 1));
         float dustRange = Mth.lerp(Mth.clamp(caliber / 2250f, 0, 1), 32f, 48f);
         MissileTrailOption option = new MissileTrailOption(size, lingerTicks, dustRange);
-        if (launchDustPending) {
+        if (isMotorBurning() && launchDustPending) {
             launchDustPending = false;
             spawnLaunchDust(option);
         }
@@ -438,14 +429,12 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         double spacing = caliber > 152 ? Mth.clamp(smokeSize * 0.5, 0.1, 1.5) : 0.5;
         for (double distance = 0; distance <= dist; distance += spacing) {
             Vec3 particlePos = dist > 1.0E-6 ? posO.lerp(pos, distance / dist) : pos;
-            level().addParticle(caliber > 152 ? option : ParticleTypes.CAMPFIRE_SIGNAL_SMOKE,
-                    true, particlePos.x, particlePos.y, particlePos.z,
-                    0, 0, 0);
+            level().addParticle(caliber > 152 ? option : ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true, false, particlePos.x, particlePos.y, particlePos.z, 0, 0, 0);
         }
         particlePosO = pos;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private void spawnLaunchDust(MissileTrailOption option) {
         Vec3 nozzle = new Vec3(xo, yo, zo).add(engineNozzleOffset
                 .xRot(-xRotO * Mth.DEG_TO_RAD)
@@ -462,7 +451,7 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickSound() {
         if (tickCount < coldLaunchTimeTick) {
             return;
@@ -483,7 +472,7 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
     @Override
     public void readData(CompoundTag data) {
         if (data.contains("ownerId")) {
-            ownerId = data.getInt("ownerId");
+            ownerId = data.getIntOr("ownerId", 0);
         }
     }
 

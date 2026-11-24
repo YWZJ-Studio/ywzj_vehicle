@@ -3,12 +3,11 @@ package org.ywzj.vehicle.custom;
 import com.google.common.collect.ImmutableMap;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.fml.common.Mod;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import org.jetbrains.annotations.NotNull;
@@ -16,6 +15,7 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.ModRegistries;
 import org.ywzj.vehicle.api.custom.IVehicleWeaponManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
+import org.ywzj.vehicle.custom.serialize.IngredientSerializer;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -25,31 +25,30 @@ import java.util.Optional;
 
 import static org.ywzj.vehicle.util.ResourceScanner.scanDirectory;
 
-@Mod.EventBusSubscriber
 @ParametersAreNonnullByDefault
-public class VehicleWeaponManager extends SimplePreparableReloadListener<Map<ResourceLocation, JsonElement>> implements IVehicleWeaponManager {
+public class VehicleWeaponManager extends SimplePreparableReloadListener<Map<Identifier, JsonElement>> implements IVehicleWeaponManager {
 
     public static final Marker MARKER = MarkerManager.getMarker("VehicleWeaponTypeManager");
-    private Map<ResourceLocation, VehicleWeaponIndex<?, ?>> indexes = Map.of();
-    private Map<ResourceLocation, String> cache = Map.of();
+    private Map<Identifier, VehicleWeaponIndex<?, ?>> indexes = Map.of();
+    private Map<Identifier, String> cache = Map.of();
 
     enum ClientCache implements IVehicleWeaponManager {
 
         INSTANCE;
-        private Map<ResourceLocation, VehicleWeaponIndex<?, ?>> indexes = Map.of();
+        private Map<Identifier, VehicleWeaponIndex<?, ?>> indexes = Map.of();
 
         @Override
-        public Map<ResourceLocation, VehicleWeaponIndex<?, ?>> getIndexes() {
+        public Map<Identifier, VehicleWeaponIndex<?, ?>> getIndexes() {
             return indexes;
         }
 
         @Override
-        public Optional<VehicleWeaponIndex<?, ?>> getIndex(ResourceLocation id) {
+        public Optional<VehicleWeaponIndex<?, ?>> getIndex(Identifier id) {
             return Optional.ofNullable(indexes.get(id));
         }
 
-        public void fromNetwork(Map<ResourceLocation, String> idAndData) {
-            Map<ResourceLocation, JsonElement> jsonMap = new HashMap<>();
+        public void fromNetwork(Map<Identifier, String> idAndData) {
+            Map<Identifier, JsonElement> jsonMap = new HashMap<>();
             for (var entry : idAndData.entrySet()) {
                 var element = GsonUtil.GSON.fromJson(entry.getValue(), JsonElement.class);
                 if (element != null) {
@@ -63,9 +62,9 @@ public class VehicleWeaponManager extends SimplePreparableReloadListener<Map<Res
 
     @NotNull
     @Override
-    public Map<ResourceLocation, JsonElement> prepare(ResourceManager manager, ProfilerFiller profiler) {
+    public Map<Identifier, JsonElement> prepare(ResourceManager manager, ProfilerFiller profiler) {
         var map = scanDirectory(manager, "weapons", GsonUtil.GSON);
-        ImmutableMap.Builder<ResourceLocation, String> builder = ImmutableMap.builder();
+        ImmutableMap.Builder<Identifier, String> builder = ImmutableMap.builder();
         for (var entry : map.entrySet()) {
             builder.put(entry.getKey(), entry.getValue().toString());
         }
@@ -74,37 +73,39 @@ public class VehicleWeaponManager extends SimplePreparableReloadListener<Map<Res
     }
 
     @Override
-    public void apply(Map<ResourceLocation, JsonElement> map, ResourceManager manager, ProfilerFiller profiler) {
-        indexes = parseIndexes(map);
+    public void apply(Map<Identifier, JsonElement> map, ResourceManager manager, ProfilerFiller profiler) {
+        indexes = IngredientSerializer.withRegistries(getRegistryLookup(), () -> parseIndexes(map));
     }
 
-    public static void fromNetwork(Map<ResourceLocation, String> map) {
+    public static void fromNetwork(Map<Identifier, String> map) {
         ClientCache.INSTANCE.fromNetwork(map);
     }
 
-    public Map<ResourceLocation, VehicleWeaponIndex<?, ?>> getIndexes() {
+    public Map<Identifier, VehicleWeaponIndex<?, ?>> getIndexes() {
         return indexes;
     }
 
-    public Optional<VehicleWeaponIndex<?, ?>> getIndex(ResourceLocation id) {
+    public Optional<VehicleWeaponIndex<?, ?>> getIndex(Identifier id) {
         return Optional.ofNullable(indexes.get(id));
     }
 
-    public Map<ResourceLocation, String> getCache() {
+    public Map<Identifier, String> getCache() {
         return cache;
     }
 
     /**
      * 通用的武器数据解析方法，供apply和fromNetwork共用
      */
-    private static Map<ResourceLocation, VehicleWeaponIndex<?, ?>> parseIndexes(Map<ResourceLocation, JsonElement> map) {
-        var registry = ModRegistries.VEHICLE_WEAPON_TYPE_SUPPLIER.get();
+    private static Map<Identifier, VehicleWeaponIndex<?, ?>> parseIndexes(
+            Map<Identifier, JsonElement> map
+    ) {
+        var registry = ModRegistries.VEHICLE_WEAPON_TYPE;
         if (registry == null) {
             YwzjVehicle.LOGGER.error(MARKER, "Failed to load vehicle weapon data: registry is null. Is the game in a broken state?");
             return Map.of();
         }
 
-        ImmutableMap.Builder<ResourceLocation, VehicleWeaponIndex<?, ?>> builder = ImmutableMap.builder();
+        ImmutableMap.Builder<Identifier, VehicleWeaponIndex<?, ?>> builder = ImmutableMap.builder();
         for (var weaponIdAndWeaponDataJson : map.entrySet()) {
             try {
                 if (!weaponIdAndWeaponDataJson.getValue().isJsonObject()) {
@@ -112,20 +113,20 @@ public class VehicleWeaponManager extends SimplePreparableReloadListener<Map<Res
                     continue;
                 }
 
-                ResourceLocation weaponId = weaponIdAndWeaponDataJson.getKey();
+                Identifier weaponId = weaponIdAndWeaponDataJson.getKey();
                 JsonObject weaponData = weaponIdAndWeaponDataJson.getValue().getAsJsonObject();
                 String rawType = GsonHelper.getAsString(weaponData, "type");
                 if (!rawType.contains(":")) {
                     rawType = YwzjVehicle.MOD_ID + ":" + rawType;
                 }
-                var typeId = ResourceLocation.tryParse(rawType);
+                var typeId = Identifier.tryParse(rawType);
                 if (typeId == null) {
                     YwzjVehicle.LOGGER.error(MARKER, "Failed to load vehicle weapon data {}: invalid weapon type weaponId: {}", weaponId, rawType);
                     continue;
                 }
                 var weaponType = registry.getValue(typeId);
                 if (weaponType != null) {
-                    VehicleWeaponIndex index = weaponType.parseAndLoad(weaponId, weaponData);
+                    var index = weaponType.parseAndLoad(weaponId, weaponData);
                     if (index != null) {
                         if (index.data().getWeaponId() == null) {
                             index.data().setWeaponId(weaponId);

@@ -1,29 +1,28 @@
 package org.ywzj.vehicle.client.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.math.Axis;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.data.ModelData;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.joml.Matrix4f;
 import org.ywzj.vehicle.block.FigureBoxBlock;
 import org.ywzj.vehicle.blockentity.FigureBoxBlockEntity;
+import org.ywzj.vehicle.client.render.RenderScene;
 import org.ywzj.vehicle.client.render.entity.block.FigureBoxBlockRenderer;
-import org.ywzj.vehicle.network.Channel;
+import org.ywzj.vehicle.client.render.util.GuiModelPreview;
 import org.ywzj.vehicle.network.message.ClientFigureBoxUpdate;
 
 import java.util.Locale;
 
-public class FigureBoxScreen extends ApricityScreen {
+public class FigureBoxScreen extends VehicleAuiScreen {
 
     private static final String TEMPLATE = "screens/figure_box.html";
     private final FigureBoxBlockEntity figureBoxBlockEntity;
@@ -48,7 +47,6 @@ public class FigureBoxScreen extends ApricityScreen {
     private float xRotationInputValue;
     private float yRotationInputValue;
     private float zRotationInputValue;
-    private Bounds previewBounds;
     private long lastRangeValueUpdateNanos;
 
     public FigureBoxScreen(FigureBoxBlockEntity figureBoxBlockEntity) {
@@ -60,7 +58,6 @@ public class FigureBoxScreen extends ApricityScreen {
 
     @Override
     protected void init() {
-        previewBounds = null;
         super.init();
         document = getLinkedDocument();
         if (document == null) {
@@ -183,7 +180,6 @@ public class FigureBoxScreen extends ApricityScreen {
     @Override
     public void tick() {
         super.tick();
-        previewBounds = readPreviewBounds();
         if (serverUpdatePending) {
             if (serverUpdateCooldown > 0) {
                 serverUpdateCooldown--;
@@ -222,19 +218,17 @@ public class FigureBoxScreen extends ApricityScreen {
         update.xRot = xRotationInputValue;
         update.yRot = yRotationInputValue;
         update.zRot = zRotationInputValue;
-        Channel.CHANNEL.sendToServer(update);
+        ClientPacketDistributor.sendToServer(update);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderFigureBox(graphics, partialTick);
     }
 
-    private void renderFigureBox(GuiGraphics graphics, float partialTick) {
-        if (previewBounds == null) {
-            previewBounds = readPreviewBounds();
-        }
+    private void renderFigureBox(GuiGraphicsExtractor graphics, float partialTick) {
+        Bounds previewBounds = readPreviewBounds();
         if (previewBounds == null) {
             return;
         }
@@ -248,40 +242,37 @@ public class FigureBoxScreen extends ApricityScreen {
         double scale = Math.min(right - left, bottom - top) * 0.72 / Math.max(0.01f, figureBoxBlockEntity.scale);
 
         graphics.enableScissor((int) left, (int) top, (int) Math.ceil(right), (int) Math.ceil(bottom));
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
         try {
-            Lighting.setupForEntityInInventory();
-            poseStack.translate((float) centerX, (float) centerY, 512);
-            poseStack.mulPoseMatrix(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
-            poseStack.mulPose(Axis.XP.rotationDegrees(210));
-            float yRotation = 0;
-            BlockState state = figureBoxBlockEntity.getBlockState();
-            if (!state.isAir()) {
-                Direction facing = state.getValue(FigureBoxBlock.FACING);
-                yRotation = switch (facing) {
-                    case NORTH -> 180;
-                    case WEST -> -90;
-                    case EAST -> 90;
-                    default -> 0;
-                };
-            }
-            poseStack.mulPose(Axis.YP.rotationDegrees(-15 - yRotation));
-            poseStack.translate(-0.5, -0.5, -0.5);
-            BlockRenderDispatcher blockDispatcher = Minecraft.getInstance().getBlockRenderer();
-            blockDispatcher.renderSingleBlock(state, poseStack, graphics.bufferSource(), 15728880,
-                    OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
-            FigureBoxBlockRenderer.renderEntity(poseStack, figureBoxBlockEntity, graphics.bufferSource(), 15728880);
-            graphics.flush();
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                poseStack.translate((float) centerX, (float) centerY, 0);
+                poseStack.mulPose(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
+                poseStack.rotate(Axis.XP.rotationDegrees(210));
+                float yRotation = 0;
+                BlockState state = figureBoxBlockEntity.getBlockState();
+                if (!state.isAir()) {
+                    Direction facing = state.getValue(FigureBoxBlock.FACING);
+                    yRotation = switch (facing) {
+                        case NORTH -> 180;
+                        case WEST -> -90;
+                        case EAST -> 90;
+                        default -> 0;
+                    };
+                }
+                poseStack.rotate(Axis.YP.rotationDegrees(-15 - yRotation));
+                poseStack.translate(-0.5, -0.5, -0.5);
+                RenderScene.block(poseStack, buffers, state, 15728880, OverlayTexture.NO_OVERLAY);
+                FigureBoxBlockRenderer.renderEntity(poseStack, figureBoxBlockEntity, buffers, 15728880);
+            });
         } finally {
-            Lighting.setupFor3DItems();
-            poseStack.popPose();
             graphics.disableScissor();
         }
     }
 
     private Bounds readPreviewBounds() {
         if (previewAnchor == null || document == null) {
+            return null;
+        }
+        if (document.getLayout().needsInitialFullCommit()) {
             return null;
         }
         Element.DOMRect rect = previewAnchor.getBoundingClientRect();
@@ -336,15 +327,17 @@ public class FigureBoxScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             boolean wasDragging = sliderDragging;
             sliderDragging = false;
             if (wasDragging) {
                 requestServerUpdate();
             }
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override

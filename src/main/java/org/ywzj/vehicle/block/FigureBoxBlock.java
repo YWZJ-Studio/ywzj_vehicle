@@ -3,13 +3,14 @@ package org.ywzj.vehicle.block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -17,15 +18,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.blockentity.FigureBoxBlockEntity;
+import org.ywzj.vehicle.client.screen.FigureBoxScreen;
 import org.ywzj.vehicle.item.FigureBoxItem;
+import org.ywzj.vehicle.util.NbtUtil;
 
 import java.util.List;
 
@@ -34,12 +35,12 @@ import static org.ywzj.vehicle.item.FigureBoxItem.ENTITY_TYPE;
 
 public class FigureBoxBlock extends HorizontalEntityBlock {
 
-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final BooleanProperty OPEN = BlockStateProperties.OPEN;
 
     public FigureBoxBlock(Properties properties) {
         super(properties);
-        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, net.minecraft.core.Direction.NORTH).setValue(OPEN, false));
+        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(OPEN, false));
     }
 
     @Override
@@ -48,10 +49,10 @@ public class FigureBoxBlock extends HorizontalEntityBlock {
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         if (blockEntity instanceof FigureBoxBlockEntity figureBoxBlockEntity) {
-            if (level.isClientSide) {
+            if (level.isClientSide()) {
                 openScreen(figureBoxBlockEntity);
                 return InteractionResult.SUCCESS;
             }
@@ -63,24 +64,24 @@ public class FigureBoxBlock extends HorizontalEntityBlock {
     public List<ItemStack> getDrops(BlockState state, LootParams.Builder builder) {
         if (builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof FigureBoxBlockEntity figureBoxBlockEntity) {
             ItemStack itemStack = AllItems.FIGURE_BOX.get().getDefaultInstance().copy();
-            CompoundTag tag = itemStack.getOrCreateTag();
+            CompoundTag tag = itemStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
             FigureBoxItem.saveDisplayData(tag, figureBoxBlockEntity);
             Entity entity = figureBoxBlockEntity.getEntity();
             if (entity != null) {
                 CompoundTag entityData = new CompoundTag();
-                entity.saveWithoutId(entityData);
+                NbtUtil.saveEntity(entity, entityData);
                 tag.putString(ENTITY_TYPE, EntityType.getKey(entity.getType()).toString());
                 tag.put(ENTITY_DATA, entityData);
             }
-            itemStack.setTag(tag);
+            itemStack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             return List.of(itemStack);
         }
         return List.of();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void openScreen(FigureBoxBlockEntity figureBoxBlockEntity) {
-        Minecraft.getInstance().setScreen(new org.ywzj.vehicle.client.screen.FigureBoxScreen(figureBoxBlockEntity));
+        Minecraft.getInstance().gui.setScreen(new FigureBoxScreen(figureBoxBlockEntity));
     }
 
     @Override

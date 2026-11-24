@@ -1,0 +1,6 @@
+{
+  "model": {
+    "type": "simplebedrockmodel:bedrock",
+    "base": "ywzj_vehicle:item/repair_tool"
+  }
+}

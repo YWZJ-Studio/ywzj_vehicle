@@ -7,13 +7,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.WheeledVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
@@ -30,7 +28,7 @@ public class DumpTruck extends WheeledVehicle {
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide) {
+        if (level().isClientSide()) {
             if (getDriver() != null) {
                 if (controlUnit.leftYaw || controlUnit.rightYaw) {
                     RotatableUnit bed = (RotatableUnit) partUnits.get(1);
@@ -45,15 +43,15 @@ public class DumpTruck extends WheeledVehicle {
                     control.partUnitIndex = bed.getIndex();
                     control.xAimRot = bed.getXAimRot();
                     control.yAimRot = 0;
-                    Channel.CHANNEL.sendToServer(control);
+                    ClientPacketDistributor.sendToServer(control);
                 }
             }
         }
     }
 
     @Override
-    public InteractionResult interact(Player pPlayer, InteractionHand pHand) {
-        super.interact(pPlayer, pHand);
+    public InteractionResult interact(Player pPlayer, InteractionHand pHand, Vec3 location) {
+        super.interact(pPlayer, pHand, location);
         if (!this.level().isClientSide() && pPlayer.isShiftKeyDown()) {
             Vec3 eyePosition = pPlayer.getEyePosition();
             PartUnit<?> partUnit = VectorUtil.hitPartUnit(this, eyePosition, eyePosition.add(pPlayer.getLookAngle().scale(4)));
@@ -66,7 +64,6 @@ public class DumpTruck extends WheeledVehicle {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
     protected void tickSound() {
         super.tickSound();
         RotatableUnit bed = (RotatableUnit) partUnits.get(1);

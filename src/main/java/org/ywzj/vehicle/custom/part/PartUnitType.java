@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.custom.part;
 
 import com.google.gson.JsonElement;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.custom.part.data.PartUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
@@ -15,7 +15,7 @@ import org.ywzj.vehicle.vehicle.part.PartUnit;
  * @param <D> 载具部件配置
  */
 public record PartUnitType<T extends PartUnit<D>, D extends PartUnitData>(
-        ResourceLocation id,
+        Identifier id,
         PartUnitType.DataSerializer<D> dataSerializer,
         PartUnitFactory<T, D> factory
 ) {
@@ -40,15 +40,15 @@ public record PartUnitType<T extends PartUnit<D>, D extends PartUnitData>(
 
     public static class Builder<T extends PartUnit<D>, D extends PartUnitData> {
 
-        private final ResourceLocation id;
+        private final Identifier id;
         private DataSerializer<D> dataSerializer;
         private PartUnitFactory<T, D> factory;
 
-        private Builder(ResourceLocation id) {
+        private Builder(Identifier id) {
             this.id = id;
         }
 
-        public static <T extends PartUnit<D>, D extends PartUnitData> PartUnitType.Builder<T, D> of(ResourceLocation id) {
+        public static <T extends PartUnit<D>, D extends PartUnitData> PartUnitType.Builder<T, D> of(Identifier id) {
             return new PartUnitType.Builder<>(id);
         }
 

@@ -1,16 +1,17 @@
 package org.ywzj.vehicle.client.gui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.minecraft.world.scores.TeamColor;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import org.joml.Matrix3x2fStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.client.render.util.Color;
@@ -28,7 +29,7 @@ import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 
 import java.util.*;
 
-public final class VehicleStatusOverlay implements IGuiOverlay {
+public final class VehicleStatusOverlay implements GuiLayer {
 
     private static final int WHITE = 0xFFF2F2F2;
     private static final int GRAY = 0xFFB8B8B8;
@@ -43,7 +44,11 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
     private static final int BAR_GAP = 3;
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics graphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        if (Minecraft.getInstance().gui.hud.isHidden()) {
+            return;
+        }
         LocalVehiclePlayer localVehiclePlayer = LocalVehiclePlayer.instance;
         if (!localVehiclePlayer.onVehicle()) {
             return;
@@ -58,8 +63,8 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             float crewLeft = left + size + GAP;
             float crewWidth = width - size - GAP;
             int nameColor = WHITE;
-            if (vehicle.getTeam() != null && vehicle.getTeam().getColor().getColor() != null) {
-                nameColor = 0xFF000000 | vehicle.getTeam().getColor().getColor();
+            if (vehicle.getTeam() != null && vehicle.getTeam().getColor().map(TeamColor::rgb).orElse(null) != null) {
+                nameColor = 0xFF000000 | vehicle.getTeam().getColor().map(TeamColor::rgb).orElse(null);
             }
             VehicleHudText.drawString(graphics,
                     VehicleHudText.truncate(vehicle.getDisplayName().getString(), (int) width),
@@ -76,13 +81,13 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                     left + 4, top + 4, size - 8, size - 8, stroke);
             int groundSpeed = (int) (vehicle.getDeltaMovement().horizontalDistance() * 72); // 格/刻转千米/小时：20 × 3.6
             String speedText = groundSpeed + " km/h";
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try {
-                graphics.pose().translate(left + size - 2, top + 3, 0);
-                graphics.pose().scale(0.65f, 0.65f, 1);
+                graphics.pose().translate((float) (left + size - 2), (float) (top + 3));
+                graphics.pose().scale((float) (0.65f), (float) (0.65f));
                 VehicleHudText.drawString(graphics, speedText, -VehicleHudText.width(speedText), 0, WHITE);
             } finally {
-                graphics.pose().popPose();
+                graphics.pose().popMatrix();
             }
             renderCrew(graphics, vehicle, crewLeft, top, crewWidth, size);
             if (showStatus) {
@@ -92,7 +97,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
         }
     }
 
-    private static void renderVehicleHeading(GuiGraphics guiGraphics, float partialTick, AbstractVehicle vehicle,
+    private static void renderVehicleHeading(GuiGraphicsExtractor guiGraphics, float partialTick, AbstractVehicle vehicle,
                                             float left, float top, float width, float height, float stroke) {
         List<HeadingCube> cubes = new ArrayList<>();
         Map<VehicleCubeGroup, Quaternionf> rotations = new HashMap<>();
@@ -156,12 +161,12 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
         }
         float scale = Math.min(width / Math.max(0.001f, maxX - minX),
                 height / Math.max(0.001f, maxY - minY));
-        PoseStack poseStack = guiGraphics.pose();
-        poseStack.pushPose();
+        Matrix3x2fStack poseStack = guiGraphics.pose();
+        poseStack.pushMatrix();
         try {
-            poseStack.translate(left + width / 2, top + height / 2, 0);
-            poseStack.scale(scale, scale, 1);
-            poseStack.translate(-(minX + maxX) / 2, -(minY + maxY) / 2, 0);
+            poseStack.translate((float) (left + width / 2), (float) (top + height / 2));
+            poseStack.scale((float) (scale), (float) (scale));
+            poseStack.translate((float) (-(minX + maxX) / 2), (float) (-(minY + maxY) / 2));
             // 先填充所有受损结构，再绘制轮廓，避免重叠结构的填色遮住边线。
             for (HeadingCube cube : cubes) {
                 renderHeadingCube(guiGraphics, cube, stroke / scale, true);
@@ -170,33 +175,33 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                 renderHeadingCube(guiGraphics, cube, stroke / scale, false);
             }
         } finally {
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
     }
 
-    private static void renderHeadingCube(GuiGraphics graphics, HeadingCube cube, float stroke, boolean fill) {
+    private static void renderHeadingCube(GuiGraphicsExtractor graphics, HeadingCube cube, float stroke, boolean fill) {
         if (fill && cube.fillColor == 0) {
             return;
         }
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
+        Matrix3x2fStack poseStack = graphics.pose();
+        poseStack.pushMatrix();
         try {
-            poseStack.translate(cube.x, cube.y, 0);
-            poseStack.mulPose(Axis.ZP.rotation(cube.rotation));
+            poseStack.translate((float) (cube.x), (float) (cube.y));
+            poseStack.rotate(cube.rotation);
             float hw = cube.halfWidth;
             float hd = cube.halfDepth;
             if (fill) {
-                RenderHelper.fill(graphics, RenderType.gui(), -hw, -hd, hw, hd, 0, cube.fillColor);
+                RenderHelper.fill(graphics, RenderPipelines.GUI, -hw, -hd, hw, hd, 0, cube.fillColor);
                 return;
             }
             float horizontal = Math.min(stroke, hd * 2);
             float vertical = Math.min(stroke, hw * 2);
-            RenderHelper.fill(graphics, RenderType.gui(), -hw, -hd, hw, -hd + horizontal, 0, cube.color);
-            RenderHelper.fill(graphics, RenderType.gui(), -hw, hd - horizontal, hw, hd, 0, cube.color);
-            RenderHelper.fill(graphics, RenderType.gui(), -hw, -hd, -hw + vertical, hd, 0, cube.color);
-            RenderHelper.fill(graphics, RenderType.gui(), hw - vertical, -hd, hw, hd, 0, cube.color);
+            RenderHelper.fill(graphics, RenderPipelines.GUI, -hw, -hd, hw, -hd + horizontal, 0, cube.color);
+            RenderHelper.fill(graphics, RenderPipelines.GUI, -hw, hd - horizontal, hw, hd, 0, cube.color);
+            RenderHelper.fill(graphics, RenderPipelines.GUI, -hw, -hd, -hw + vertical, hd, 0, cube.color);
+            RenderHelper.fill(graphics, RenderPipelines.GUI, hw - vertical, -hd, hw, hd, 0, cube.color);
         } finally {
-            poseStack.popPose();
+            poseStack.popMatrix();
         }
     }
 
@@ -242,7 +247,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
         return 0x80FF0000 | green << 8;
     }
 
-    private static void renderCrew(GuiGraphics graphics, AbstractVehicle vehicle,
+    private static void renderCrew(GuiGraphicsExtractor graphics, AbstractVehicle vehicle,
                                    float left, float top, float width, float height) {
         int rows = Math.min(CREW_ROWS_PER_COLUMN, Math.max(1, vehicle.seats.size()));
         int columns = Math.max(1, (vehicle.seats.size() + CREW_ROWS_PER_COLUMN - 1) / CREW_ROWS_PER_COLUMN);
@@ -252,21 +257,20 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             Integer passengerId = vehicle.seats.get(index).passengerId;
             Entity passenger = passengerId == null ? null : vehicle.level().getEntity(passengerId);
             String name = passenger == null ? "[]" : "[" + passenger.getDisplayName().getString() + "]";
-            graphics.pose().pushPose();
+            graphics.pose().pushMatrix();
             try {
-                graphics.pose().translate(left + index / rows * columnWidth,
-                        top + index % rows * ROW_HEIGHT * scale, 0);
-                graphics.pose().scale(scale, scale, 1);
+                graphics.pose().translate((float) (left + index / rows * columnWidth), (float) (top + index % rows * ROW_HEIGHT * scale));
+                graphics.pose().scale((float) (scale), (float) (scale));
                 VehicleHudText.drawString(graphics,
                         VehicleHudText.truncate((index + 1) + ". " + name, (int) ((columnWidth - 4) / scale)),
                         0, 2, passenger == null ? GRAY : WHITE);
             } finally {
-                graphics.pose().popPose();
+                graphics.pose().popMatrix();
             }
         }
     }
 
-    private static void renderHealth(GuiGraphics graphics, AbstractVehicle vehicle, float left, float top, float width) {
+    private static void renderHealth(GuiGraphicsExtractor graphics, AbstractVehicle vehicle, float left, float top, float width) {
         float maximum = vehicle.getMaxHealth();
         float percent = maximum > 0 ? Mth.clamp(vehicle.getHealth() / maximum, 0, 1) : 0;
         float previous = maximum > 0 ? Mth.clamp(vehicle.healthO / maximum, 0, 1) : percent;
@@ -283,7 +287,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                 difference > 0 ? Color.RED : Color.GREEN, false);
     }
 
-    private static void renderFuel(GuiGraphics graphics, AbstractVehicle vehicle, float left, float top, float width) {
+    private static void renderFuel(GuiGraphicsExtractor graphics, AbstractVehicle vehicle, float left, float top, float width) {
         float capacity = Math.max(0, vehicle.energyInfo.energyCapacity);
         float fuel = Math.max(0, vehicle.getEnergy());
         float percent = capacity > 0 ? Mth.clamp(fuel / capacity, 0, 1) : 0;
@@ -291,7 +295,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
         renderStatusBar(graphics, left, top, width, FUEL_BAR_HEIGHT, percent, percent, FUEL_YELLOW, text);
     }
 
-    private static void renderStatusBar(GuiGraphics graphics, float left, float top, float width, float height,
+    private static void renderStatusBar(GuiGraphicsExtractor graphics, float left, float top, float width, float height,
                                         float percent, float lastPercent, int color, String text) {
         float stroke = VehicleHudLayout.HEIGHT / Math.max(1, Minecraft.getInstance().getWindow().getHeight());
         fill(graphics, left, top, left + width, top + height, Color.BG_DARK);
@@ -305,18 +309,18 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                     left + width * Math.max(percent, lastPercent), top + height, Color.WHITE);
         }
         float scale = Math.min(height / 8, (width - 4) / Math.max(1, VehicleHudText.width(text)));
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(left + width / 2, top + (height - 7 * scale) / 2, 0);
-            graphics.pose().scale(scale, scale, 1);
+            graphics.pose().translate((float) (left + width / 2), (float) (top + (height - 7 * scale) / 2));
+            graphics.pose().scale((float) (scale), (float) (scale));
             RenderHelper.drawCenteredString(graphics, Minecraft.getInstance().font, text, 0, 0, Color.WHITE);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
-    private static void fill(GuiGraphics graphics, float left, float top, float right, float bottom, int color) {
-        RenderHelper.fill(graphics, RenderType.gui(), left, top, right, bottom, 0, color);
+    private static void fill(GuiGraphicsExtractor graphics, float left, float top, float right, float bottom, int color) {
+        RenderHelper.fill(graphics, RenderPipelines.GUI, left, top, right, bottom, 0, color);
     }
 
 }

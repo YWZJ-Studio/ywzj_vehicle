@@ -3,8 +3,7 @@ package org.ywzj.vehicle.entity.weapon;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.network.PlayMessages;
-import org.ywzj.vehicle.all.AllEntities;
+import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.api.entity.SightObstruction;
 import org.ywzj.vehicle.custom.weapon.data.VehicleGrenadeWeaponData;
 import org.ywzj.vehicle.particle.SmokeCloudOption;
@@ -20,16 +19,12 @@ public class SmokeGrenadeEntity extends GrenadeEntity implements SightObstructio
         super(type, level);
     }
 
-    public SmokeGrenadeEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
-        super(AllEntities.SMOKE_GRENADE.get(), level);
-    }
-
     @Override
-    protected AABB makeBoundingBox() {
+    protected AABB makeBoundingBox(Vec3 position) {
         if (entityData.get(EXPLODED)) {
-            return AABB.ofSize(position(), 10, 10, 10);
+            return AABB.ofSize(position, 10, 10, 10);
         }
-        return AABB.ofSize(position(), 0.3, 0.3, 0.3);
+        return AABB.ofSize(position, 0.3, 0.3, 0.3);
     }
 
     @Override
@@ -47,9 +42,7 @@ public class SmokeGrenadeEntity extends GrenadeEntity implements SightObstructio
                     double offsetZ = this.random.triangle(0, 10);
                     this.level().addParticle(new SmokeCloudOption(true, 1, 1, 1, 1, 1, 1,
                                     1f, 1f, 20,
-                                    1f, 1.5f, 0f), true,
-                            x + offsetX, y + offsetY, z + offsetZ,
-                            0, 0, 0);
+                                    1f, 1.5f, 0f), true, false, x + offsetX, y + offsetY, z + offsetZ, 0, 0, 0);
                 }
             }
         }

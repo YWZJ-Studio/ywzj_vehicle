@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.google.gson.JsonElement;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.client.render.animation.context.AnimationContextFactory;
@@ -14,7 +14,7 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
  * @param <D> 配置类型
  */
 public record VehicleDisplayType<D extends BaseDisplay> (
-        ResourceLocation id,
+        Identifier id,
         DataSerializer<D> dataSerializer,
         AnimationContextFactory<?, ?> contextFactory
 ) {
@@ -40,7 +40,7 @@ public record VehicleDisplayType<D extends BaseDisplay> (
     }
 
     @NotNull
-    public ResourceLocation getId() {
+    public Identifier getId() {
         return id;
     }
 
@@ -51,15 +51,15 @@ public record VehicleDisplayType<D extends BaseDisplay> (
     }
 
     public static class Builder<D extends BaseDisplay> {
-        private final ResourceLocation id;
+        private final Identifier id;
         private DataSerializer<D> dataSerializer;
         private AnimationContextFactory<?, ?> contextFactory;
 
-        private Builder(ResourceLocation id) {
+        private Builder(Identifier id) {
             this.id = id;
         }
 
-        public static <D extends BaseDisplay> Builder<D> of(ResourceLocation id) {
+        public static <D extends BaseDisplay> Builder<D> of(Identifier id) {
             return new Builder<>(id);
         }
 

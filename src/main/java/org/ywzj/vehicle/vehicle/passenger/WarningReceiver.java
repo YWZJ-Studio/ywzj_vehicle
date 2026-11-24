@@ -4,8 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -27,7 +25,7 @@ public class WarningReceiver {
         this.vehicle = vehicle;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public static void handle(ServerVehicleWarn message) {
         Level level = Minecraft.getInstance().level;
         if (level.getEntity(message.toEntityId) instanceof AbstractVehicle toVehicle

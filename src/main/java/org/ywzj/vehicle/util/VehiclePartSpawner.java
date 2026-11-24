@@ -19,7 +19,7 @@ public final class VehiclePartSpawner {
                 continue;
             }
             boolean isSuspension = partUnit instanceof SuspensionUnit<?>;
-            if (isSuspension && vehicle.level().random.nextFloat() < 0.75) {
+            if (isSuspension && vehicle.level().getRandom().nextFloat() < 0.75) {
                 continue;
             }
             VehiclePart vehiclePart = partUnit.detach();
@@ -42,7 +42,7 @@ public final class VehiclePartSpawner {
     private static Vec3 flingVelocity(AbstractVehicle vehicle, PartUnit<?> partUnit) {
         Vec3 center = vehicle.position().add(vehicle.centerOffset);
         Vec3 direction = partUnit.worldPivotPosition().subtract(center);
-        var random = vehicle.level().random;
+        var random = vehicle.level().getRandom();
         if (direction.lengthSqr() < 1e-6) {
             direction = new Vec3(random.nextDouble() - 0.5, 0.2, random.nextDouble() - 0.5);
         }

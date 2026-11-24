@@ -7,22 +7,23 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.loading.FMLLoader;
 import org.apache.commons.lang3.time.StopWatch;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.util.NbtUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,11 +42,11 @@ public class ReloadCommand {
     private static int reload(CommandContext<CommandSourceStack> context) {
         StopWatch watch = StopWatch.createStarted();
         {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+            if (FMLLoader.getCurrent().getDist().isClient()) {
                 LocalPlayer player = Minecraft.getInstance().player;
                 ClientAssetsManager.INSTANCE.reload(Minecraft.getInstance().getResourceManager());
                 CreativeModeTabs.tryRebuildTabContents(player.connection.enabledFeatures(), true, player.level().registryAccess());
-            });
+            }
             MinecraftServer server = context.getSource().getServer();
             CommonAssetsManager.INSTANCE.reload(server.getResourceManager());
             reloadAllVehicles(context.getSource());
@@ -60,7 +61,7 @@ public class ReloadCommand {
     private static void reloadAllVehicles(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
         record VehicleSnapshot(
-                ResourceLocation type,
+                Identifier type,
                 CompoundTag nbt,
                 ServerLevel level
         ) {}
@@ -71,7 +72,7 @@ public class ReloadCommand {
                     continue;
                 }
                 CompoundTag nbt = new CompoundTag();
-                vehicle.saveWithoutId(nbt);
+                NbtUtil.saveEntity(vehicle, nbt);
                 snapshots.add(new VehicleSnapshot(
                         EntityType.getKey(vehicle.getType()),
                         nbt,
@@ -81,15 +82,15 @@ public class ReloadCommand {
             }
         }
         for (VehicleSnapshot snapshot : snapshots) {
-            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(snapshot.type());
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(snapshot.type());
             if (type == null) {
                 continue;
             }
-            Entity entity = type.create(snapshot.level());
+            Entity entity = type.create(snapshot.level(), EntitySpawnReason.LOAD);
             if (entity == null) {
                 continue;
             }
-            entity.load(snapshot.nbt());
+            NbtUtil.loadEntity(entity, snapshot.nbt());
             snapshot.level().addFreshEntity(entity);
         }
     }

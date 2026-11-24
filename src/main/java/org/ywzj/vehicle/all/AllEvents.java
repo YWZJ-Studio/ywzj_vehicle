@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.all;
 
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -8,45 +9,42 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.event.AddPackFindersEvent;
-import net.minecraftforge.event.AttachCapabilitiesEvent;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.EntityMountEvent;
-import net.minecraftforge.event.entity.EntityTeleportEvent;
-import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.server.ServerLifecycleHooks;
-import org.ywzj.vehicle.YwzjVehicle;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.ywzj.vehicle.api.entity.RemoteTickEntity;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.api.event.HitVehicleEvent;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
-import org.ywzj.vehicle.capability.VehicleCapabilityProvider;
 import org.ywzj.vehicle.command.RootCommand;
+import org.ywzj.vehicle.entity.misc.RadarMarkerEntity;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.weapon.MissileEntity;
+import org.ywzj.vehicle.item.FuelTankItem;
 import org.ywzj.vehicle.item.VehicleItem;
-import org.ywzj.vehicle.mixin.common.ExplosionAccessor;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerBroadcastEntities;
 import org.ywzj.vehicle.network.message.ServerHitVehicleEvent;
 import org.ywzj.vehicle.resource.VehiclePackLoader;
@@ -63,30 +61,44 @@ import java.util.List;
 
 public class AllEvents {
 
-    @Mod.EventBusSubscriber(modid = YwzjVehicle.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+    // 客户端事件单独注册，避免公共订阅类在服务端解析客户端类型。
+    @EventBusSubscriber(value = Dist.CLIENT)
+    public static class AllClientEvents {
+
+        @SubscribeEvent
+        public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+            if (event.getEntity() instanceof LocalPlayer) {
+                LocalVehiclePlayer.instance.clear();
+            }
+        }
+
+        @SubscribeEvent
+        public static void onInteractionKeyMappingTriggered(InputEvent.InteractionKeyMappingTriggered event) {
+            AbstractVehicle.Seat seat = LocalVehiclePlayer.instance.seat;
+            if (seat != null && !seat.partUnit.getData().passengerCanUseItem()) {
+                event.setCanceled(true);
+            }
+        }
+
+    }
+
+    @EventBusSubscriber
     public static class AllModEvents {
+
+        @SubscribeEvent
+        public static void onRegisterCaps(RegisterCapabilitiesEvent event) {
+            event.registerItem(Capabilities.Fluid.ITEM, (stack, access) ->
+                    new FuelTankItem.FuelTankFluidHandler(access, stack.getMaxDamage()), AllItems.FUEL_TANK.get());
+        }
 
         @SubscribeEvent
         public static void onAddPackFinders(AddPackFindersEvent event) {
             event.addRepositorySource(VehiclePackLoader.INSTANCE);
         }
 
-    }
-
-    @Mod.EventBusSubscriber(modid = YwzjVehicle.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
-    public static class AllForgeEvents {
-
         @SubscribeEvent
         public static void onRegisterCommands(RegisterCommandsEvent event) {
             RootCommand.register(event.getDispatcher());
-        }
-
-        @OnlyIn(Dist.CLIENT)
-        @SubscribeEvent
-        public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
-            if (event.getEntity() instanceof LocalPlayer) {
-                LocalVehiclePlayer.instance.clear();
-            }
         }
 
         @SubscribeEvent
@@ -102,15 +114,6 @@ public class AllEvents {
                 if (player.isPassenger() && player.getVehicle() instanceof AbstractVehicle) {
                     player.stopRiding();
                 }
-            }
-        }
-
-        @OnlyIn(Dist.CLIENT)
-        @SubscribeEvent
-        public static void onInteractionKeyMappingTriggered(InputEvent.InteractionKeyMappingTriggered event) {
-            AbstractVehicle.Seat seat = LocalVehiclePlayer.instance.seat;
-            if (seat != null && !seat.partUnit.getData().passengerCanUseItem()) {
-                event.setCanceled(true);
             }
         }
 
@@ -179,9 +182,9 @@ public class AllEvents {
         }
 
         @SubscribeEvent
-        public static void onLivingHurt(LivingHurtEvent event) {
+        public static void onLivingHurt(LivingDamageEvent.Pre event) {
             if (event.getEntity().getVehicle() instanceof AbstractVehicle vehicle && vehicle.protectPassenger) {
-                event.setCanceled(true);
+                event.setNewDamage(0);
             }
         }
 
@@ -193,9 +196,9 @@ public class AllEvents {
                 if (entity instanceof AbstractVehicle) {
                     iterator.remove();
                     Explosion explosion = event.getExplosion();
-                    Vec3 explosionPos = explosion.getPosition();
-                    float explosionRadius = ((ExplosionAccessor) explosion).getRadius() * 2.0F;
-                    if (!entity.ignoreExplosion()) {
+                    Vec3 explosionPos = explosion.center();
+                    float explosionRadius = explosion.radius() * 2.0F;
+                    if (!entity.ignoreExplosion(explosion)) {
                         double distanceRatio = Math.sqrt(entity.distanceToSqr(explosionPos)) / explosionRadius;
                         if (distanceRatio <= 1.0D) {
                             double dx = entity.getX() - explosionPos.x;
@@ -203,10 +206,10 @@ public class AllEvents {
                             double dz = entity.getZ() - explosionPos.z;
                             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
                             if (distance != 0.0D) {
-                                double visibilityFactor = Explosion.getSeenPercent(explosionPos, entity);
+                                double visibilityFactor = ServerExplosion.getSeenPercent(explosionPos, entity);
                                 double impactStrength = (1.0D - distanceRatio) * visibilityFactor;
                                 float damage = (float) ((int) ((impactStrength * impactStrength + impactStrength) / 2.0D * 7.0D * explosionRadius + 1.0D));
-                                entity.hurt(explosion.getDamageSource(), damage);
+                                entity.hurt(entity.level().damageSources().explosion(explosion), damage);
                             }
                         }
                     }
@@ -215,16 +218,9 @@ public class AllEvents {
         }
 
         @SubscribeEvent
-        public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
-            if (event.getObject() instanceof AbstractVehicle) {
-                event.addCapability(YwzjVehicle.modLocation("vehicle_capability"), new VehicleCapabilityProvider());
-            }
-        }
-
-        @OnlyIn(Dist.CLIENT)
-        @SubscribeEvent
         public static void onVehicleFire(VehicleFireEvent.Post event) {
             if (event.isClientSide()) {
+                event.getWeapon().refreshFireLoopSound();
                 event.getWeapon().onClientFire();
                 event.getWeapon().getWeaponUnit().onClientFire();
             }
@@ -242,16 +238,12 @@ public class AllEvents {
                         AABB.ofSize(vehicle.position(), 256, 256, 256),
                         entity -> entity instanceof ServerPlayer && entity != serverPlayer);
                 players.add(serverPlayer);
-                players.forEach(player ->
-                        Channel.CHANNEL.send(PacketDistributor.PLAYER.with(() -> (ServerPlayer) player), new ServerHitVehicleEvent(event)));
+                players.forEach(player -> PacketDistributor.sendToPlayer((ServerPlayer) player, new ServerHitVehicleEvent(event)));
             }
         }
 
         @SubscribeEvent
-        public static void onServerTick(TickEvent.ServerTickEvent event) {
-            if (event.phase != TickEvent.Phase.END) {
-                return;
-            }
+        public static void onServerTick(ServerTickEvent.Post event) {
             MinecraftServer server = event.getServer();
             for (ServerLevel level : server.getAllLevels()) {
                 VehicleExplosion.tick(level);
@@ -259,42 +251,21 @@ public class AllEvents {
             if (server.getTickCount() % AllConfigs.server.serverBroadcastEntitiesInterval.get() == 0) {
                 for (ServerLevel level : server.getAllLevels()) {
                     // 对符合条件的超视距实体进行广播
-                    // 目前仅供雷达使用
                     List<Entity> entities = new ArrayList<>();
                     for (Entity target : level.getEntities().getAll()) {
                         if (!target.isAlive()) {
                             continue;
                         }
-                        if ((target instanceof AbstractVehicle vehicle && !vehicle.isDestroyed())
+                        if (target instanceof AbstractVehicle
                                 || target instanceof MissileEntity
                                 || target instanceof TargetObstruction
+                                || target instanceof RadarMarkerEntity
                                 || AllConfigs.serverBroadcastEntityWhitelist.stream()
-                                .anyMatch(entityType -> ForgeRegistries.ENTITY_TYPES.getKey(target.getType()).toString().matches(entityType))) {
+                                .anyMatch(entityType -> BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString().matches(entityType))) {
                             entities.add(target);
                         }
                     }
-                    if (entities.isEmpty()) {
-                        continue;
-                    }
-                    ServerBroadcastEntities serverBroadcastEntities = new ServerBroadcastEntities();
-                    serverBroadcastEntities.entities = new ArrayList<>();
-                    for (Entity target : entities) {
-                        CompoundTag data = new CompoundTag();
-                        if (target instanceof RemoteTickEntity targetRemoteTickEntity) {
-                            targetRemoteTickEntity.writeData(data);
-                        }
-                        serverBroadcastEntities.entities.add(new ServerBroadcastEntities.BroadcastEntity(target.getId(),
-                                EntityType.getKey(target.getType()),
-                                target.position(),
-                                target.getDeltaMovement(),
-                                data));
-                    }
-                    for (ServerPlayer player : level.players()) {
-                        Entity vehicle = player.getVehicle();
-                        if (vehicle instanceof AbstractVehicle) {
-                            Channel.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), serverBroadcastEntities);
-                        }
-                    }
+                    ServerBroadcastEntities.broadcast(level, entities);
                 }
             }
         }

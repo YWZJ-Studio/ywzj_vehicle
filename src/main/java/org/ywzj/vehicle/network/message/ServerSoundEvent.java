@@ -1,10 +1,16 @@
 package org.ywzj.vehicle.network.message;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import org.ywzj.vehicle.YwzjVehicle;
 
-public class ServerSoundEvent {
+public class ServerSoundEvent implements CustomPacketPayload {
 
+    public static final StreamCodec<FriendlyByteBuf, ServerSoundEvent> STREAM_CODEC = StreamCodec.of((buf, msg) -> msg.encode(buf), ServerSoundEvent::decode);
+    public static final CustomPacketPayload.Type<ServerSoundEvent> TYPE = new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(YwzjVehicle.MOD_ID, "sound_event"));
     public int entityId;
     public String soundName;
     public Vec3 offset;
@@ -59,6 +65,11 @@ public class ServerSoundEvent {
         buf.writeBoolean(fadeIn);
         buf.writeBoolean(fadeOut);
         buf.writeBoolean(on);
+    }
+
+    @Override
+    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+        return TYPE;
     }
 
 }

@@ -102,7 +102,6 @@ public class PoseNodeDefinition {
         return inputs;
     }
 
-
     /**
      * Layer definition for layered_blend node
      */

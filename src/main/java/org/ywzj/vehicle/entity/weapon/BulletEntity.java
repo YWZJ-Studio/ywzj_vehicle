@@ -2,10 +2,8 @@ package org.ywzj.vehicle.entity.weapon;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -14,10 +12,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.NetworkHooks;
-import net.minecraftforge.network.PlayMessages;
 import org.jetbrains.annotations.Nullable;
-import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleCannonWeaponData;
@@ -47,10 +42,6 @@ public class BulletEntity extends AmmoEntity {
         super(type, worldIn, null);
     }
 
-    public BulletEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
-        super(AllEntities.BULLET.get(), level, null);
-    }
-
     public void shoot(AbstractVehicle vehicle, Component name, Vec3 spawnPos, float ammoXRot, float ammoYRot, float velocity, float inaccuracy, LivingEntity shooter) {
         this.vehicle = vehicle;
         this.name = name;
@@ -69,7 +60,7 @@ public class BulletEntity extends AmmoEntity {
     }
 
     @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
         super.writeSpawnData(buffer);
         buffer.writeFloat(getXRot());
         buffer.writeFloat(getYRot());
@@ -79,7 +70,7 @@ public class BulletEntity extends AmmoEntity {
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf additionalData) {
+    public void readSpawnData(RegistryFriendlyByteBuf additionalData) {
         super.readSpawnData(additionalData);
         setXRot(additionalData.readFloat());
         setYRot(additionalData.readFloat());
@@ -102,11 +93,6 @@ public class BulletEntity extends AmmoEntity {
         this.tracerR = data.getTracerR();
         this.tracerG = data.getTracerG();
         this.tracerB = data.getTracerB();
-    }
-
-    @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket() {
-        return NetworkHooks.getEntitySpawningPacket(this);
     }
 
     @Override

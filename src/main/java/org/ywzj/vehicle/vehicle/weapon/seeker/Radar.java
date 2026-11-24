@@ -7,7 +7,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.entity.PartEntity;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.util.VectorUtil;
@@ -132,7 +132,7 @@ public class Radar {
             return null;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Camera camera = minecraft.gameRenderer.mainCamera();
         Entity bestEntity = null;
         double minDegree = Double.MAX_VALUE;
         double maxScanDistanceSqr = radarUnit.getMaxScanDistance() * radarUnit.getMaxScanDistance();
@@ -145,7 +145,7 @@ public class Radar {
                 rcs = vehicle.physicsEngine.physicsInfo.radarCrossSection;
             }
             // 基础校验
-            if (entity == camera.getEntity()
+            if (entity == camera.entity()
                     || entity.getVehicle() != null
                     || entity == radarUnit.getVehicle()
                     || !entity.isAlive()

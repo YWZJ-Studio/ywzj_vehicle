@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "ywzj_vehicle:parachute_pack",
+    "#minecraft:wool"
+  ],
+  "result": {
+    "id": "ywzj_vehicle:parachute_pack",
+    "count": 1
+  }
+}

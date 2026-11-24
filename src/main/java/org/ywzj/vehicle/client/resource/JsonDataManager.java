@@ -3,7 +3,7 @@ package org.ywzj.vehicle.client.resource;
 import com.google.common.collect.Maps;
 import com.google.gson.Gson;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -19,9 +19,9 @@ import java.util.Map;
  * 从资源包/数据包中读取json文件并解析为数据
  * @param <T> 数据类型
  */
-public class JsonDataManager<T> extends SimplePreparableReloadListener<Map<ResourceLocation, T>> {
+public class JsonDataManager<T> extends SimplePreparableReloadListener<Map<Identifier, T>> {
 
-    protected final Map<ResourceLocation, T> dataMap = Maps.newHashMap();
+    protected final Map<Identifier, T> dataMap = Maps.newHashMap();
     private final Gson gson;
     private final Class<T> dataClass;
     private final Marker marker;
@@ -40,12 +40,12 @@ public class JsonDataManager<T> extends SimplePreparableReloadListener<Map<Resou
 
     @NotNull
     @Override
-    public Map<ResourceLocation, T> prepare(ResourceManager pResourceManager, ProfilerFiller pProfiler) {
+    public Map<Identifier, T> prepare(ResourceManager pResourceManager, ProfilerFiller pProfiler) {
         return ResourceScanner.scanDirectory(pResourceManager, fileToIdConverter, gson, dataClass);
     }
 
     @Override
-    public void apply(Map<ResourceLocation, T> pObject, ResourceManager pResourceManager, ProfilerFiller pProfiler) {
+    public void apply(Map<Identifier, T> pObject, ResourceManager pResourceManager, ProfilerFiller pProfiler) {
         dataMap.clear();
         dataMap.putAll(pObject);
     }
@@ -62,11 +62,11 @@ public class JsonDataManager<T> extends SimplePreparableReloadListener<Map<Resou
         return gson;
     }
 
-    public T getData(ResourceLocation id) {
+    public T getData(Identifier id) {
         return dataMap.get(id);
     }
 
-    public Map<ResourceLocation, T> getAllData() {
+    public Map<Identifier, T> getAllData() {
         return dataMap;
     }
 

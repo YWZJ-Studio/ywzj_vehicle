@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.vehicle.weapon;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
@@ -9,17 +10,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.common.NeoForge;
+import org.jetbrains.annotations.NotNull;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.api.YwzjVehicleAPI;
 import org.ywzj.vehicle.api.custom.sync.SyncDataSerializers;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
 import org.ywzj.vehicle.audio.VehicleSound;
+import org.ywzj.vehicle.audio.VehicleWeaponLoopSound;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.client.screen.CoordinateInputScreen;
@@ -28,7 +28,6 @@ import org.ywzj.vehicle.custom.sync.PartUnitSyncData;
 import org.ywzj.vehicle.custom.sync.SyncDataHolder;
 import org.ywzj.vehicle.custom.weapon.data.BaseVehicleWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
 import org.ywzj.vehicle.particle.SmokeCloudOption;
 import org.ywzj.vehicle.util.VectorUtil;
@@ -49,7 +48,7 @@ import java.util.concurrent.TimeUnit;
 /** 可配置的抽象武器模块<br/>
  * @param <T> 配置数据结构
  */
-public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> implements INBTSerializable<CompoundTag> {
+public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> {
 
     protected final AbstractVehicle vehicle;
     protected final WeaponUnit weaponUnit;
@@ -63,6 +62,7 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     protected SyncDataHolder<Integer> remainAmmoHolder;
     protected SyncDataHolder<Integer> reloadTimeHolder;
     protected Vec3 targetLocation;
+    private VehicleWeaponLoopSound fireLoopSound;
     protected final ThreadPoolExecutor soundsExecutor = new ThreadPoolExecutor(
             3,
             8,
@@ -102,6 +102,10 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
 
     public void onSwitchFrom() {}
 
+    public boolean shouldUnloadOnSwitch() {
+        return getData().getReload().shouldUnloadOnSwitch();
+    }
+
     public void setRemainAmmo(int remainAmmo) {
         this.remainAmmo = remainAmmo;
     }
@@ -127,22 +131,22 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         return this.getData().getShootInterval();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void openCoordinateInputScreen() {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen != null
+        if (minecraft.gui.screen() != null
                 || weaponUnit.getFireControlSensorType() != WeaponUnitData.FireControlSensorType.LOC) {
             return;
         }
         Vec3 initialTarget = targetLocation != null ? targetLocation : currentAimHitPosition();
-        minecraft.setScreen(new CoordinateInputScreen(initialTarget, position -> {
+        minecraft.gui.setScreen(new CoordinateInputScreen(initialTarget, position -> {
             if (weaponUnit.getFireControlSensorType() == WeaponUnitData.FireControlSensorType.LOC) {
                 targetLocation = position;
             }
         }));
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected boolean preClientShoot() {
         Minecraft minecraft = Minecraft.getInstance();
         WeaponUnit parentWeaponUnit = weaponUnit.getParentWeaponUnit();
@@ -156,22 +160,24 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         if (weaponUnit.getFireControlSensorType() == WeaponUnitData.FireControlSensorType.LOC && targetLocation == null) {
             if (minecraft.player != null) {
                 Component tips = Component.translatable("tips.preset_coordinate_required", AllKeys.PRESET_COORDINATE_INPUT.getTranslatedKeyMessage());
-                minecraft.player.displayClientMessage(tips, true);
+                minecraft.player.sendOverlayMessage(tips);
             }
             return false;
         }
         return true;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public boolean doClientShoot() {
         if (!preClientShoot()) {
             return false;
         }
-        if (MinecraftForge.EVENT_BUS.post(new VehicleFireEvent.Pre(vehicle, this, Minecraft.getInstance().player))) {
+        VehicleFireEvent.Pre event = new VehicleFireEvent.Pre(vehicle, this, Minecraft.getInstance().player);
+        NeoForge.EVENT_BUS.post(event);
+        if (event.isCanceled()) {
             return false;
         }
-        if (isCoolingDown()) {
+        if (isCoolingDown() || isReloading()) {
             return false;
         }
         if (!hasAmmo()) {
@@ -184,12 +190,8 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         } else {
             partUnitIndex = weaponUnit.getParentWeaponUnit() != null ? weaponUnit.getParentWeaponUnit().getIndex() : weaponUnit.getIndex();
         }
-        List<AimContext> aimContexts;
-        if (weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.RIPPLE) {
-            aimContexts = Collections.singletonList(weaponUnit.aimContext());
-        } else if (weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.SALVO || weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.FULL_SALVO) {
-            aimContexts = weaponUnit.aimContexts();
-        } else {
+        List<AimContext> aimContexts = getFiringAimContexts();
+        if (aimContexts.isEmpty()) {
             return false;
         }
         Vec3 aimHitPosition = targetLocation != null ? targetLocation : currentAimHitPosition();
@@ -199,10 +201,17 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         });
         lastShootTime = System.currentTimeMillis();
         sendShoot(this.getVehicle(), partUnitIndex, getIndex(), aimContexts);
+        refreshFireLoopSound();
         return true;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    protected List<AimContext> getFiringAimContexts() {
+        return switch (weaponUnit.getFiringMode()) {
+            case RIPPLE -> Collections.singletonList(weaponUnit.aimContext());
+            case SALVO, FULL_SALVO -> weaponUnit.aimContexts();
+        };
+    }
+
     protected Vec3 currentAimHitPosition() {
         WeaponUnit rootParentWeaponUnit = weaponUnit.getRootParentWeaponUnit();
         List<Vec3> positions = rootParentWeaponUnit.aimContexts().stream().map(context -> context.from).toList();
@@ -216,8 +225,61 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         return VectorUtil.hitPosition(LocalVehiclePlayer.instance.getPlayer(), start, end);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    public void refreshFireLoopSound() {
+        SoundEvent sound = getFireLoopSound();
+        var soundManager = Minecraft.getInstance().getSoundManager();
+        if (sound == null) {
+            if (fireLoopSound != null) {
+                fireLoopSound.cancel();
+                fireLoopSound = null;
+            }
+            return;
+        }
+        if (fireLoopSound == null || fireLoopSound.isStopped() || fireLoopSound.isFinishing() || !soundManager.isActive(fireLoopSound)
+                || !fireLoopSound.getIdentifier().equals(sound.location())) {
+            if (fireLoopSound != null) {
+                fireLoopSound.cancel();
+            }
+            fireLoopSound = new VehicleWeaponLoopSound(sound, this);
+            fireLoopSound.play();
+        } else {
+            fireLoopSound.refresh();
+        }
+    }
+
     public void onClientFire() {
+        playFireSounds();
+        Level level = vehicle.level();
+        List<AimContext> aimContexts = getFiringAimContexts();
+        if (aimContexts.isEmpty()) {
+            return;
+        }
+        weaponUnit.countFire(aimContexts.size());
+        float recoil = data.getRecoil();
+        float caliber = data.getCaliber();
+        float scaleDivisor = 20f + 30f * caliber / 1000f;
+        float scale = caliber / scaleDivisor;
+        for (Vec3 muzzlePos : aimContexts.stream().map(aimContext -> aimContext.from).toList()) {
+            for (int i = 0; i < 3 * recoil + 1; i++) {
+                double dx = (level.getRandom().nextDouble() - 0.5) * 0.4 * recoil;
+                double dy = (level.getRandom().nextDouble() - 0.5) * 0.2 * recoil;
+                double dz = (level.getRandom().nextDouble() - 0.5) * 0.4 * recoil;
+                level.addParticle(new SmokeCloudOption(1f, 0.35f + (float) level.getRandom().nextDouble() * 0.3f, 0f, 0.5f, 0f, 5, 0.18f * scale, 0.1f), true, false,
+                        muzzlePos.x + dx, muzzlePos.y + dy, muzzlePos.z + dz,
+                        0.015, 0.015, 0.015);
+            }
+            for (int i = 0; i < 3 * recoil + 1; i++) {
+                double dx = (level.getRandom().nextDouble() - 0.5) * 0.4 * recoil;
+                double dy = (level.getRandom().nextDouble() - 0.5) * 0.2 * recoil;
+                double dz = (level.getRandom().nextDouble() - 0.5) * 0.4 * recoil;
+                level.addParticle(new SmokeCloudOption(0.7f, 0.7f, 0.7f, 0.5f, 0f, 10, 0.3f * scale, 0.1f), true, false,
+                        muzzlePos.x + dx, muzzlePos.y + dy, muzzlePos.z + dz,
+                        0.015, 0.015, 0.015);
+            }
+        }
+    }
+
+    protected void playFireSounds() {
         Level level = vehicle.level();
         Vec3 soundPosition = getWeaponUnit().worldPivotPosition();
         if (getFireSound() != null) {
@@ -245,38 +307,6 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
                 });
             }
         }
-        List<AimContext> aimContexts;
-        if (weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.RIPPLE) {
-            aimContexts = Collections.singletonList(weaponUnit.aimContext());
-            weaponUnit.countFire(1);
-        } else if (weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.SALVO) {
-            aimContexts = weaponUnit.aimContexts();
-            weaponUnit.countFire(aimContexts.size());
-        } else {
-            return;
-        }
-        float recoil = data.getRecoil();
-        float caliber = data.getCaliber();
-        float scaleDivisor = 20f + 30f * caliber / 1000f;
-        float scale = caliber / scaleDivisor;
-        for (Vec3 muzzlePos : aimContexts.stream().map(aimContext -> aimContext.from).toList()) {
-            for (int i = 0; i < 3 * recoil + 1; i++) {
-                double dx = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                double dy = (level.random.nextDouble() - 0.5) * 0.2 * recoil;
-                double dz = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                level.addParticle(new SmokeCloudOption(1f, 0.35f + (float) level.random.nextDouble() * 0.3f, 0f, 0.5f, 0f, 5, 0.18f * scale, 0.1f), true,
-                        muzzlePos.x + dx, muzzlePos.y + dy, muzzlePos.z + dz,
-                        0.015, 0.015, 0.015);
-            }
-            for (int i = 0; i < 3 * recoil + 1; i++) {
-                double dx = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                double dy = (level.random.nextDouble() - 0.5) * 0.2 * recoil;
-                double dz = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                level.addParticle(new SmokeCloudOption(0.7f, 0.7f, 0.7f, 0.5f, 0f, 10, 0.3f * scale, 0.1f), true,
-                        muzzlePos.x + dx, muzzlePos.y + dy, muzzlePos.z + dz,
-                        0.015, 0.015, 0.015);
-            }
-        }
     }
 
     public int getReloadTime() {
@@ -291,7 +321,7 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         return weaponUnit.getAmmoCapacity() != -1 ? weaponUnit.getAmmoCapacity() : this.getData().getMaxCapacity();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public static void sendShoot(AbstractVehicle abstractVehicle, int partUnitIndex, int weaponIndex, List<AimContext> aimContexts) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = abstractVehicle.getId();
@@ -299,7 +329,7 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         action.shoot = true;
         action.weaponIndex = weaponIndex;
         action.aimContexts = aimContexts;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
     public boolean hasAmmo() {
@@ -327,16 +357,14 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         if (vehicle.level().isClientSide()) {
             return 0;
         }
-        return vehicle.getCapability(ForgeCapabilities.ITEM_HANDLER).map(cap -> {
-            int total = 0;
-            for (int i = 0; i < cap.getSlots(); i++) {
-                ItemStack stack = cap.getStackInSlot(i);
-                if (isAmmoForWeapon(stack)) {
-                    total += stack.getCount();
-                }
+        int total = 0;
+        for (int i = 0; i < vehicle.getContainerSize(); i++) {
+            ItemStack stack = vehicle.getItem(i);
+            if (isAmmoForWeapon(stack)) {
+                total += stack.getCount();
             }
-            return total;
-        }).orElse(0);
+        }
+        return total;
     }
 
     /**
@@ -347,18 +375,16 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         if (vehicle.level().isClientSide()) {
             return false;
         }
-        return vehicle.getCapability(ForgeCapabilities.ITEM_HANDLER).map(cap -> {
-            for (int i = 0; i < cap.getSlots(); i++) {
-                ItemStack stack = cap.getStackInSlot(i);
-                if (stack.getItem() == AllItems.AMMO_CREATIVE.get()) {
-                    return true;
-                }
-                if (isAmmoForWeapon(stack)) {
-                    return true;
-                }
+        for (int i = 0; i < vehicle.getContainerSize(); i++) {
+            ItemStack stack = vehicle.getItem(i);
+            if (stack.getItem() == AllItems.AMMO_CREATIVE.get()) {
+                return true;
             }
-            return false;
-        }).orElse(false);
+            if (isAmmoForWeapon(stack)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isAmmoForWeapon(ItemStack stack) {
@@ -370,7 +396,10 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     }
 
     public void startReload() {
-        this.reloadTime = this.getData().getReload().getTime();
+        this.reloadTime = Math.max(0, this.getData().getReload().getTime());
+        if (reloadTime == 0) {
+            reload();
+        }
     }
 
     public void tickReload() {
@@ -383,20 +412,27 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     }
 
     public void reload() {
-        int maxCap = getMaxCapacity();
+        int maxCapacity = getMaxCapacity();
+        if (vehicle.level().isClientSide() || remainAmmo >= maxCapacity) {
+            return;
+        }
         if (vehicle.getItemStacks().stream().anyMatch(stack -> stack.getItem() == AllItems.AMMO_CREATIVE.get())) {
-            remainAmmo = maxCap;
+            remainAmmo = maxCapacity;
         } else {
-            for (var item : vehicle.getItemStacks()) {
-                int need = maxCap - remainAmmo;
-                if (need <= 0) {
-                    break;
-                }
-                if (this.isAmmoForWeapon(item)) {
-                    int toTake = Math.min(need, item.getCount());
-                    item.shrink(toTake);
-                    remainAmmo += toTake;
-                }
+            reloadFromInventory(maxCapacity);
+        }
+    }
+
+    protected void reloadFromInventory(int maxCapacity) {
+        for (var item : vehicle.getItemStacks()) {
+            int need = maxCapacity - remainAmmo;
+            if (need <= 0) {
+                break;
+            }
+            if (this.isAmmoForWeapon(item)) {
+                int toTake = Math.min(need, item.getCount());
+                item.shrink(toTake);
+                remainAmmo += toTake;
             }
         }
     }
@@ -451,6 +487,11 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         return displayOptional.map(display -> display.getSoundEvents().get("fire")).orElse(null);
     }
 
+    public SoundEvent getFireLoopSound() {
+        Optional<BaseDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
+        return displayOptional.map(display -> display.getSoundEvents().get("fire_loop")).orElse(null);
+    }
+
     public SoundEvent getShellSound() {
         Optional<BaseDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
         return displayOptional.map(display -> display.getSoundEvents().get("shell")).orElse(null);
@@ -465,16 +506,14 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         return true;
     }
 
-    @Override
-    public CompoundTag serializeNBT() {
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
         var tag = new CompoundTag();
         tag.putInt("RemainAmmo", remainAmmo);
         return tag;
     }
 
-    @Override
-    public void deserializeNBT(CompoundTag nbt) {
-        this.remainAmmo = nbt.getInt("RemainAmmo");
+    public void deserializeNBT(@NotNull HolderLookup.Provider provider, @NotNull CompoundTag nbt) {
+        this.remainAmmo = nbt.getIntOr("RemainAmmo", 0);
     }
 
     public String getSerializeId() {

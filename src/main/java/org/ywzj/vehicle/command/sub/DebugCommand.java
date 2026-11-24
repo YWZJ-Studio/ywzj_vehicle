@@ -6,6 +6,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -28,10 +30,10 @@ public class DebugCommand {
         DEBUG = BoolArgumentType.getBool(context, ENABLE);
         if (context.getSource().getEntity() instanceof ServerPlayer serverPlayer) {
             if (DEBUG) {
-                Minecraft.getInstance().getEntityRenderDispatcher().setRenderHitBoxes(true);
+                Minecraft.getInstance().debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.ALWAYS_ON);
                 serverPlayer.sendSystemMessage(Component.literal("Vehicle Debug Mode is Turn On"));
             } else {
-                Minecraft.getInstance().getEntityRenderDispatcher().setRenderHitBoxes(false);
+                Minecraft.getInstance().debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.NEVER);
                 serverPlayer.sendSystemMessage(Component.literal("Vehicle Debug Mode is Turn Off"));
             }
         }

@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:bucket",
+    "minecraft:coal"
+  ],
+  "result": {
+    "id": "ywzj_vehicle:fuel_tank",
+    "count": 1
+  }
+}

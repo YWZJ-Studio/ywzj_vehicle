@@ -3,12 +3,11 @@ package org.ywzj.vehicle.custom;
 import com.google.common.collect.ImmutableMap;
 import com.google.gson.JsonElement;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.fml.common.Mod;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import org.jetbrains.annotations.NotNull;
@@ -16,40 +15,38 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.ModRegistries;
 import org.ywzj.vehicle.api.custom.IVehicleDataManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
+import org.ywzj.vehicle.custom.serialize.IngredientSerializer;
 import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.ywzj.vehicle.util.ResourceScanner.scanDirectory;
 
-@Mod.EventBusSubscriber
-@ParametersAreNonnullByDefault
-public class VehicleDataManager extends SimplePreparableReloadListener<Map<ResourceLocation, JsonElement>> implements IVehicleDataManager {
+public class VehicleDataManager extends SimplePreparableReloadListener<Map<Identifier, JsonElement>> implements IVehicleDataManager {
 
     public static final Marker MARKER = MarkerManager.getMarker("VehicleDataManager");
-    private Map<ResourceLocation, BaseVehicleData> indexes = Map.of();
-    private Map<ResourceLocation, String> cache = Map.of();
+    private Map<Identifier, BaseVehicleData> indexes = Map.of();
+    private Map<Identifier, String> cache = Map.of();
 
     enum ClientCache implements IVehicleDataManager {
 
         INSTANCE;
-        private Map<ResourceLocation, BaseVehicleData> indexes = Map.of();
+        private Map<Identifier, BaseVehicleData> indexes = Map.of();
 
         @Override
-        public Optional<BaseVehicleData> getVehicleData(ResourceLocation id) {
+        public Optional<BaseVehicleData> getVehicleData(Identifier id) {
             return Optional.ofNullable(indexes.get(id));
         }
 
         @Override
-        public Map<ResourceLocation, BaseVehicleData> getVehicleData() {
+        public Map<Identifier, BaseVehicleData> getVehicleData() {
             return indexes;
         }
 
-        public void fromNetwork(Map<ResourceLocation, String> idAndData) {
-            Map<ResourceLocation, JsonElement> jsonMap = new HashMap<>();
+        public void fromNetwork(Map<Identifier, String> idAndData) {
+            Map<Identifier, JsonElement> jsonMap = new HashMap<>();
             for (var entry : idAndData.entrySet()) {
                 var element = GsonUtil.GSON.fromJson(entry.getValue(), JsonElement.class);
                 if (element != null) {
@@ -63,9 +60,9 @@ public class VehicleDataManager extends SimplePreparableReloadListener<Map<Resou
 
     @NotNull
     @Override
-    public Map<ResourceLocation, JsonElement> prepare(ResourceManager manager, ProfilerFiller profiler) {
+    public Map<Identifier, JsonElement> prepare(ResourceManager manager, ProfilerFiller profiler) {
         var map = scanDirectory(manager, "vehicles", GsonUtil.GSON);
-        ImmutableMap.Builder<ResourceLocation, String> builder = ImmutableMap.builder();
+        ImmutableMap.Builder<Identifier, String> builder = ImmutableMap.builder();
         for (var entry : map.entrySet()) {
             builder.put(entry.getKey(), entry.getValue().toString());
         }
@@ -74,43 +71,43 @@ public class VehicleDataManager extends SimplePreparableReloadListener<Map<Resou
     }
 
     @Override
-    public void apply(Map<ResourceLocation, JsonElement> resources, ResourceManager manager, ProfilerFiller profiler) {
-        indexes = parseIndexes(resources);
+    public void apply(Map<Identifier, JsonElement> resources, ResourceManager manager, ProfilerFiller profiler) {
+        indexes = IngredientSerializer.withRegistries(getRegistryLookup(), () -> parseIndexes(resources));
     }
 
-    public static void fromNetwork(Map<ResourceLocation, String> map) {
+    public static void fromNetwork(Map<Identifier, String> map) {
         ClientCache.INSTANCE.fromNetwork(map);
     }
 
     @Override
-    public Optional<BaseVehicleData> getVehicleData(ResourceLocation id) {
+    public Optional<BaseVehicleData> getVehicleData(Identifier id) {
         return Optional.ofNullable(indexes.get(id));
     }
 
     @Override
-    public Map<ResourceLocation, BaseVehicleData> getVehicleData() {
+    public Map<Identifier, BaseVehicleData> getVehicleData() {
         return indexes;
     }
 
-    public Map<ResourceLocation, String> getCache() {
+    public Map<Identifier, String> getCache() {
         return cache;
     }
 
-    private static Map<ResourceLocation, BaseVehicleData> parseIndexes(Map<ResourceLocation, JsonElement> jsonMap) {
-        ImmutableMap.Builder<ResourceLocation, BaseVehicleData> builder = ImmutableMap.builder();
+    private static Map<Identifier, BaseVehicleData> parseIndexes(Map<Identifier, JsonElement> jsonMap) {
+        ImmutableMap.Builder<Identifier, BaseVehicleData> builder = ImmutableMap.builder();
         for (var vehicleIdAndVehicleDataJson : jsonMap.entrySet()) {
-            ResourceLocation vehicleId = vehicleIdAndVehicleDataJson.getKey();
+            Identifier vehicleId = vehicleIdAndVehicleDataJson.getKey();
             JsonElement vehicleDataJson = vehicleIdAndVehicleDataJson.getValue();
             try {
                 var obj = GsonHelper.convertToJsonObject(vehicleDataJson, "vehicle data");
                 String type = GsonHelper.getAsString(obj, "type", "ywzj_vehicle:generic");
-                ResourceLocation typeId = ResourceLocation.tryParse(type);
+                Identifier typeId = Identifier.tryParse(type);
                 if (typeId == null) {
                     YwzjVehicle.LOGGER.warn(MARKER, "Failed to load vehicle data: {}, invalid type id {}", vehicleId, type);
                     continue;
                 }
 
-                var dataType = ModRegistries.VEHICLE_DATA_TYPE_SUPPLIER.get().getValue(typeId);
+                var dataType = ModRegistries.VEHICLE_DATA_TYPE.getValue(typeId);
                 if (dataType == null) {
                     YwzjVehicle.LOGGER.warn(MARKER, "Failed to load vehicle data: {}, unknown type {}", vehicleId, typeId);
                     continue;

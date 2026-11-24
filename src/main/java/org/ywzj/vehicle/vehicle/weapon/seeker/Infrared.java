@@ -11,7 +11,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.entity.PartEntity;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.ywzj.vehicle.api.entity.SightObstruction;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -66,7 +66,7 @@ public class Infrared {
 
     public static Entity findTarget(WeaponUnit weaponUnit, float fov) {
         Minecraft minecraft = Minecraft.getInstance();
-        Camera camera = minecraft.gameRenderer.getMainCamera();
+        Camera camera = minecraft.gameRenderer.mainCamera();
         Entity bestEntity = null;
         AbstractVehicle vehicle = weaponUnit.getVehicle();
         Level level = vehicle.level();
@@ -74,7 +74,7 @@ public class Infrared {
         Vec3 worldPivotPosition = weaponUnit.worldPivotPosition();
         for (Entity entity : minecraft.level.entitiesForRendering()) {
             // 基础校验
-            if (entity == camera.getEntity()
+            if (entity == camera.entity()
                     || entity.getVehicle() != null
                     || entity == weaponUnit.getVehicle()
                     || !entity.isAlive()

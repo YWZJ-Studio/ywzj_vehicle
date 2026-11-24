@@ -2,7 +2,7 @@ package org.ywzj.vehicle.entity.weapon;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -15,10 +15,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.network.PlayMessages;
-import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -46,17 +42,13 @@ public class AerialBombEntity extends AmmoEntity {
     private VehicleSound soundWhistle;
     private VehicleSound soundIncoming;
 
-    public AerialBombEntity(EntityType<? extends Projectile> entityType, Level level) {
-        super(AllEntities.ROCKET.get(), level, null);
-    }
-
-    public AerialBombEntity(EntityType<? extends Projectile> entityType, Level level, ResourceLocation weaponId) {
+    public AerialBombEntity(EntityType<? extends Projectile> entityType, Level level, Identifier weaponId) {
         super(entityType, level, weaponId);
         this.keepChunkLoaded = true;
     }
 
-    public AerialBombEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
-        super(AllEntities.AERIAL_BOMB.get(), level, null);
+    public AerialBombEntity(EntityType<? extends AerialBombEntity> entityType, Level level) {
+        super(entityType, level, null);
     }
 
     public void shoot(AbstractVehicle vehicle, Component name, Vec3 spawnPos, float ammoXRot, float ammoYRot, float inaccuracy, LivingEntity shooter) {
@@ -133,7 +125,7 @@ public class AerialBombEntity extends AmmoEntity {
                     VehicleExplosion vehicleExplosion = new VehicleExplosion(level(), this.getOwner(), this, position(), explosion.radius, explosion.damage, explosion.destroyBlock);
                     vehicleExplosion.explode();
                 }
-                this.kill();
+                this.kill((ServerLevel) level());
             }
         }
     }
@@ -143,7 +135,7 @@ public class AerialBombEntity extends AmmoEntity {
         pos.set(this.blockPosition());
         pos.move(0, -1, 0);
 
-        if (pos.getY() <= level().getMinBuildHeight()) {
+        if (pos.getY() <= level().getMinY()) {
             remainingPenetration = 0;
             return;
         }
@@ -167,7 +159,7 @@ public class AerialBombEntity extends AmmoEntity {
         this.setPos(this.getX(), pos.getY(), this.getZ());
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickSound() {
         if (onGround()) {
             if (soundWhistle != null) {

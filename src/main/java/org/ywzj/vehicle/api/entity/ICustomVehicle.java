@@ -1,20 +1,20 @@
 package org.ywzj.vehicle.api.entity;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.YwzjVehicle;
 
 public interface ICustomVehicle {
 
     String TAG_VEHICLE_ID = "YwzjVehicleId";
     String TAG_VEHICLE_DISPLAY_ID = "YwzjVehicleDisplayId";
-    ResourceLocation EMPTY_ID = YwzjVehicle.modLocation("empty");
+    Identifier EMPTY_ID = YwzjVehicle.modLocation("empty");
 
-    ResourceLocation getVehicleId();
+    Identifier getVehicleId();
 
-    void setVehicleId(ResourceLocation vehicleId);
+    void setVehicleId(Identifier vehicleId);
 
-    ResourceLocation getDisplayId();
+    Identifier getDisplayId();
 
-    void setDisplayId(ResourceLocation displayId);
+    void setDisplayId(Identifier displayId);
 
 }

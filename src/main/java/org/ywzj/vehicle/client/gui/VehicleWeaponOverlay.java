@@ -1,15 +1,13 @@
 package org.ywzj.vehicle.client.gui;
 
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.client.gui.GuiLayer;
 import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.util.RenderHelper;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
@@ -24,8 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT)
-public class VehicleWeaponOverlay implements IGuiOverlay {
+public class VehicleWeaponOverlay implements GuiLayer {
 
     private static final int PANEL_WIDTH = 168;
     private static final int MARGIN = 18;
@@ -83,7 +80,8 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
     }
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics graphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         renderFrame++;
         LocalVehiclePlayer player = LocalVehiclePlayer.instance;
         if (!player.onVehicle()) {
@@ -152,19 +150,19 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
         return -1;
     }
 
-    private void renderWeaponGroup(GuiGraphics graphics, Font font, WeaponGroup group, float left, float top,
+    private void renderWeaponGroup(GuiGraphicsExtractor graphics, Font font, WeaponGroup group, float left, float top,
                                    int panelWidth, boolean showAmmo) {
         if (group.entries().isEmpty()) {
             return;
         }
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(left, top, 0);
-            graphics.pose().scale(group.scale(), group.scale(), 1);
+            graphics.pose().translate((float) (left), (float) (top));
+            graphics.pose().scale((float) (group.scale()), (float) (group.scale()));
             int width = (int) (panelWidth / group.scale());
             int listTop = group.hint().isEmpty() ? 0 : ROW_HEIGHT;
             if (!group.hint().isEmpty()) {
-                graphics.drawString(font, truncate(font, group.hint(), width), PADDING, 1, GRAY, true);
+                graphics.text(font, truncate(font, group.hint(), width), PADDING, 1, GRAY, true);
             }
             int first = group.firstRow();
             for (int row = 0; row < group.visibleRows(); row++) {
@@ -180,23 +178,23 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
                 int ammoWidth = font.width(ammo);
                 int nameWidth = width - PADDING * 2 - font.width(prefix) - (showAmmo ? ammoWidth + 4 : 0);
                 String name = truncate(font, entry.name(), nameWidth);
-                graphics.drawString(font, prefix + name, PADDING, y + 2, active ? DARK_TEXT : WHITE, !active);
+                graphics.text(font, prefix + name, PADDING, y + 2, active ? DARK_TEXT : WHITE, !active);
                 if (showAmmo) {
-                    graphics.drawString(font, ammo, width - PADDING - ammoWidth, y + 2,
+                    graphics.text(font, ammo, width - PADDING - ammoWidth, y + 2,
                             active ? DARK_TEXT : GRAY, !active);
                 }
             }
             if (group.entries().size() > group.visibleRows()) {
                 String range = (first + 1) + "-" + (first + group.visibleRows()) + " / " + group.entries().size();
-                graphics.drawString(font, range, width - font.width(range),
+                graphics.text(font, range, width - font.width(range),
                         listTop + group.visibleRows() * ROW_HEIGHT + 2, GRAY, true);
             }
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
-    private void renderReadouts(GuiGraphics graphics, Font font, WeaponEntry primary, List<WeaponEntry> auxiliary,
+    private void renderReadouts(GuiGraphicsExtractor graphics, Font font, WeaponEntry primary, List<WeaponEntry> auxiliary,
                                 float left, float bottom, float separatorY, int width, float partialTick) {
         WeaponGroup ammunition = buildAmmunitionGroup(primary);
         int primaryHeight = primary == null ? 0 : Math.max(DETAIL_HEIGHT, READOUT_CONTENT_Y + (int) Math.ceil(ammunition.height()) + 2);
@@ -249,20 +247,20 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
         }
     }
 
-    private void renderReloadArea(GuiGraphics graphics, AbstractVehicleWeapon<?> weapon,
+    private void renderReloadArea(GuiGraphicsExtractor graphics, AbstractVehicleWeapon<?> weapon,
                                    float left, float top, float right, float bottom, float partialTick) {
         float progress = reloadProgress(weapon, partialTick);
         if (progress > 0) {
-            RenderHelper.fill(graphics, RenderType.gui(), left, top,
+            RenderHelper.fill(graphics, RenderPipelines.GUI, left, top,
                     left + (right - left) * progress, bottom, 0, RELOAD_GRAY);
         }
     }
 
-    private void drawSeparator(GuiGraphics graphics, float x, float y, float length, boolean vertical) {
+    private void drawSeparator(GuiGraphicsExtractor graphics, float x, float y, float length, boolean vertical) {
         float thickness = VehicleHudLayout.HEIGHT / Math.max(1, Minecraft.getInstance().getWindow().getHeight());
         float left = vertical ? x - thickness / 2 : x;
         float top = vertical ? y : y - thickness / 2;
-        RenderHelper.fill(graphics, RenderType.gui(), left, top,
+        RenderHelper.fill(graphics, RenderPipelines.GUI, left, top,
                 left + (vertical ? thickness : length), top + (vertical ? length : thickness), 0, WHITE);
     }
 
@@ -274,7 +272,7 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
         return new WeaponGroup(List.of(), -1, AMMUNITION_SCALE, "");
     }
 
-    private void renderWeaponReadout(GuiGraphics graphics, Font font, WeaponEntry entry,
+    private void renderWeaponReadout(GuiGraphicsExtractor graphics, Font font, WeaponEntry entry,
                                      float left, float top, int width, boolean compact,
                                      WeaponGroup ammunition) {
         AbstractVehicleWeapon<?> weapon = entry.weapon();
@@ -300,7 +298,7 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
         }
     }
 
-    private void renderAmmoReadout(GuiGraphics graphics, Font font, AbstractVehicleWeapon<?> weapon,
+    private void renderAmmoReadout(GuiGraphicsExtractor graphics, Font font, AbstractVehicleWeapon<?> weapon,
                                    float left, float top, float width, boolean compact) {
         String maximum = String.valueOf(Math.max(0, weapon.getMaxCapacity()));
         String remaining = String.valueOf(Math.max(0, weapon.getRemainAmmo()));
@@ -384,15 +382,15 @@ public class VehicleWeaponOverlay implements IGuiOverlay {
         return font.plainSubstrByWidth(text, width - font.width("...")) + "...";
     }
 
-    private static void drawScaledText(GuiGraphics graphics, Font font, String text,
+    private static void drawScaledText(GuiGraphicsExtractor graphics, Font font, String text,
                                        float x, float y, float scale, int color) {
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         try {
-            graphics.pose().translate(x, y, 0);
-            graphics.pose().scale(scale, scale, 1);
-            graphics.drawString(font, text, 0, 0, color, true);
+            graphics.pose().translate((float) (x), (float) (y));
+            graphics.pose().scale((float) (scale), (float) (scale));
+            graphics.text(font, text, 0, 0, color, true);
         } finally {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 

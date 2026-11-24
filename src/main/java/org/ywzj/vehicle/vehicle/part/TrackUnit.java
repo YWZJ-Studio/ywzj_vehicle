@@ -1,13 +1,11 @@
 package org.ywzj.vehicle.vehicle.part;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
@@ -22,10 +20,9 @@ import java.util.*;
 
 public class TrackUnit extends PartUnit<TrackUnitData> {
 
-    private static final double MAX_FRAME_SECONDS = 0.25;
     private static final double CURVE_SAMPLES_PER_METER = 16.0;
     private final List<TrackPath> tracks;
-    private long lastRenderNanos;
+    private long lastAnimationRenderTime = -1;
 
     public TrackUnit(int index, AbstractVehicle vehicle, TrackUnitData data) {
         super(index, vehicle, data);
@@ -55,8 +52,8 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, float partialTick) {
+    // 仅客户端使用。
+    public void render(PoseStack poseStack, GeometryBufferSource bufferSource, int packedLight, float partialTick) {
         if (isDetached() || tracks.isEmpty()) {
             return;
         }
@@ -75,14 +72,14 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
             track.setModuleLength(config.moduleLength);
         }
         advanceAnimation();
-        VertexConsumer buffer = bufferSource.getBuffer(RenderType.entityCutout(texture));
+        VertexConsumer buffer = bufferSource.getBuffer(RenderTypes.entityCutout(texture));
         int modelLight = vehicle.isDestroyed() ? 64 : packedLight;
         for (TrackPath track : tracks) {
             renderTrack(track, model, poseStack, buffer, modelLight);
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private TrackedVehicleDisplay getTrackedVehicleDisplay() {
         var displayOptional = ClientAssetsManager.INSTANCE.getVehicleDisplay(vehicle.getDisplayId());
         if (displayOptional.isPresent() && displayOptional.get() instanceof TrackedVehicleDisplay trackedVehicleDisplay) {
@@ -106,34 +103,34 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
                 .findFirst();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private void advanceAnimation() {
-        long now = System.nanoTime();
-        if (lastRenderNanos == 0) {
-            lastRenderNanos = now;
-            return;
-        }
-        double deltaSeconds = Math.min((now - lastRenderNanos) / 1_000_000_000.0, MAX_FRAME_SECONDS);
-        lastRenderNanos = now;
         if (!(vehicle instanceof TrackedVehicle trackedVehicle)) {
             return;
         }
-        double forwardSpeed = trackedVehicle.getForwardSpeed() * 20.0;
-        double turnSpeed = trackedVehicle.getTurnSpeed();
+        var animationInstance = trackedVehicle.getAnimationInstance();
+        if (animationInstance == null) {
+            return;
+        }
+        if (lastAnimationRenderTime == vehicle.lastRenderTime) {
+            return;
+        }
+        lastAnimationRenderTime = vehicle.lastRenderTime;
+        var context = animationInstance.getContext();
+        context.advanceTrackProgress();
         for (TrackPath track : tracks) {
-            double linearSpeed = forwardSpeed + turnSpeed * track.lateralOffset();
-            track.advance(linearSpeed * deltaSeconds);
+            track.advance(context.getTrackFrameDistance(track.lateralOffset()));
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private static void renderTrack(TrackPath track, VehicleBedrockModel model, PoseStack poseStack,
                                     VertexConsumer buffer, int packedLight) {
         for (int index = 0; index < track.linkCount(); index++) {
             PathSample sample = track.sample(track.phase() + index * track.spacing());
             poseStack.pushPose();
             poseStack.translate(sample.position().x, sample.position().y, sample.position().z);
-            poseStack.mulPose(trackRotation(sample));
+            poseStack.rotate(trackRotation(sample));
             model.renderToBuffer(poseStack, buffer, packedLight, OverlayTexture.NO_OVERLAY);
             poseStack.popPose();
         }
@@ -164,6 +161,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
         private final double[] basePointDistances;
         private final double[] baseSegmentDistances;
         private final double baseLength;
+        private final double baseCurveLength;
         private final Vec3 planeNormal;
         private List<PathSegment> segments;
         private double length;
@@ -186,6 +184,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
             this.baseLength = baseSegments.stream().mapToDouble(PathSegment::length).sum();
             this.planeNormal = buildPlaneNormal(basePoints);
             rebuild(basePoints);
+            this.baseCurveLength = length;
         }
 
         private static Vec3 buildPlaneNormal(List<Vec3> points) {
@@ -255,7 +254,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
             return suspensionUnitIds;
         }
 
-        @OnlyIn(Dist.CLIENT)
+        // 仅客户端使用。
         private void updateFloatingPoints(float partialTick) {
             if (baseLength <= 0) {
                 return;
@@ -528,7 +527,8 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
         }
 
         private void setModuleLength(double moduleLength) {
-            linkCount = Math.max(1, (int) Math.round(length / moduleLength));
+            // 按绑定姿态固定节数，避免悬挂起伏跨过取整阈值时整圈履带跳变。
+            linkCount = Math.max(1, (int) Math.round(baseCurveLength / moduleLength));
             spacing = length / linkCount;
         }
 

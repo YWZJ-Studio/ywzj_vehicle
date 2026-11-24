@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.client.render.item;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.model.SlotModel;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
@@ -9,37 +10,38 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.EntityModelSet;
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllBlocks;
 import org.ywzj.vehicle.blockentity.FigureBoxBlockEntity;
+import org.ywzj.vehicle.client.render.RenderScene;
+import org.ywzj.vehicle.client.render.entity.block.FigureBoxBlockRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.item.FigureBoxItem;
+import org.ywzj.vehicle.util.NbtUtil;
 
 import javax.annotation.Nonnull;
 import java.util.concurrent.TimeUnit;
 
-public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
+public class FigureBoxItemRenderer extends ModelItemRenderer {
 
     private static final SlotModel VEHICLE_SLOT_MODEL = new SlotModel();
     private final FigureBoxBlockEntity figureBoxBlockEntity = new FigureBoxBlockEntity(BlockPos.ZERO, Blocks.AIR.defaultBlockState());
@@ -50,14 +52,14 @@ public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
             .build(new CacheLoader<>() {
                 @Override
                 public Entity load(ItemStack stack) {
-                    CompoundTag tag = stack.getOrCreateTag();
-                    String entityId = tag.getString("entityId");
-                    CompoundTag entityData = tag.getCompound("entityData");
-                    EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(YwzjVehicle.resourceLocation(entityId));
+                    CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+                    String entityId = tag.getStringOr("entityId", "");
+                    CompoundTag entityData = tag.getCompoundOrEmpty("entityData");
+                    EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(YwzjVehicle.resourceLocation(entityId));
                     if (type != null) {
-                        Entity entity = type.create(Minecraft.getInstance().level);
+                        Entity entity = type.create(Minecraft.getInstance().level, EntitySpawnReason.LOAD);
                         if (entity != null) {
-                            entity.load(entityData);
+                            NbtUtil.loadEntity(entity, entityData);
                         }
                         if (entity instanceof AbstractVehicle vehicle) {
                             vehicle.initDisplayData();
@@ -74,9 +76,8 @@ public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
     }
 
     @Override
-    public void renderByItem(@Nonnull ItemStack itemStack, @Nonnull ItemDisplayContext transformType, @Nonnull PoseStack poseStack, @Nonnull MultiBufferSource pBuffer, int pPackedLight, int pPackedOverlay) {
+    public void renderByItem(@Nonnull ItemStack itemStack, @Nonnull ItemDisplayContext transformType, @Nonnull PoseStack poseStack, @Nonnull GeometryBufferSource pBuffer, int pPackedLight, int pPackedOverlay) {
         if (itemStack.getItem() instanceof FigureBoxItem) {
-            BlockRenderDispatcher blockDispatcher = Minecraft.getInstance().getBlockRenderer();
             BlockState state = AllBlocks.FIGURE_BOX_BLOCK.get().defaultBlockState();
             poseStack.pushPose();
             {
@@ -86,8 +87,8 @@ public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
                     poseStack.translate(-0.5, -0.5, -0.5);
                 } else if (transformType == ItemDisplayContext.GUI) {
                     poseStack.translate(0.5, 0.5, 0.5);
-                    poseStack.mulPose(Axis.XP.rotationDegrees(20));
-                    poseStack.mulPose(Axis.YP.rotationDegrees(-15));
+                    poseStack.rotate(Axis.XP.rotationDegrees(20));
+                    poseStack.rotate(Axis.YP.rotationDegrees(-15));
                     poseStack.scale(0.8f, 0.8f, 0.8f);
                     poseStack.translate(-0.5, -0.5, -0.5);
                 } else {
@@ -95,8 +96,8 @@ public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
                     poseStack.scale(0.5f, 0.5f, 0.5f);
                     poseStack.translate(-0.5, 0, -0.5);
                 }
-                blockDispatcher.renderSingleBlock(state, poseStack, pBuffer, pPackedLight, pPackedOverlay, ModelData.EMPTY, null);
-                CompoundTag tag = itemStack.getOrCreateTag();
+                RenderScene.block(poseStack, pBuffer, state, pPackedLight, pPackedOverlay);
+                CompoundTag tag = itemStack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
                 if (tag.contains("entityId") && tag.contains("entityData")) {
                     try {
                         Entity entity = entityCache.getUnchecked(itemStack);
@@ -105,16 +106,16 @@ public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
                             return;
                         }
                         if (entity instanceof AbstractVehicle vehicle && transformType == ItemDisplayContext.GUI) {
-                            ResourceLocation vehicleId = vehicle.getVehicleId();
+                            Identifier vehicleId = vehicle.getVehicleId();
                             VehicleDisplay<?, ?> display = ClientAssetsManager.INSTANCE.getVehicleDisplay(vehicleId).orElse(null);
                             if (display != null) {
-                                ResourceLocation slotTexture = display.getSlotTexture();
+                                Identifier slotTexture = display.getSlotTexture();
                                 if (slotTexture != null) {
                                     AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(slotTexture);
-                                    if (texture != MissingTextureAtlasSprite.getTexture()) {
+                                    if (texture != Minecraft.getInstance().getTextureManager().getTexture(MissingTextureAtlasSprite.getLocation())) {
                                         poseStack.translate(0.5, 0.6, 0);
-                                        VertexConsumer buffer = pBuffer.getBuffer(RenderType.text(slotTexture));
-                                        VEHICLE_SLOT_MODEL.renderToBuffer(poseStack, buffer, pPackedLight, pPackedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
+                                        VertexConsumer buffer = pBuffer.getBuffer(RenderTypes.text(slotTexture));
+                                        VEHICLE_SLOT_MODEL.renderToBuffer(poseStack, buffer, pPackedLight, pPackedOverlay, 1, 1, 1, 1);
                                         poseStack.popPose();
                                         return;
                                     }
@@ -122,10 +123,7 @@ public class FigureBoxItemRenderer extends BlockEntityWithoutLevelRenderer {
                             }
                         }
                         figureBoxBlockEntity.setEntity(entity);
-                        BlockEntityRenderer<? super FigureBoxBlockEntity> renderer = Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(figureBoxBlockEntity);
-                        if (renderer != null) {
-                            renderer.render(figureBoxBlockEntity, 0.0f, poseStack, pBuffer, pPackedLight, pPackedOverlay);
-                        }
+                        FigureBoxBlockRenderer.renderEntity(poseStack, figureBoxBlockEntity, pBuffer, pPackedLight);
                     } catch (Exception exception) {
                         exception.printStackTrace();
                     }

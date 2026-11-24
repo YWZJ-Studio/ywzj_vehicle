@@ -3,17 +3,17 @@ package org.ywzj.vehicle.custom;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.api.custom.IStructureModelManager;
 import org.ywzj.vehicle.api.custom.IVehicleDataManager;
 import org.ywzj.vehicle.api.custom.IVehicleWeaponManager;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.SliceReassembler;
 
 import java.io.ByteArrayInputStream;
@@ -22,7 +22,7 @@ import java.io.IOException;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-@Mod.EventBusSubscriber(bus = Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber
 public class CommonAssetsManager {
 
     public static CommonAssetsManager INSTANCE;
@@ -31,14 +31,16 @@ public class CommonAssetsManager {
     private final VehicleDataManager vehicleDataManager = new VehicleDataManager();
 
     @SubscribeEvent
-    public static void onReload(AddReloadListenerEvent event) {
+    public static void onReload(AddServerReloadListenersEvent event) {
         CommonAssetsManager manager = new CommonAssetsManager();
-        event.addListener(manager.structureModelManager);
-        event.addListener(manager.vehicleWeaponManager);
-        event.addListener(manager.vehicleDataManager);
-        event.addListener((barrier, resourceManager, preparationProfiler,
-                           reloadProfiler, backgroundExecutor, gameExecutor)
+        event.addListener(YwzjVehicle.modLocation("structure_models"), manager.structureModelManager);
+        event.addListener(YwzjVehicle.modLocation("weapons"), manager.vehicleWeaponManager);
+        event.addListener(YwzjVehicle.modLocation("vehicles"), manager.vehicleDataManager);
+        event.addListener(YwzjVehicle.modLocation("common_assets"), (state, backgroundExecutor, barrier, gameExecutor)
                 -> barrier.wait(Void.TYPE).thenRunAsync(() -> INSTANCE = manager, gameExecutor));
+        event.addDependency(YwzjVehicle.modLocation("structure_models"), YwzjVehicle.modLocation("weapons"));
+        event.addDependency(YwzjVehicle.modLocation("weapons"), YwzjVehicle.modLocation("vehicles"));
+        event.addDependency(YwzjVehicle.modLocation("vehicles"), YwzjVehicle.modLocation("common_assets"));
         // 首次加载时设置实例，避免重载步骤中无法访问前置的数据
         if (INSTANCE == null) {
             INSTANCE = manager;
@@ -58,17 +60,18 @@ public class CommonAssetsManager {
 
     @SubscribeEvent
     public static void onDatapackSync(OnDatapackSyncEvent event) {
+        event.sendRecipes(RecipeType.CRAFTING);
         if (INSTANCE != null) {
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
             buf.writeMap(INSTANCE.structureModelManager.getCache(),
-                    FriendlyByteBuf::writeResourceLocation,
-                    FriendlyByteBuf::writeUtf);
+                    FriendlyByteBuf::writeIdentifier,
+                    (b, key, value) -> b.writeUtf(value));
             buf.writeMap(INSTANCE.vehicleWeaponManager.getCache(),
-                    FriendlyByteBuf::writeResourceLocation,
-                    FriendlyByteBuf::writeUtf);
+                    FriendlyByteBuf::writeIdentifier,
+                    (b, key, value) -> b.writeUtf(value));
             buf.writeMap(INSTANCE.vehicleDataManager.getCache(),
-                    FriendlyByteBuf::writeResourceLocation,
-                    FriendlyByteBuf::writeUtf);
+                    FriendlyByteBuf::writeIdentifier,
+                    (b, key, value) -> b.writeUtf(value));
             byte[] data = new byte[buf.readableBytes()];
             buf.getBytes(buf.readerIndex(), data);
             try (ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -82,9 +85,9 @@ public class CommonAssetsManager {
             var packets = SliceReassembler.sliceData(buf);
             for (var packet : packets) {
                 if (event.getPlayer() != null) {
-                    Channel.CHANNEL.send(PacketDistributor.PLAYER.with(event::getPlayer), packet);
+                    PacketDistributor.sendToPlayer(event.getPlayer(), packet);
                 } else {
-                    Channel.CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
+                    PacketDistributor.sendToAllPlayers(packet);
                 }
             }
         }
@@ -98,9 +101,9 @@ public class CommonAssetsManager {
                 compressed = gzip.readAllBytes();
             }
             FriendlyByteBuf data = new FriendlyByteBuf(Unpooled.wrappedBuffer(compressed));
-            var structureModelMap = data.readMap(FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readUtf);
-            var vehicleWeaponMap = data.readMap(FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readUtf);
-            var vehicleDataMap = data.readMap(FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readUtf);
+            var structureModelMap = data.readMap(FriendlyByteBuf::readIdentifier, (byteBuf, key) -> byteBuf.readUtf());
+            var vehicleWeaponMap = data.readMap(FriendlyByteBuf::readIdentifier, (byteBuf, key) -> byteBuf.readUtf());
+            var vehicleDataMap = data.readMap(FriendlyByteBuf::readIdentifier, (byteBuf, key) -> byteBuf.readUtf());
             StructureModelManager.fromNetwork(structureModelMap);
             VehicleWeaponManager.fromNetwork(vehicleWeaponMap);
             VehicleDataManager.fromNetwork(vehicleDataMap);

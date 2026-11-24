@@ -1,12 +1,13 @@
 package org.ywzj.vehicle.client.screen;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.glfw.GLFW;
 import org.ywzj.vehicle.custom.weapon.data.VehicleMissileWeaponData;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
@@ -68,9 +69,9 @@ public class CoordinateInputScreen extends Screen {
         boolean xValid = isValidCoordinate(xInput.getValue());
         boolean yValid = isValidCoordinate(yInput.getValue());
         boolean zValid = isValidCoordinate(zInput.getValue());
-        xInput.setTextColor(xValid ? 0xE0E0E0 : 0xFF5555);
-        yInput.setTextColor(yValid ? 0xE0E0E0 : 0xFF5555);
-        zInput.setTextColor(zValid ? 0xE0E0E0 : 0xFF5555);
+        xInput.setTextColor(xValid ? 0xFFE0E0E0 : 0xFFFF5555);
+        yInput.setTextColor(yValid ? 0xFFE0E0E0 : 0xFFFF5555);
+        zInput.setTextColor(zValid ? 0xFFE0E0E0 : 0xFFFF5555);
         boolean allValid = xValid && yValid && zValid;
         if (confirmButton != null) {
             confirmButton.active = allValid;
@@ -146,26 +147,33 @@ public class CoordinateInputScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
+        if ((keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)
                 && confirmButton.active) {
             confirm();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(guiGraphics);
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+        int left = (width - PANEL_WIDTH) / 2;
+        int top = (height - PANEL_HEIGHT) / 2;
+        guiGraphics.centeredText(font, title, width / 2, top + 16, 0xFFFFFFFF);
+        guiGraphics.text(font, Component.literal("X"), left + 42, top + 57, 0xFFE0E0E0);
+        guiGraphics.text(font, Component.literal("Y"), left + 42, top + 93, 0xFFE0E0E0);
+        guiGraphics.text(font, Component.literal("Z"), left + 42, top + 129, 0xFFE0E0E0);
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(guiGraphics, mouseX, mouseY, partialTick);
         int left = (width - PANEL_WIDTH) / 2;
         int top = (height - PANEL_HEIGHT) / 2;
         guiGraphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xD0101010);
-        guiGraphics.drawCenteredString(font, title, width / 2, top + 16, 0xFFFFFF);
-        guiGraphics.drawString(font, Component.literal("X"), left + 42, top + 57, 0xE0E0E0);
-        guiGraphics.drawString(font, Component.literal("Y"), left + 42, top + 93, 0xE0E0E0);
-        guiGraphics.drawString(font, Component.literal("Z"), left + 42, top + 129, 0xE0E0E0);
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
     }
 
     @Override

@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.custom.weapon;
 
 import com.google.gson.JsonElement;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.ywzj.vehicle.custom.weapon.data.BaseVehicleWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -19,7 +19,7 @@ import javax.annotation.Nullable;
  * @param factory 武器单元工厂
  */
 public record VehicleWeaponType<T extends AbstractVehicleWeapon<D>, D extends BaseVehicleWeaponData>(
-        ResourceLocation id,
+        Identifier id,
         VehicleWeaponType.DataSerializer<D> dataSerializer,
         VehicleWeaponType.WeaponUnitFactory<T, D> factory
 ) {
@@ -30,7 +30,7 @@ public record VehicleWeaponType<T extends AbstractVehicleWeapon<D>, D extends Ba
     }
 
     @Nullable
-    public VehicleWeaponIndex<T, D> parseAndLoad(@NotNull ResourceLocation id, @NotNull JsonElement json) {
+    public VehicleWeaponIndex<T, D> parseAndLoad(@NotNull Identifier id, @NotNull JsonElement json) {
         D data = dataSerializer.parse(json);
         if (data == null) {
             return null;
@@ -39,7 +39,7 @@ public record VehicleWeaponType<T extends AbstractVehicleWeapon<D>, D extends Ba
     }
 
     @NotNull
-    public ResourceLocation getId() {
+    public Identifier getId() {
         return id;
     }
 
@@ -55,15 +55,15 @@ public record VehicleWeaponType<T extends AbstractVehicleWeapon<D>, D extends Ba
 
     public static class Builder<T extends AbstractVehicleWeapon<D>, D extends BaseVehicleWeaponData> {
 
-        private final ResourceLocation id;
+        private final Identifier id;
         private DataSerializer<D> dataSerializer;
         private WeaponUnitFactory<T, D> factory;
 
-        private Builder(ResourceLocation id) {
+        private Builder(Identifier id) {
             this.id = id;
         }
 
-        public static <T extends AbstractVehicleWeapon<D>, D extends BaseVehicleWeaponData> Builder<T, D> of(ResourceLocation id) {
+        public static <T extends AbstractVehicleWeapon<D>, D extends BaseVehicleWeaponData> Builder<T, D> of(Identifier id) {
             return new Builder<>(id);
         }
 

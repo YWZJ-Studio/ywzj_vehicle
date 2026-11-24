@@ -1,70 +1,46 @@
 package org.ywzj.vehicle.recipe;
 
-import net.minecraft.MethodsReturnNonnullByDefault;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.Level;
 import org.ywzj.vehicle.all.AllRecipe;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
 
-@MethodsReturnNonnullByDefault
-@ParametersAreNonnullByDefault
-public class VehiclePrintingRecipe implements Recipe<Inventory> {
+public class VehiclePrintingRecipe implements CraftingRecipe {
 
-    private final ResourceLocation id;
-    private final ItemStack result;
+    private final ItemStackTemplate result;
     private final List<VehiclePrintingIngredient> inputs;
     private final int printingTime;
 
-    public VehiclePrintingRecipe(ResourceLocation id, ItemStack result, List<VehiclePrintingIngredient> inputs, int printingTime) {
-        this.id = id;
+    public VehiclePrintingRecipe(ItemStackTemplate result, List<VehiclePrintingIngredient> inputs, int printingTime) {
         this.result = result;
         this.inputs = inputs;
         this.printingTime = printingTime;
     }
 
     @Override
-    @Deprecated
-    public boolean matches(Inventory playerInventory, Level level) {
+    public boolean matches(CraftingInput craftingInput, Level level) {
         return false;
     }
 
     @Override
-    @Deprecated
-    public ItemStack assemble(Inventory playerInventory, RegistryAccess registryAccess) {
-        return ItemStack.EMPTY;
+    public ItemStack assemble(CraftingInput craftingInput) {
+        return result.create();
     }
 
     @Override
-    public boolean canCraftInDimensions(int pWidth, int pHeight) {
-        return true;
-    }
-
-    @Override
-    public ItemStack getResultItem(RegistryAccess registryAccess) {
-        return this.result.copy();
-    }
-
-    @Override
-    public ResourceLocation getId() {
-        return this.id;
-    }
-
-    @Override
-    public RecipeSerializer<?> getSerializer() {
+    public RecipeSerializer<VehiclePrintingRecipe> getSerializer() {
         return AllRecipe.VEHICLE_PRINTING_SERIALIZER.get();
     }
 
-    @Override
-    public RecipeType<?> getType() {
-        return AllRecipe.VEHICLE_PRINTING.get();
+    public ItemStack getResult() {
+        return result.create();
+    }
+
+    public ItemStackTemplate getResultTemplate() {
+        return result;
     }
 
     public List<VehiclePrintingIngredient> getInputs() {
@@ -72,7 +48,27 @@ public class VehiclePrintingRecipe implements Recipe<Inventory> {
     }
 
     public int getPrintingTime() {
-        return this.printingTime;
+        return printingTime;
+    }
+
+    @Override
+    public boolean showNotification() {
+        return false;
+    }
+
+    @Override
+    public String group() {
+        return "";
+    }
+
+    @Override
+    public PlacementInfo placementInfo() {
+        return PlacementInfo.NOT_PLACEABLE;
+    }
+
+    @Override
+    public CraftingBookCategory category() {
+        return CraftingBookCategory.MISC;
     }
 
 }

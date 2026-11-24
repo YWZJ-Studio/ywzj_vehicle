@@ -1,21 +1,21 @@
 package org.ywzj.vehicle.entity.misc;
 
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.util.NbtUtil;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
@@ -43,7 +43,7 @@ public class VehiclePart extends AbstractVehicle {
         this.vehicleId = sourceVehicle.getVehicleId();
         this.displayId = sourceVehicle.getDisplayId();
         this.partUnitId = partUnit.getId();
-        this.partUnitData = partUnit.serializeNBT();
+        this.partUnitData = partUnit.serializeNBT(registryAccess());
         if (!createPartUnitCopy()) {
             throw new IllegalArgumentException("Unable to copy PartUnit: " + partUnit.getId());
         }
@@ -85,41 +85,44 @@ public class VehiclePart extends AbstractVehicle {
     }
 
     @Override
-    public void addAdditionalSaveData(CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
+    public void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag compound = new CompoundTag();
+        super.addAdditionalSaveData(output);
         compound.putString("PartUnitId", partUnitId);
         compound.put("PartUnitData", getPartUnitData());
         compound.putFloat("PartZRot", getZRot());
+        output.store(compound);
     }
 
     @Override
-    public void readAdditionalSaveData(CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
-        if (compound.contains("PartUnitId", Tag.TAG_STRING)) {
-            this.partUnitId = compound.getString("PartUnitId");
+    public void readAdditionalSaveData(ValueInput input) {
+        CompoundTag compound = NbtUtil.read(input);
+        super.readAdditionalSaveData(input);
+        if (compound.contains("PartUnitId")) {
+            this.partUnitId = compound.getStringOr("PartUnitId", "");
         }
-        if (compound.contains("PartUnitData", Tag.TAG_COMPOUND)) {
-            this.partUnitData = compound.getCompound("PartUnitData");
+        if (compound.contains("PartUnitData")) {
+            this.partUnitData = compound.getCompoundOrEmpty("PartUnitData");
         }
-        if (compound.contains("PartZRot", Tag.TAG_ANY_NUMERIC)) {
-            this.setZRot(compound.getFloat("PartZRot"));
+        if (compound.contains("PartZRot")) {
+            this.setZRot(compound.getFloatOr("PartZRot", 0F));
         }
         createPartUnitCopy();
     }
 
     @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
-        buffer.writeResourceLocation(this.vehicleId);
-        buffer.writeResourceLocation(this.getDisplayId());
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
+        buffer.writeIdentifier(this.vehicleId);
+        buffer.writeIdentifier(this.getDisplayId());
         buffer.writeInt(this.destroyedTick);
         buffer.writeUtf(partUnitId);
         buffer.writeNbt(getPartUnitData());
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf buffer) {
-        this.vehicleId = buffer.readResourceLocation();
-        this.displayId = buffer.readResourceLocation();
+    public void readSpawnData(RegistryFriendlyByteBuf buffer) {
+        this.vehicleId = buffer.readIdentifier();
+        this.displayId = buffer.readIdentifier();
         this.destroyedTick = buffer.readInt();
         partUnitId = buffer.readUtf();
         partUnitData = buffer.readNbt();
@@ -154,7 +157,7 @@ public class VehiclePart extends AbstractVehicle {
     @Override
     protected void tickParts() {}
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         if (isDestroyed()) {
             Level level = level();
@@ -205,7 +208,7 @@ public class VehiclePart extends AbstractVehicle {
 
     private CompoundTag getPartUnitData() {
         if (partUnit != null) {
-            return partUnit.serializeNBT();
+            return partUnit.serializeNBT(registryAccess());
         }
         return partUnitData != null ? partUnitData.copy() : new CompoundTag();
     }

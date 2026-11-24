@@ -1,6 +1,5 @@
 {
   "tab.misc": "永无止境: 载具 - 杂项",
-
   "item.ywzj_vehicle.fuel_tank": "燃油桶",
   "item.ywzj_vehicle.uav_controller": "无人机遥控器",
   "item.ywzj_vehicle.parachute_pack": "降落伞包",
@@ -17,11 +16,9 @@
   "item.ywzj_vehicle.ammo_aerial_bomb": "航弹弹药",
   "item.ywzj_vehicle.ammo_missile": "导弹弹药",
   "item.ywzj_vehicle.ammo_decoy_flare": "热诱弹弹药",
-
   "block.ywzj_vehicle.figure_box_block": "手办盒",
   "block.ywzj_vehicle.machine_max_block": "3D打印机",
   "block.ywzj_vehicle.fuel": "燃油",
-
   "key.category.ywzj_vehicle": "永无止境：载具",
   "key.ywzj_vehicle.forward.desc": "前进",
   "key.ywzj_vehicle.backward.desc": "后退",
@@ -62,7 +59,6 @@
   "key.ywzj_vehicle.open_parachute.desc": "打开降落伞",
   "key.ywzj_vehicle.change_seat.desc": "座位切换（可配合数字键指定座位）",
   "key.ywzj_vehicle.debug_gui.desc": "调试信息",
-
   "tips.spotter": "未装备武器",
   "tips.preset_coordinate_required": "未设置预设坐标，按 %s 输入坐标",
   "tips.uav_controller": "绑定无人机: %s",
@@ -105,7 +101,6 @@
   "tips.hook.occupied": "挂钩已连接",
   "tips.hook.same_vehicle": "请选择另一载具",
   "tips.hook.too_far": "距离超过 16 格",
-
   "ui.stabilizer_on": "稳定器开",
   "ui.focus_lock": "焦点锁定",
   "ui.artillery.azimuth": "方位: %s°",
@@ -129,8 +124,8 @@
   "ui.lost_control": "失控",
   "ui.aerobatic_smoke": "特技飞行烟雾",
   "ui.vehicle_hud.mouse_wheel": "滚轮",
-
   "screen.no_description": "暂无介绍",
+  "screen.search": "搜索",
   "screen.machine_max.catalog": "载具目录",
   "screen.machine_max.preview": "载具预览",
   "screen.machine_max.profile": "载具档案",
@@ -139,6 +134,7 @@
   "screen.machine_max.progress": "制造进度",
   "screen.machine_max.progress.crafting": "制造进度（%s）",
   "screen.machine_max.no_results": "没有匹配的载具",
+  "screen.machine_max.loading": "正在加载载具…",
   "screen.machine_max.select_vehicle": "请从目录中选择载具",
   "screen.machine_max.options": "%s 种可选材料",
   "screen.machine_max.status.ready": "就绪",
@@ -176,7 +172,6 @@
   "screen.coordinate_input.y": "Y 坐标",
   "screen.coordinate_input.z": "Z 坐标",
   "screen.coordinate_input.confirm": "确认",
-
   "button.vehicle.weapon_selections": "武器切换",
   "button.machine_max.printing": "打印",
   "check_box.figure_box.open": "打开玻璃罩",
@@ -189,13 +184,11 @@
   "slider.z_rot": "Z 轴旋转",
   "button.done": "完成",
   "button.delete": "删除",
-
   "message.vehicle.damage_system.critical": "致命",
   "message.vehicle.damage_system.hurt": "伤害",
   "message.vehicle.damage_system.hit": "命中",
   "message.vehicle.damage_system.explosion": "爆炸",
-
   "commands.vehicle.reload.success": "§a§l[YWZJ]§r 所有载具包已重新加载！耗时: %.3f ms",
-
-  "spotter": "乘员"
+  "spotter": "乘员",
+  "key.category.ywzj_vehicle.vehicle": "永无止境载具"
 }

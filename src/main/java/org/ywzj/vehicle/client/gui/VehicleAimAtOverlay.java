@@ -1,16 +1,17 @@
 package org.ywzj.vehicle.client.gui;
 
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Team;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.minecraft.world.scores.TeamColor;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import org.joml.Matrix3x2fStack;
 import org.ywzj.vehicle.client.render.util.Color;
 import org.ywzj.vehicle.client.render.util.GuiHelper;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
@@ -36,7 +37,7 @@ import java.util.WeakHashMap;
 import static org.ywzj.vehicle.all.AllKeys.FREE_CAMERA;
 import static org.ywzj.vehicle.util.RenderHelper.*;
 
-public class VehicleAimAtOverlay implements IGuiOverlay {
+public class VehicleAimAtOverlay implements GuiLayer {
 
     private static final Map<AbstractVehicleWeapon<?>, ReloadAnimation> reloadAnimations = new WeakHashMap<>();
 
@@ -49,7 +50,8 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
     }
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null || !player.isAlive()) {
@@ -60,19 +62,19 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
             boolean isHelicopter = vehicle instanceof RotaryWingVehicle;
             float markerScale = isHelicopter || vehicle instanceof FixedWingVehicle
                     ? guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT * 1.2f : 1;
-            int color = isHelicopter ? Color.GREEN : Color.WHITE;
+            int color = Color.WHITE;
             PartUnit<?> operatorUnit = vehicle.getOwnOperatorUnit(player);
             if (operatorUnit instanceof WeaponUnit weaponUnit) {
                 Vec3 aimScreenPos = aimScreenPosition(weaponUnit, partialTick);
                 if (aimScreenPos.z >= 0) {
-                    PoseStack poseStack = guiGraphics.pose();
-                    poseStack.pushPose();
+                    Matrix3x2fStack poseStack = guiGraphics.pose();
+                    poseStack.pushMatrix();
                     {
-                        poseStack.translate(aimScreenPos.x, aimScreenPos.y, 0);
-                        poseStack.scale(markerScale, markerScale, 1);
+                        poseStack.translate((float) (aimScreenPos.x), (float) (aimScreenPos.y));
+                        poseStack.scale((float) (markerScale), (float) (markerScale));
                         float alpha = !isScope && FREE_CAMERA.isDown() ? 0.25f : 0.5f;
                         int aimCircleColor = (color & 0x00FFFFFF) | ((int) (alpha * 255) << 24);
-                        GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 8, aimCircleColor, 0.05f, 0, 0);
+                        GuiHelper.drawCircle(guiGraphics, 0, 0, 8, aimCircleColor, 0.05f, 0, 0);
                         // 装填进度
                         weaponUnit.getCurrentWeapon().ifPresent(weapon -> renderReloadProgress(guiGraphics, weapon, 7f, 0.9f, partialTick));
                         weaponUnit.getCurrentSecondaryWeapon().ifPresent(weapon -> renderReloadProgress(guiGraphics, weapon, 5.6f, 0.75f, partialTick));
@@ -80,7 +82,7 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                             renderReloadProgress(guiGraphics, weaponUnit.independentWeapons.get(0), 4.4f, 0.6f, partialTick);
                         }
                     }
-                    poseStack.popPose();
+                    poseStack.popMatrix();
                 }
                 weaponUnit.getCurrentWeapon().ifPresent(weapon -> {
                     List<AbstractVehicleWeapon<?>> aimingWeapons = new ArrayList<>();
@@ -106,14 +108,14 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                                     if (screenHitPos.z >= 0) {
                                         double x = Mth.lerp(partialTick, screenHitPosO.x, screenHitPos.x);
                                         double y = Mth.lerp(partialTick, screenHitPosO.y, screenHitPos.y);
-                                        PoseStack poseStack = guiGraphics.pose();
-                                        poseStack.pushPose();
+                                        Matrix3x2fStack poseStack = guiGraphics.pose();
+                                        poseStack.pushMatrix();
                                         {
-                                            poseStack.translate(x, y, 0);
-                                            poseStack.scale(markerScale, markerScale, 1);
+                                            poseStack.translate((float) (x), (float) (y));
+                                            poseStack.scale((float) (markerScale), (float) (markerScale));
                                             drawCrosshair(guiGraphics, aimingWeapon.getWeaponUnit().getFireControlSensorType() == WeaponUnitData.FireControlSensorType.CCIP ? Color.GREEN : color, poseStack, crosshairStyle);
                                         }
-                                        poseStack.popPose();
+                                        poseStack.popMatrix();
                                     }
                                 }
                             }
@@ -129,11 +131,11 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                             if (screenHitPos.z >= 0) {
                                 double x = Mth.lerp(partialTick, screenHitPosO.x, screenHitPos.x);
                                 double y = Mth.lerp(partialTick, screenHitPosO.y, screenHitPos.y);
-                                PoseStack poseStack = guiGraphics.pose();
-                                poseStack.pushPose();
+                                Matrix3x2fStack poseStack = guiGraphics.pose();
+                                poseStack.pushMatrix();
                                 {
-                                    poseStack.translate(x, y, 0);
-                                    poseStack.scale(markerScale, markerScale, 1);
+                                    poseStack.translate((float) (x), (float) (y));
+                                    poseStack.scale((float) (markerScale), (float) (markerScale));
                                     float alpha = 0.4f;
                                     // 导引头冷却中提示
                                     alpha += (float) Math.sin((double) weaponUnit.getLockCoolingTick() / 5 * Math.PI) * 0.2f;
@@ -141,16 +143,16 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                                     // 导引头小圈
                                     if (weaponUnit.getLockedEntity() == null) {
                                         if (weaponUnit.getFireControlSensorType() == WeaponUnitData.FireControlSensorType.IR) {
-                                            GuiHelper.drawCircle(poseStack, 0, 0, 15, aimCircleColor, 0.03f, 0, 0);
+                                            GuiHelper.drawCircle(guiGraphics, 0, 0, 15, aimCircleColor, 0.03f, 0, 0);
                                         } else if (weaponUnit.getFireControlSensorType() == WeaponUnitData.FireControlSensorType.RF) {
-                                            GuiHelper.drawCircle(poseStack, 0, 0, 5, aimCircleColor, 0.05f, 0, 0);
-                                            GuiHelper.drawCircle(poseStack, 0, 0, 4, aimCircleColor, 0.06f, 0, 0);
+                                            GuiHelper.drawCircle(guiGraphics, 0, 0, 5, aimCircleColor, 0.05f, 0, 0);
+                                            GuiHelper.drawCircle(guiGraphics, 0, 0, 4, aimCircleColor, 0.06f, 0, 0);
                                         }
                                     }
                                     // 导引头大圈
-                                    GuiHelper.drawCircle(poseStack, 0, 0, 2.8f * currentWeaponUnit.getSeekerFov(), aimCircleColor, 0.01f, 0, 0);
+                                    GuiHelper.drawCircle(guiGraphics, 0, 0, 2.8f * currentWeaponUnit.getSeekerFov(), aimCircleColor, 0.01f, 0, 0);
                                 }
-                                poseStack.popPose();
+                                poseStack.popMatrix();
                             }
                         }
                     }
@@ -161,7 +163,7 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
         }
     }
 
-    private static void renderAimLockTarget(GuiGraphics guiGraphics, float partialTick) {
+    private static void renderAimLockTarget(GuiGraphicsExtractor guiGraphics, float partialTick) {
         WeaponUnit weaponUnit = LocalVehiclePlayer.instance.getWeaponUnit();
         if (weaponUnit == null) {
             return;
@@ -177,17 +179,17 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
             Vec3 targetPosition = new Vec3(curX, curY, curZ).add(centerOffset);
             Vec3 screenPos = VectorUtil.worldToScreen(targetPosition);
             if (screenPos.z >= 0) {
-                PoseStack poseStack = guiGraphics.pose();
-                poseStack.pushPose();
+                Matrix3x2fStack poseStack = guiGraphics.pose();
+                poseStack.pushMatrix();
                 {
-                    poseStack.translate(screenPos.x, screenPos.y, 0);
+                    poseStack.translate((float) (screenPos.x), (float) (screenPos.y));
                     if (weaponUnit.isSeekerOn()) {
                         // 导引头小圈
                         if (weaponUnit.getFireControlSensorType() == WeaponUnitData.FireControlSensorType.IR) {
-                            GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 15, Color.RED, 0.03f, 0, 0);
+                            GuiHelper.drawCircle(guiGraphics, 0, 0, 15, Color.RED, 0.03f, 0, 0);
                         } else if (weaponUnit.getFireControlSensorType() == WeaponUnitData.FireControlSensorType.RF) {
-                            GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 5, Color.RED, 0.05f, 0, 0);
-                            GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 4, Color.RED, 0.06f, 0, 0);
+                            GuiHelper.drawCircle(guiGraphics, 0, 0, 5, Color.RED, 0.05f, 0, 0);
+                            GuiHelper.drawCircle(guiGraphics, 0, 0, 4, Color.RED, 0.06f, 0, 0);
                         }
                     }
                     // 光电锁定
@@ -195,7 +197,7 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                         RenderHelper.drawSquare(guiGraphics, 0, 0, 15, Color.GREEN);
                     }
                 }
-                poseStack.popPose();
+                poseStack.popMatrix();
             }
         }
         // 雷达锁定目标
@@ -206,16 +208,16 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                 if (detectedObject != null) {
                     Vec3 screenPos = VectorUtil.worldToScreen(detectedObject.entity.getBoundingBox().getCenter());
                     if (screenPos.z >= 0) {
-                        PoseStack poseStack = guiGraphics.pose();
-                        poseStack.pushPose();
+                        Matrix3x2fStack poseStack = guiGraphics.pose();
+                        poseStack.pushMatrix();
                         {
-                            poseStack.translate(screenPos.x, screenPos.y, 0);
+                            poseStack.translate((float) (screenPos.x), (float) (screenPos.y));
                             RenderHelper.drawSquare(guiGraphics, 0, 0, 15, Color.GREEN);
                             RenderHelper.drawSquare(guiGraphics, 0, 0, 10, Color.GREEN);
                             alliesInfo(guiGraphics, detectedObject);
                             radarInfo(guiGraphics, poseStack, detectedObject);
                         }
-                        poseStack.popPose();
+                        poseStack.popMatrix();
                     }
                 }
             }
@@ -229,10 +231,10 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                 if (screenPos.z < 0) {
                     continue;
                 }
-                PoseStack poseStack = guiGraphics.pose();
-                poseStack.pushPose();
+                Matrix3x2fStack poseStack = guiGraphics.pose();
+                poseStack.pushMatrix();
                 {
-                    poseStack.translate(screenPos.x, screenPos.y, 0);
+                    poseStack.translate((float) (screenPos.x), (float) (screenPos.y));
                     if (detectedObject.entity instanceof AmmoEntity) {
                         RenderHelper.drawSquareCorners(guiGraphics, 0, 0, 10, 3, Color.GREEN);
                     } else {
@@ -241,42 +243,42 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
                         radarInfo(guiGraphics, poseStack, detectedObject);
                     }
                 }
-                poseStack.popPose();
+                poseStack.popMatrix();
             }
         }
     }
 
-    private static void radarInfo(GuiGraphics guiGraphics, PoseStack poseStack, RadarUnit.DetectedObject detectedObject) {
+    private static void radarInfo(GuiGraphicsExtractor guiGraphics, Matrix3x2fStack poseStack, RadarUnit.DetectedObject detectedObject) {
         AbstractVehicle vehicle = LocalVehiclePlayer.instance.vehicle;
         if (vehicle == null) {
             return;
         }
         Vec3 velocity = detectedObject.entity.getDeltaMovement();
         // 速度线
-        poseStack.pushPose();
+        poseStack.pushMatrix();
         {
-            poseStack.translate(0, 12, 0);
+            poseStack.translate((float) (0), (float) (12));
             RenderHelper.drawSquare(guiGraphics, 0, 0, 4, Color.GREEN);
             if (velocity.length() != 0) {
-                poseStack.translate(0.5, 0, 0);
+                poseStack.translate((float) (0.5), (float) (0));
                 Vec3 direction = velocity.normalize().scale(-8);
                 direction = vehicle.relativeRotDirection(direction, true);
-                RenderHelper.drawLine(poseStack, direction, 1f, Color.GREEN, -1, -1);
+                RenderHelper.drawLine(guiGraphics, direction, 1f, Color.GREEN, -1, -1);
             }
         }
-        poseStack.popPose();
-        poseStack.pushPose();
+        poseStack.popMatrix();
+        poseStack.pushMatrix();
         {
             if (detectedObject.entity instanceof AmmoEntity) {
-                poseStack.translate(8, 12, 0);
+                poseStack.translate((float) (8), (float) (12));
             } else {
-                poseStack.translate(12, -12, 0);
+                poseStack.translate((float) (12), (float) (-12));
             }
-            poseStack.scale(0.8f, 0.8f, 0.8f);
+            poseStack.scale((float) (0.8f), (float) (0.8f));
             // 距离
             double distance = detectedObject.detectedPosition.distanceTo(vehicle.position());
             VehicleHudText.drawString(guiGraphics, String.format("%.2f m", distance), 0, 0, Color.GREEN, false);
-            poseStack.translate(0, 12, 0);
+            poseStack.translate((float) (0), (float) (12));
             // 接近率
             Vec3 approach = velocity.subtract(vehicle.getDeltaMovement());
             Vec3 relative = detectedObject.entity.position().subtract(vehicle.position());
@@ -284,24 +286,24 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
             double approachRate = sig * approach.length() * 20;
             VehicleHudText.drawString(guiGraphics, String.format("%.2f m/s", approachRate), 0, 0, Color.GREEN, false);
         }
-        poseStack.popPose();
+        poseStack.popMatrix();
     }
 
-    private static void alliesInfo(GuiGraphics guiGraphics, RadarUnit.DetectedObject detectedObject) {
+    private static void alliesInfo(GuiGraphicsExtractor guiGraphics, RadarUnit.DetectedObject detectedObject) {
         Team team = detectedObject.entity.getTeam();
         // 友军标记
         if (team != null && team.isAlliedTo(LocalVehiclePlayer.instance.getPlayer().getTeam())) {
-            Integer teamColor = team.getColor().getColor();
+            Integer teamColor = team.getColor().map(TeamColor::rgb).orElse(null);
             if (teamColor == null) {
                 teamColor = Color.GREEN;
             } else {
                 teamColor = 0xFF000000 | teamColor;
             }
-            guiGraphics.hLine(-6, 6, -11, teamColor);
+            guiGraphics.horizontalLine(-6, 6, -11, teamColor);
         }
     }
 
-    public static void renderReloadProgress(GuiGraphics guiGraphics, AbstractVehicleWeapon<?> weapon, float arcRadius, float thickness, float partialTick) {
+    public static void renderReloadProgress(GuiGraphicsExtractor guiGraphics, AbstractVehicleWeapon<?> weapon, float arcRadius, float thickness, float partialTick) {
         float progress = reloadProgress(weapon, partialTick);
         if (progress >= 0) {
             GuiHelper.drawArc(guiGraphics, 0, 0, arcRadius, thickness, 0f, 1f, Color.RELOAD_ARC_BG);
@@ -349,9 +351,9 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
         }
     }
 
-    private void drawCrosshair(GuiGraphics guiGraphics, int color, PoseStack poseStack, WeaponUnitData.CrosshairStyle crosshairStyle) {
+    private void drawCrosshair(GuiGraphicsExtractor guiGraphics, int color, Matrix3x2fStack poseStack, WeaponUnitData.CrosshairStyle crosshairStyle) {
         switch (crosshairStyle) {
-            case CIRCLE -> GuiHelper.drawCircle(poseStack, 0, 0, 3, color, 0.05f, 0, 0);
+            case CIRCLE -> GuiHelper.drawCircle(guiGraphics, 0, 0, 3, color, 0.05f, 0, 0);
             case SQUARE -> drawSquare(guiGraphics, 0 ,0, 5, color);
             case CROSS -> drawCrossDiagonal(guiGraphics, 0, 0, 8, 1, color);
             case BIG_CROSS -> drawCross(guiGraphics, 0, 0, 16, color);

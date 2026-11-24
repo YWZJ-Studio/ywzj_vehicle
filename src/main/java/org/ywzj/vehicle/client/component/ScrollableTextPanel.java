@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.component;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.ywzj.vehicle.client.render.util.Color;
@@ -47,7 +47,7 @@ public class ScrollableTextPanel {
         this.scrollOffset = 0;
     }
 
-    public void render(GuiGraphics guiGraphics, Font font, int textColor) {
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics, Font font, int textColor) {
         int viewportWidth = right - left;
         int viewportHeight = bottom - top;
         if (content == null || viewportWidth <= 0 || viewportHeight <= 0) {
@@ -76,7 +76,7 @@ public class ScrollableTextPanel {
         for (int i = 0; i < lines.size(); i++) {
             int lineY = textY + i * font.lineHeight;
             if (lineY + font.lineHeight > top && lineY < bottom) {
-                guiGraphics.drawString(font, lines.get(i), left, lineY, textColor);
+                guiGraphics.text(font, lines.get(i), left, lineY, textColor);
             }
         }
         guiGraphics.disableScissor();
@@ -104,7 +104,7 @@ public class ScrollableTextPanel {
         return mouseX >= left && mouseX < right && mouseY >= top && mouseY < bottom;
     }
 
-    private void drawScrollBar(GuiGraphics guiGraphics, int contentHeight) {
+    private void drawScrollBar(GuiGraphicsExtractor guiGraphics, int contentHeight) {
         int viewportHeight = bottom - top;
         int x = right - SCROLLBAR_WIDTH;
         guiGraphics.fill(x, top, right, bottom, Color.SCROLLBAR_TRACK);

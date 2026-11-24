@@ -3,8 +3,6 @@ package org.ywzj.vehicle.vehicle.weapon;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.client.gui.VehicleOverlay;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
@@ -25,7 +23,7 @@ public class VehicleMissile extends AbstractVehicleWeapon<VehicleMissileWeaponDa
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public boolean doClientShoot() {
         VehicleMissileWeaponData data = this.getData();
         WeaponUnit missileWeaponUnit = getWeaponUnit();
@@ -47,7 +45,7 @@ public class VehicleMissile extends AbstractVehicleWeapon<VehicleMissileWeaponDa
         return super.doClientShoot();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void onClientFire() {
         int coldLaunchTimeTick = getWeaponUnit().getColdLaunchTimeTick();
         if (coldLaunchTimeTick > 0) {

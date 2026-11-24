@@ -12,18 +12,14 @@ import com.maydaymemory.mae.control.runner.StopState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -32,8 +28,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.entity.IEntityAdditionalSpawnData;
-import net.minecraftforge.network.NetworkHooks;
+import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
 import org.ywzj.vehicle.all.AllDamageTypes;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
@@ -48,21 +43,15 @@ import org.ywzj.vehicle.vehicle.pojo.Explosion;
 import java.util.List;
 import java.util.Map;
 
-public abstract class AmmoEntity extends Projectile implements IEntityAdditionalSpawnData {
+public abstract class AmmoEntity extends Projectile implements IEntityWithComplexSpawn {
 
     public AbstractVehicle vehicle;
-    private ResourceLocation weaponId;
+    private Identifier weaponId;
     public Component name;
     public int life;
     public float headShot;
     public float damage;
     public Explosion explosion;
-    private double lerpX;
-    private double lerpY;
-    private double lerpZ;
-    private double lerpYRot;
-    private double lerpXRot;
-    private int lerpSteps;
     private boolean discard;
     protected boolean keepChunkLoaded = false;
     protected boolean triggered;
@@ -71,20 +60,18 @@ public abstract class AmmoEntity extends Projectile implements IEntityAdditional
     public Pose lastPose;
     private AnimationRunner animationRunner;
 
-    public AmmoEntity(EntityType<? extends Projectile> pEntityType, Level pLevel, ResourceLocation weaponId) {
+    public AmmoEntity(EntityType<? extends Projectile> pEntityType, Level pLevel, Identifier weaponId) {
         super(pEntityType, pLevel);
         this.weaponId = weaponId;
     }
 
     @Override
-    protected void defineSynchedData() {}
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {}
 
     @Override
     public void tick() {
         super.tick();
-        if (level().isClientSide()) {
-            tickLerp();
-        } else {
+        if (!level().isClientSide()) {
             triggered = true;
             if (discard) {
                 this.discard();
@@ -116,7 +103,7 @@ public abstract class AmmoEntity extends Projectile implements IEntityAdditional
             DamageSource source = AllDamageTypes.Sources.bullet(level().registryAccess(), this, owner, entityResult.getLocation());
             EntityUtil.hurt(source, entity, headshot ? damage * this.headShot : damage);
             if (entity instanceof LivingEntity livingEntity) {
-                livingEntity.invulnerableTime = 0;
+                livingEntity.setInvulnerableTime(0);
             }
             if (explosion != null && explosion.explode) {
                 VehicleExplosion vehicleExplosion = new VehicleExplosion(level(), owner, this, entityResult.getLocation(), explosion.radius, explosion.damage, explosion.destroyBlock);
@@ -143,21 +130,17 @@ public abstract class AmmoEntity extends Projectile implements IEntityAdditional
             BlockPos hitPos = blockResult.getBlockPos();
             BlockState hitBlock = this.level().getBlockState(hitPos);
             if (this.level() instanceof ServerLevel serverLevel) {
-                Vec3 normal = Vec3.atLowerCornerOf(blockResult.getDirection().getNormal());
+                Vec3 normal = Vec3.atLowerCornerOf(blockResult.getDirection().getUnitVec3i());
                 Vec3 loc1 = blockResult.getLocation().add(normal.scale(0.3));
                 Vec3 loc2 = blockResult.getLocation().add(normal.scale(0.01));
                 BlockParticleOption option = new BlockParticleOption(ParticleTypes.BLOCK, hitBlock);
                 for (ServerPlayer player : serverLevel.players()) {
                     if (player.distanceToSqr(loc1) < 128 * 128) {
                         // 方块材质破坏粒子
-                        serverLevel.sendParticles(player, option, true,
-                                loc1.x, loc1.y, loc1.z,
-                                5, 0, 0, 0, 0.1);
+                        serverLevel.sendParticles(player, option, true, false, loc1.x, loc1.y, loc1.z, 5, 0, 0, 0, 0.1);
                         // 弹孔
                         BulletHoleOption bulletHole = new BulletHoleOption(blockResult.getDirection(), hitPos, 1, 0, 0, getCaliber());
-                        serverLevel.sendParticles(player, bulletHole, true,
-                                loc2.x, loc2.y, loc2.z,
-                                1, 0, 0, 0, 0);
+                        serverLevel.sendParticles(player, bulletHole, true, false, loc2.x, loc2.y, loc2.z, 1, 0, 0, 0, 0);
                     }
                 }
             }
@@ -171,26 +154,18 @@ public abstract class AmmoEntity extends Projectile implements IEntityAdditional
     }
 
     @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket() {
-        return NetworkHooks.getEntitySpawningPacket(this);
-    }
-
-    @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
-        buffer.writeComponent(name);
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
+        buffer.writeUtf(name.getString());
         buffer.writeInt(getOwner() == null ? -1 : getOwner().getId());
-        buffer.writeResourceLocation(weaponId);
+        buffer.writeIdentifier(weaponId);
         buffer.writeBoolean(triggered);
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf additionalData) {
-        name = additionalData.readComponent();
-        Entity entity = this.level().getEntity(additionalData.readInt());
-        if (entity != null) {
-            this.setOwner(entity);
-        }
-        weaponId = additionalData.readResourceLocation();
+    public void readSpawnData(RegistryFriendlyByteBuf additionalData) {
+        name = Component.translatable(additionalData.readUtf());
+        additionalData.readInt();
+        weaponId = additionalData.readIdentifier();
         triggered = additionalData.readBoolean();
         var weaponDisplayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(weaponId);
         if (weaponDisplayOptional.isPresent()) {
@@ -222,31 +197,16 @@ public abstract class AmmoEntity extends Projectile implements IEntityAdditional
     }
 
     @Override
-    public void lerpTo(double pX, double pY, double pZ, float pYRot, float pXRot, int pLerpSteps, boolean pTeleport) {
-        this.lerpX = pX;
-        this.lerpY = pY;
-        this.lerpZ = pZ;
-        this.lerpYRot = pYRot;
-        this.lerpXRot = pXRot;
-        this.lerpSteps = 1;
+    protected InterpolationHandler createInterpolationHandler() {
+        return LinearInterpolationHandler.create(this, 1);
     }
 
-    private void tickLerp() {
-        if (this.lerpSteps > 0) {
-            double d0 = this.getX() + (this.lerpX - this.getX()) / (double)this.lerpSteps;
-            double d1 = this.getY() + (this.lerpY - this.getY()) / (double)this.lerpSteps;
-            double d2 = this.getZ() + (this.lerpZ - this.getZ()) / (double)this.lerpSteps;
-            double d3 = Mth.wrapDegrees(this.lerpYRot - (double)this.getYRot());
-            this.setYRot(this.getYRot() + (float)d3 / (float)this.lerpSteps);
-            this.setXRot(this.getXRot() + (float)(this.lerpXRot - (double)this.getXRot()) / (float)this.lerpSteps);
-            --this.lerpSteps;
-            this.setPos(d0, d1, d2);
-            this.setRot(this.getYRot(), this.getXRot());
-        }
-    }
-
-    public ResourceLocation getWeaponId() {
+    public Identifier getWeaponId() {
         return weaponId;
+    }
+
+    public void setWeaponId(Identifier weaponId) {
+        this.weaponId = weaponId;
     }
 
     public float getCaliber() {

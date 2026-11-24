@@ -1,12 +1,11 @@
 package org.ywzj.vehicle.vehicle.part;
 
 import com.mojang.math.Axis;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Math;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -88,7 +87,7 @@ public class RotatableUnit<T extends RotatableUnitData> extends PartUnit<T> {
         updateRot();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         if ((!needPower || vehicle.hasPower()) && !isDestroyed()) {
             if (yRotSpeed != 0 && Math.abs((yAimRot - yRot) % 360) > 1 && yRot < yRotMax && yRot > yRotMin) {
@@ -134,7 +133,7 @@ public class RotatableUnit<T extends RotatableUnitData> extends PartUnit<T> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         if (isDestroyed() && !vehicle.isDestroyed() && vehicle.tickCount % 20 == 0) {
             ParticleUtil.spawnWreckageSmoke(vehicle.level(), OBB.toAABB(List.of(getLargestCube().obb())), 5);
@@ -235,20 +234,20 @@ public class RotatableUnit<T extends RotatableUnitData> extends PartUnit<T> {
     }
 
     @Override
-    public CompoundTag serializeNBT() {
-        CompoundTag tag = super.serializeNBT();
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
+        CompoundTag tag = super.serializeNBT(provider);
         tag.putFloat("xRot", this.xRot);
         tag.putFloat("yRot", this.yRot);
         return tag;
     }
 
     @Override
-    public void deserializeNBT(CompoundTag nbt) {
-        super.deserializeNBT(nbt);
-        this.xRot = nbt.getFloat("xRot");
+    public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
+        super.deserializeNBT(provider, nbt);
+        this.xRot = nbt.getFloatOr("xRot", 0F);
         this.xRotO = this.xRot;
         this.xAimRot = this.xRot;
-        this.yRot = nbt.getFloat("yRot");
+        this.yRot = nbt.getFloatOr("yRot", 0F);
         this.yRotO = this.yRot;
         this.yAimRot = this.yRot;
     }

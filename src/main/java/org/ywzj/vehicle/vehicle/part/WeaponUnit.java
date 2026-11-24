@@ -1,15 +1,15 @@
 package org.ywzj.vehicle.vehicle.part;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -18,10 +18,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -38,7 +37,6 @@ import org.ywzj.vehicle.custom.sync.SyncDataHolder;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleMissileWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
 import org.ywzj.vehicle.network.message.ServerVehicleFire;
 import org.ywzj.vehicle.network.message.ServerVehicleWarn;
@@ -111,6 +109,8 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     private int lockCoolingTick;
     private Vec3 worldAimVec = Vec3.ZERO;
     private Vec3 worldVec = Vec3.ZERO;
+    private float xAimRotTickDelta;
+    private float yAimRotTickDelta;
     // 第三人称准心样式
     public WeaponUnitData.CrosshairStyle crosshairStyle;
     // 是否仅渲染选中武器的部件模型
@@ -220,7 +220,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
             vehicle.playVehicleSound(AllSounds.SELECT_WEAPON.get(), true);
         }
         if (getOwner() instanceof Player player) {
-            (secondary ? getCurrentSecondaryWeapon() : getCurrentWeapon()).ifPresent(weapon -> player.displayClientMessage(Component.translatable("tips.use_weapon", weapon.getDisplayName()), true));
+            (secondary ? getCurrentSecondaryWeapon() : getCurrentWeapon()).ifPresent(weapon -> player.sendOverlayMessage(Component.translatable("tips.use_weapon", weapon.getDisplayName())));
         }
     }
 
@@ -230,7 +230,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                 multiWeapons.cycleSubWeapon(next);
                 vehicle.playVehicleSound(AllSounds.SELECT_WEAPON.get(), true);
                 if (getOwner() instanceof Player player) {
-                    player.displayClientMessage(Component.translatable("tips.use_weapon", multiWeapons.getDisplayName()), true);
+                    player.sendOverlayMessage(Component.translatable("tips.use_weapon", multiWeapons.getDisplayName()));
                 }
             }
         });
@@ -257,7 +257,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                     subWeaponUnit = weaponUnit;
                 }
                 List<AbstractVehicleWeapon<?>> multiWeapons = new ArrayList<>();
-                for (ResourceLocation id : weaponInfo.ids) {
+                for (Identifier id : weaponInfo.ids) {
                     VehicleWeaponIndex<?, ?> subIndex = CommonAssetsManager.vehicleWeaponManager().getIndex(id).orElse(null);
                     if (subIndex != null) {
                         String subSaveId = weaponInfo.saveId + "_" + id.toString().replace(':', '_');
@@ -380,8 +380,8 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void render(PoseStack pPoseStack, MultiBufferSource bufferSource, int pPackedLight, float partialTick) {
+    // 仅客户端使用。
+    public void render(PoseStack pPoseStack, GeometryBufferSource bufferSource, int pPackedLight, float partialTick) {
         weapons.forEach(weapon -> {
             AbstractVehicleWeapon<?> proxyWeapon = proxyWeapon(weapon);
             ClientAssetsManager.INSTANCE.getWeaponDisplay(proxyWeapon.getData().getWeaponId()).ifPresent(weaponDisplay -> {
@@ -392,7 +392,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                 if (!weaponModel.hasBakedModel()) {
                     return;
                 }
-                ResourceLocation texture = weaponDisplay.getTexture();
+                Identifier texture = weaponDisplay.getTexture();
                 if (texture == null) {
                     return;
                 }
@@ -423,10 +423,10 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                     {
                         Vec3 pivot = renderTransform.offset();
                         pPoseStack.translate(pivot.x(), pivot.y(), pivot.z());
-                        pPoseStack.mulPose(renderTransform.rotation());
+                        pPoseStack.rotate(renderTransform.rotation());
                         pPoseStack.translate(bolt.offset.x(), bolt.offset.y(), bolt.offset.z());
-                        pPoseStack.mulPose(Axis.YN.rotationDegrees(bolt.yRot));
-                        pPoseStack.mulPose(Axis.XP.rotationDegrees(bolt.xRot));
+                        pPoseStack.rotate(Axis.YN.rotationDegrees(bolt.yRot));
+                        pPoseStack.rotate(Axis.XP.rotationDegrees(bolt.xRot));
                         pPoseStack.translate(0, 0, bolt.barrelLength / 2);
                         weaponModel.renderToBuffer(pPoseStack, bufferSource, texture, vehicle.isDestroyed() ? 64 : pPackedLight);
                         weaponModel.renderSpecialBones(pPoseStack, bufferSource, vehicle.isDestroyed() ? 64 : pPackedLight, OverlayTexture.NO_OVERLAY);
@@ -438,8 +438,8 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void renderTips(GuiGraphics graphics) {
+    // 仅客户端使用。
+    public void renderTips(GuiGraphicsExtractor graphics) {
         if (!isInteractive() || weapons.isEmpty()) {
             return;
         }
@@ -462,6 +462,8 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
 
     @Override
     public void tick() {
+        float previousXAimRot = xAimRot;
+        float previousYAimRot = yAimRot;
         if (vehicle.level().isClientSide()) {
             tickFireControl();
         } else {
@@ -471,11 +473,13 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                 Entity radarLockedEntity = mainRadarUnit.getLockedEntity();
                 if (radarLockedEntity != null) {
                     ServerVehicleWarn packet = new ServerVehicleWarn(vehicle.getId(), radarLockedEntity.getId(), WarnType.RADAR_LOCK, mainRadarUnit.getRadarType());
-                    Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> radarLockedEntity), packet);
+                    PacketDistributor.sendToPlayersTrackingEntity(radarLockedEntity, packet);
                 }
             }
         }
         super.tick();
+        xAimRotTickDelta = Mth.wrapDegrees(xAimRot - previousXAimRot);
+        yAimRotTickDelta = Mth.wrapDegrees(yAimRot - previousYAimRot);
         indexedWeapons.forEach(AbstractVehicleWeapon::tick);
     }
 
@@ -574,7 +578,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         return super.getViewGroupRotation(group, partialTick);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickFireControl() {
         if (vehicle.getPassengers().isEmpty()) {
             return;
@@ -681,7 +685,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void tickHit() {
         weaponHitPosO = weaponHitPos;
         weaponHitPos = currentWeaponHitPosition();
@@ -693,14 +697,14 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
             if (player.getItemInHand(hand).getItem() == AllItems.MODDING_TOOL.get()) {
                 switchWeapon(false, true, true);
                 AbstractVehicleWeapon<?> weapon = getCurrentWeapon().get();
-                player.displayClientMessage(Component.translatable("tips.use_weapon", weapon.getDisplayName()), true);
+                player.sendOverlayMessage(Component.translatable("tips.use_weapon", weapon.getDisplayName()));
             }
             return false;
         }
         return true;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void fireControlLock() {
         if (!radarUnits.isEmpty()) {
             RadarUnit mainRadarUnit = getMainRadarUnit();
@@ -756,7 +760,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     /**
      * 导引头开关机
      */
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void toggleSeeker(Boolean on) {
         Optional<AbstractVehicleWeapon<?>> weaponOptional = getCurrentWeapon();
         if (weaponOptional.isPresent()) {
@@ -786,20 +790,22 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                 weaponBayUnit.setOn(true);
                 return;
             }
-            if (MinecraftForge.EVENT_BUS.post(new VehicleFireEvent.Pre(vehicle, weapon, operator))) {
+            VehicleFireEvent.Pre __fireEvent = new VehicleFireEvent.Pre(vehicle, weapon, operator);
+            NeoForge.EVENT_BUS.post(__fireEvent);
+            if (__fireEvent.isCanceled()) {
                 return;
             }
             if (weapon.shoot(aimContexts, operator)) {
-                MinecraftForge.EVENT_BUS.post(new VehicleFireEvent.Post(vehicle, weapon, operator));
+                NeoForge.EVENT_BUS.post(new VehicleFireEvent.Post(vehicle, weapon, operator));
                 int entityId = vehicle.getId();
                 int operatorId = operator == null ? -1 : operator.getId();
                 ServerVehicleFire packet = new ServerVehicleFire(entityId, operatorId, index, weapon.getIndex());
-                Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> vehicle), packet);
+                PacketDistributor.sendToPlayersTrackingEntity(vehicle, packet);
             }
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void toggleCurrentWeaponBay() {
         getCurrentWeapon().ifPresent(weapon -> {
             WeaponBayUnit weaponBayUnit = weaponBayUnits.get(weapon);
@@ -808,12 +814,12 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                 action.vehicleEntityId = vehicle.getId();
                 action.partUnitIndex = weaponBayUnit.getIndex();
                 action.togglePartUnitState = true;
-                Channel.CHANNEL.sendToServer(action);
+                ClientPacketDistributor.sendToServer(action);
             }
         });
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void onClientFire() {
         Optional<AbstractVehicleWeapon<?>> weaponOptional = getCurrentWeapon();
         WeaponUnit rootParentWeaponUnit = getRootParentWeaponUnit();
@@ -841,11 +847,14 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
                 if (vehicle.level().isClientSide()) {
                     ClientVehicleAction control = new ClientVehicleAction();
                     control.vehicleEntityId = vehicle.getId();
-                    control.partUnitIndex = index;
-                    control.xAimRot = rot.x;
-                    control.yAimRot = rot.y;
-                    Channel.CHANNEL.sendToServer(control);
-                }
+                  control.partUnitIndex = index;
+                  control.xAimRot = rot.x;
+                  control.yAimRot = rot.y;
+                  ClientPacketDistributor.sendToServer(control);
+              }
+              xAimRot = rot.x;
+              yAimRot = rot.y;
+              updateWorldAimVec();
             }
         }
         subWeaponUnits.forEach(weaponUnit -> weaponUnit.aim(worldPos));
@@ -1061,10 +1070,10 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
             if (group == structureGroup || group == xTurnGroup) {
                 Quaternionf rotation = new Quaternionf(group.baseRotation);
                 if (group == structureGroup) {
-                    rotation.mul(Axis.YN.rotationDegrees(yAimRot));
+                    rotation.mul(Axis.YN.rotationDegrees(yAimRot - (1 - partialTick) * yAimRotTickDelta));
                 }
                 if (group == xTurnGroup) {
-                    rotation.mul(Axis.XP.rotationDegrees(xAimRot));
+                    rotation.mul(Axis.XP.rotationDegrees(xAimRot - (1 - partialTick) * xAimRotTickDelta));
                 }
                 return rotation;
             }
@@ -1179,7 +1188,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
             action.vehicleEntityId = vehicle.getId();
             action.lockEntity = true;
             action.lockedEntityId = lockedEntity == null ? -1 : lockedEntity.getId();
-            Channel.CHANNEL.sendToServer(action);
+            ClientPacketDistributor.sendToServer(action);
         }
     }
 
@@ -1327,14 +1336,14 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     }
 
     @Override
-    public CompoundTag serializeNBT() {
-        CompoundTag tag = super.serializeNBT();
+    public CompoundTag serializeNBT(HolderLookup.Provider provider) {
+        CompoundTag tag = super.serializeNBT(provider);
         tag.putInt("CurrentWeaponIndex", currentWeaponIndex);
         CompoundTag weaponTag = new CompoundTag();
         this.indexedWeapons.forEach(weapon -> {
             String serializeId = weapon.getSerializeId();
             if (serializeId != null) {
-                CompoundTag weaponData = weapon.serializeNBT();
+                CompoundTag weaponData = weapon.serializeNBT(provider);
                 if (weaponData.isEmpty()) {
                     return;
                 }
@@ -1346,17 +1355,17 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     }
 
     @Override
-    public void deserializeNBT(CompoundTag nbt) {
-        super.deserializeNBT(nbt);
-        worldVec = worldVec();
-        worldAimVec = worldVec;
-        this.initWeapon(nbt.getInt("CurrentWeaponIndex"));
-        CompoundTag weaponTag = nbt.getCompound("WeaponTag");
+      public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
+          super.deserializeNBT(provider, nbt);
+          worldVec = worldVec();
+          worldAimVec = worldVec;
+          this.initWeapon(nbt.getIntOr("CurrentWeaponIndex", 0));
+        CompoundTag weaponTag = nbt.getCompoundOrEmpty("WeaponTag");
         this.indexedWeapons.forEach(weapon -> {
-            if (weaponTag.contains(weapon.getSerializeId(), Tag.TAG_COMPOUND)) {
+            if (weaponTag.contains(weapon.getSerializeId())) {
                 String serializeId = weapon.getSerializeId();
                 if (serializeId != null) {
-                    weapon.deserializeNBT(weaponTag.getCompound(serializeId));
+                    weapon.deserializeNBT(provider, weaponTag.getCompoundOrEmpty(serializeId));
                 }
             }
         });

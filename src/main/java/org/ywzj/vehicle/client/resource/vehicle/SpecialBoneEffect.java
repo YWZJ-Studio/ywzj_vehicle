@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * 特殊骨骼效果配置
@@ -19,7 +19,7 @@ public class SpecialBoneEffect {
      * 特效纹理路径
      */
     @SerializedName("texture")
-    public ResourceLocation texture;
+    public Identifier texture;
 
     /**
      * 特效类型（如 muzzle_flash）

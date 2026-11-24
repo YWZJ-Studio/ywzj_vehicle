@@ -1,25 +1,27 @@
 package org.ywzj.vehicle.client.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.render.Drawer;
-import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.joml.Matrix4f;
+import org.ywzj.vehicle.client.render.util.GuiModelPreview;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientDecorationAction;
 import org.ywzj.vehicle.util.AuiTextHelper;
 
@@ -28,10 +30,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-public class DecorationSelectScreen extends ApricityScreen {
+public class DecorationSelectScreen extends VehicleAuiScreen {
 
     private static final String TEMPLATE = "screens/decoration_select.html";
-    private final List<ResourceLocation> decorationDisplayIds;
+    private final List<Identifier> decorationDisplayIds;
     private final List<DecorationEntry> decorationEntries = new ArrayList<>();
     private Document document;
     private Element searchInput;
@@ -45,7 +47,7 @@ public class DecorationSelectScreen extends ApricityScreen {
     private Element closeButton;
     private String filter = "";
     private String appliedQuery;
-    private ResourceLocation selectedDisplayId;
+    private Identifier selectedDisplayId;
     private BaseDisplay selectedDisplay;
     private double previewZoom = 1.0;
     private double previewPanX;
@@ -58,7 +60,7 @@ public class DecorationSelectScreen extends ApricityScreen {
         this.decorationDisplayIds = ClientAssetsManager.INSTANCE.getDecorationDisplays().stream()
                 .map(BaseDisplay::getDisplayId)
                 .distinct()
-                .sorted(Comparator.comparing(ResourceLocation::toString))
+                .sorted(Comparator.comparing(Identifier::toString))
                 .toList();
         setPauseGame(false);
         setShowDefaultBackground(false);
@@ -86,6 +88,7 @@ public class DecorationSelectScreen extends ApricityScreen {
 
         buildDecorationCatalog();
         if (searchInput != null) {
+            searchInput.setAttribute("placeholder", Component.translatable("screen.search").getString());
             searchInput.setValue(filter);
             searchInput.addEventListener("input", event -> applyFilter(searchInput.getValue()));
             searchInput.addEventListener("change", event -> applyFilter(searchInput.getValue()));
@@ -99,10 +102,10 @@ public class DecorationSelectScreen extends ApricityScreen {
     }
 
     @Override
-    public void resize(Minecraft minecraft, int width, int height) {
+    public void resize(int width, int height) {
         appliedQuery = null;
         gridSlotSize = -1;
-        super.resize(minecraft, width, height);
+        super.resize(width, height);
         gridSlotSize = -1;
         updateGridSlotSize();
     }
@@ -118,7 +121,7 @@ public class DecorationSelectScreen extends ApricityScreen {
 
         decorationGrid.setTextContent("");
         decorationEntries.clear();
-        for (ResourceLocation displayId : decorationDisplayIds) {
+        for (Identifier displayId : decorationDisplayIds) {
             BaseDisplay display = ClientAssetsManager.INSTANCE.getDecorationDisplay(displayId).orElse(null);
             Element entry = document.createElement("button");
             entry.setClassName("decoration-entry");
@@ -170,7 +173,7 @@ public class DecorationSelectScreen extends ApricityScreen {
         clearSelection();
     }
 
-    private void selectDisplay(ResourceLocation displayId, boolean playSound) {
+    private void selectDisplay(Identifier displayId, boolean playSound) {
         BaseDisplay display = ClientAssetsManager.INSTANCE.getDecorationDisplay(displayId).orElse(null);
         if (display == null) {
             clearSelection();
@@ -192,7 +195,7 @@ public class DecorationSelectScreen extends ApricityScreen {
         ClientDecorationAction action = new ClientDecorationAction();
         action.action = ClientDecorationAction.Action.UPDATE_ITEM;
         action.displayId = displayId.toString();
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
         if (playSound) {
             Minecraft.getInstance().getSoundManager()
                     .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -298,10 +301,10 @@ public class DecorationSelectScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalScroll, double delta) {
         Bounds bounds = getBounds(previewAnchor);
         if (!hasPreviewModel() || bounds == null || !bounds.contains(mouseX, mouseY)) {
-            return super.mouseScrolled(mouseX, mouseY, delta);
+            return super.mouseScrolled(mouseX, mouseY, horizontalScroll, delta);
         }
 
         double oldZoom = previewZoom;
@@ -316,18 +319,22 @@ public class DecorationSelectScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         Bounds bounds = getBounds(previewAnchor);
-        if (button == 0 && hasPreviewModel() && bounds != null && bounds.contains(mouseX, mouseY)) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && hasPreviewModel() && bounds != null && bounds.contains(mouseX, mouseY)) {
             setPreviewDragging(true);
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (button == 0 && previewDragging) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && previewDragging) {
             previewPanX += dragX;
             previewPanY += dragY;
             Bounds bounds = getBounds(previewAnchor);
@@ -336,16 +343,18 @@ public class DecorationSelectScreen extends ApricityScreen {
             }
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && previewDragging) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && previewDragging) {
             setPreviewDragging(false);
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     private boolean hasPreviewModel() {
@@ -389,13 +398,13 @@ public class DecorationSelectScreen extends ApricityScreen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderFallbackThumbnails(graphics);
         renderDecorationPreview(graphics);
     }
 
-    private void renderFallbackThumbnails(GuiGraphics graphics) {
+    private void renderFallbackThumbnails(GuiGraphicsExtractor graphics) {
         Bounds gridBounds = getBounds(decorationGrid);
         if (gridBounds == null) {
             return;
@@ -404,30 +413,27 @@ public class DecorationSelectScreen extends ApricityScreen {
         graphics.enableScissor((int) Math.floor(gridBounds.left), (int) Math.floor(gridBounds.top),
                 (int) Math.ceil(gridBounds.right), (int) Math.ceil(gridBounds.bottom));
         try {
-            Lighting.setupForEntityInInventory();
-            for (DecorationEntry decorationEntry : decorationEntries) {
-                if (!decorationEntry.visible || !decorationEntry.rendersModel || decorationEntry.display == null) {
-                    continue;
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                for (DecorationEntry decorationEntry : decorationEntries) {
+                    if (!decorationEntry.visible || !decorationEntry.rendersModel || decorationEntry.display == null) {
+                        continue;
+                    }
+                    Bounds slotBounds = getBounds(decorationEntry.element);
+                    if (slotBounds == null || !slotBounds.intersects(gridBounds)) {
+                        continue;
+                    }
+                    double inset = Math.min(slotBounds.width(), slotBounds.height()) * 0.125;
+                    Bounds modelBounds = slotBounds.inset(inset);
+                    renderModel(poseStack, buffers, decorationEntry.display, modelBounds.centerX(), modelBounds.centerY(),
+                            Math.min(modelBounds.width(), modelBounds.height()), 0, 180);
                 }
-                Bounds slotBounds = getBounds(decorationEntry.element);
-                if (slotBounds == null || !slotBounds.intersects(gridBounds)) {
-                    continue;
-                }
-                double inset = Math.min(slotBounds.width(), slotBounds.height()) * 0.125;
-                Bounds modelBounds = slotBounds.inset(inset);
-                renderModel(graphics, decorationEntry.display, modelBounds.centerX(), modelBounds.centerY(),
-                        Math.min(modelBounds.width(), modelBounds.height()), 0, 180);
-            }
-            // Keep all thumbnails in one buffer batch. Flushing once per model made
-            // every drag event wait for the GPU dozens of times.
-            graphics.flush();
+            });
         } finally {
-            Lighting.setupFor3DItems();
             graphics.disableScissor();
         }
     }
 
-    private void renderDecorationPreview(GuiGraphics graphics) {
+    private void renderDecorationPreview(GuiGraphicsExtractor graphics) {
         if (!hasPreviewModel()) {
             return;
         }
@@ -443,38 +449,35 @@ public class DecorationSelectScreen extends ApricityScreen {
         graphics.enableScissor((int) Math.floor(bounds.left), (int) Math.floor(bounds.top),
                 (int) Math.ceil(bounds.right), (int) Math.ceil(bounds.bottom));
         try {
-            Lighting.setupForEntityInInventory();
-            renderModel(graphics, selectedDisplay, centerX, centerY, scale, 165, rotation);
-            graphics.flush();
+            GuiModelPreview.render(graphics, (poseStack, buffers) ->
+                    renderModel(poseStack, buffers, selectedDisplay, centerX, centerY, scale, 165, rotation));
         } finally {
-            Lighting.setupFor3DItems();
             graphics.disableScissor();
         }
     }
 
-    private void renderModel(GuiGraphics graphics, BaseDisplay display, double centerX, double centerY,
+    private void renderModel(PoseStack poseStack, GeometryBufferSource buffers, BaseDisplay display, double centerX, double centerY,
                              double scale, float xRotation, float yRotation) {
         VehicleBedrockModel model = display.getModel();
-        ResourceLocation texture = display.getTexture();
+        Identifier texture = display.getTexture();
         if (model == null || texture == null) {
             return;
         }
 
-        PoseStack poseStack = graphics.pose();
         poseStack.pushPose();
         try {
-            poseStack.translate((float) centerX, (float) centerY, 512);
+            poseStack.translate((float) centerX, (float) centerY, 0);
             if (xRotation != 0) {
-                poseStack.mulPose(Axis.XP.rotationDegrees(xRotation));
+                poseStack.rotate(Axis.XP.rotationDegrees(xRotation));
             }
-            poseStack.mulPose(Axis.YP.rotationDegrees(yRotation));
+            poseStack.rotate(Axis.YP.rotationDegrees(yRotation));
             if (xRotation == 0) {
-                poseStack.mulPose(Axis.ZP.rotationDegrees(180));
+                poseStack.rotate(Axis.ZP.rotationDegrees(180));
             }
-            poseStack.mulPoseMatrix(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
+            poseStack.mulPose(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
 
-            model.renderToBuffer(poseStack, graphics.bufferSource(), texture, 15728880);
-            model.renderSpecialBones(poseStack, graphics.bufferSource(), 15728880, OverlayTexture.NO_OVERLAY);
+            model.renderToBuffer(poseStack, buffers, texture, 15728880);
+            model.renderSpecialBones(poseStack, buffers, 15728880, OverlayTexture.NO_OVERLAY);
         } finally {
             poseStack.popPose();
         }
@@ -491,7 +494,7 @@ public class DecorationSelectScreen extends ApricityScreen {
     }
 
     private static final class DecorationEntry {
-        private final ResourceLocation displayId;
+        private final Identifier displayId;
         private final BaseDisplay display;
         private final Element element;
         private final Element thumbnail;
@@ -499,7 +502,7 @@ public class DecorationSelectScreen extends ApricityScreen {
         private final boolean rendersModel;
         private boolean visible = true;
 
-        private DecorationEntry(ResourceLocation displayId, BaseDisplay display, Element element,
+        private DecorationEntry(Identifier displayId, BaseDisplay display, Element element,
                                 Element thumbnail, Element texture, boolean rendersModel) {
             this.displayId = displayId;
             this.display = display;

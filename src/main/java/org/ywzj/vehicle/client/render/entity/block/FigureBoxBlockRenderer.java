@@ -1,29 +1,27 @@
 package org.ywzj.vehicle.client.render.entity.block;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.ywzj.vehicle.blockentity.FigureBoxBlockEntity;
+import org.ywzj.vehicle.client.render.RenderScene;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 
-public class FigureBoxBlockRenderer implements BlockEntityRenderer<FigureBoxBlockEntity> {
+public class FigureBoxBlockRenderer extends ModelBlockEntityRenderer<FigureBoxBlockEntity> {
 
     public FigureBoxBlockRenderer(BlockEntityRendererProvider.Context context) {}
 
     @Override
-    public void render(FigureBoxBlockEntity figureBoxBlockEntity, float partialTicks, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+    public void render(FigureBoxBlockEntity figureBoxBlockEntity, float partialTicks, PoseStack poseStack, GeometryBufferSource bufferSource, int packedLight, int packedOverlay) {
         Level level = Minecraft.getInstance().level;
         if (level == null) {
             return;
@@ -34,9 +32,10 @@ public class FigureBoxBlockRenderer implements BlockEntityRenderer<FigureBoxBloc
         renderEntity(poseStack, figureBoxBlockEntity, bufferSource, packedLight);
     }
 
-    public static void renderEntity(PoseStack poseStack, FigureBoxBlockEntity figureBoxBlockEntity, MultiBufferSource bufferSource, int packedLight) {
+    public static void renderEntity(PoseStack poseStack, FigureBoxBlockEntity figureBoxBlockEntity, GeometryBufferSource bufferSource, int packedLight) {
         Entity entity = figureBoxBlockEntity.getEntity();
-        entity.moveTo(figureBoxBlockEntity.getBlockPos().getX() + 0.5,
+        if (entity == null) return;
+        entity.snapTo(figureBoxBlockEntity.getBlockPos().getX() + 0.5,
                 figureBoxBlockEntity.getBlockPos().getY(),
                 figureBoxBlockEntity.getBlockPos().getZ() + 0.5,
                 0, 0);
@@ -53,17 +52,15 @@ public class FigureBoxBlockRenderer implements BlockEntityRenderer<FigureBoxBloc
             scale *= figureBoxBlockEntity.scale;
             poseStack.translate(figureBoxBlockEntity.xShift, figureBoxBlockEntity.yShift, figureBoxBlockEntity.zShift);
             poseStack.scale(scale, scale, scale);
-            poseStack.mulPose(Axis.YP.rotationDegrees(figureBoxBlockEntity.yRot));
-            poseStack.mulPose(Axis.XP.rotationDegrees(figureBoxBlockEntity.xRot));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(figureBoxBlockEntity.zRot));
+            poseStack.rotate(Axis.YP.rotationDegrees(figureBoxBlockEntity.yRot));
+            poseStack.rotate(Axis.XP.rotationDegrees(figureBoxBlockEntity.xRot));
+            poseStack.rotate(Axis.ZP.rotationDegrees(figureBoxBlockEntity.zRot));
             EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
             if (entity instanceof ItemEntity itemEntity) {
                 ItemStack itemStack = itemEntity.getItem();
-                ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
-                BakedModel bakedmodel = itemRenderer.getModel(itemStack, entity.level(), null, entity.getId());
-                itemRenderer.render(itemEntity.getItem(), ItemDisplayContext.GROUND, false, poseStack, bufferSource, packedLight, OverlayTexture.NO_OVERLAY, bakedmodel);
+                RenderScene.item(poseStack, bufferSource, itemStack, ItemDisplayContext.GROUND, entity, packedLight, OverlayTexture.NO_OVERLAY);
             } else {
-                dispatcher.render(entity, 0.0, 0.0, 0.0, 0, 0, poseStack, bufferSource, packedLight);
+                RenderScene.entity(poseStack, bufferSource, entity, 0, packedLight);
             }
         }
         poseStack.popPose();

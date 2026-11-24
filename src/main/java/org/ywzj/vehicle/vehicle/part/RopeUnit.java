@@ -1,18 +1,17 @@
 package org.ywzj.vehicle.vehicle.part;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import org.joml.Math;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -27,7 +26,7 @@ import java.util.List;
 
 public class RopeUnit extends PartUnit<RopeUnitData> {
 
-    private static final ResourceLocation ROPE_TEXTURE = YwzjVehicle.resourceLocation("minecraft:textures/block/chain.png");
+    private static final Identifier ROPE_TEXTURE = YwzjVehicle.resourceLocation("minecraft:textures/block/iron_chain.png");
     private static final float ROPE_WIDTH = 2.5f / 16f;
     private static final float CHAIN_U_STEP = 3f / 16f;
     private static final double PART_LENGTH = 1;
@@ -174,8 +173,8 @@ public class RopeUnit extends PartUnit<RopeUnitData> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, float partialTick) {
+    // 仅客户端使用。
+    public void render(PoseStack poseStack, GeometryBufferSource bufferSource, int packedLight, float partialTick) {
         if (ropeNodes.size() < 2) {
             return;
         }
@@ -185,16 +184,16 @@ public class RopeUnit extends PartUnit<RopeUnitData> {
                 Mth.lerp(partialTick, vehicle.zo, vehicle.getZ())
         );
         Quaternionf vehicleRotation = new Quaternionf()
-                .rotateY(org.joml.Math.toRadians(-vehicle.yRotO))
-                .rotateX(org.joml.Math.toRadians(vehicle.xRotO))
-                .rotateZ(org.joml.Math.toRadians(vehicle.zRotO))
+                .rotateY(Math.toRadians(-vehicle.yRotO))
+                .rotateX(Math.toRadians(vehicle.xRotO))
+                .rotateZ(Math.toRadians(vehicle.zRotO))
                 .slerp(vehicle.rotYXZ(), partialTick);
         Quaternionf inverseVehicleRotation = new Quaternionf(vehicleRotation).conjugate();
         Vector3f lookRight = new Vector3f(1, 0, 0)
-                .rotate(Minecraft.getInstance().gameRenderer.getMainCamera().rotation());
+                .rotate(Minecraft.getInstance().gameRenderer.mainCamera().rotation());
         inverseVehicleRotation.transform(lookRight);
 
-        VertexConsumer builder = bufferSource.getBuffer(RenderType.entityCutoutNoCull(ROPE_TEXTURE));
+        VertexConsumer builder = bufferSource.getBuffer(RenderTypes.entityCutout(ROPE_TEXTURE));
         poseStack.pushPose();
         Matrix4f matrix = poseStack.last().pose();
         for (int i = 0; i < ropeNodes.size() - 1; i++) {
@@ -205,7 +204,7 @@ public class RopeUnit extends PartUnit<RopeUnitData> {
         poseStack.popPose();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private Vec3 interpolatedLocalPosition(RopeNode node, float partialTick, Vec3 renderVehiclePosition,
                                            Quaternionf inverseVehicleRotation) {
         Vec3 worldPosition = new Vec3(
@@ -218,7 +217,7 @@ public class RopeUnit extends PartUnit<RopeUnitData> {
         return new Vec3(centered).add(vehicle.centerOffset);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected static void renderSegment(VertexConsumer builder, Matrix4f matrix, Vec3 p1, Vec3 p2,
                                       Vector3f lookRight, int packedLight) {
         Vec3 segmentAxis = p2.subtract(p1);
@@ -241,7 +240,7 @@ public class RopeUnit extends PartUnit<RopeUnitData> {
         renderPlane(builder, matrix, p1, p2, crossSide.scale(halfWidth), CHAIN_U_STEP, CHAIN_U_STEP * 2, packedLight);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private static void renderPlane(VertexConsumer builder, Matrix4f matrix, Vec3 p1, Vec3 p2,
                                     Vec3 offset, float uMin, float uMax, int packedLight) {
         addVertex(builder, matrix, p1.subtract(offset), uMin, 0, packedLight);
@@ -250,16 +249,15 @@ public class RopeUnit extends PartUnit<RopeUnitData> {
         addVertex(builder, matrix, p2.subtract(offset), uMin, 1, packedLight);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private static void addVertex(VertexConsumer builder, Matrix4f matrix, Vec3 position,
                                   float u, float v, int light) {
-        builder.vertex(matrix, (float) position.x, (float) position.y, (float) position.z)
-                .color(255, 255, 255, 255)
-                .uv(u, v)
-                .overlayCoords(OverlayTexture.NO_OVERLAY)
-                .uv2(light)
-                .normal(0, 1, 0)
-                .endVertex();
+        builder.addVertex(matrix, (float) position.x, (float) position.y, (float) position.z)
+                .setColor(255, 255, 255, 255)
+                .setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(light)
+                .setNormal(0, 1, 0);
     }
 
     public static class RopeNode {

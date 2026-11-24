@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.custom.part.data;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.vehicle.pojo.DefenseStats;
 import org.ywzj.vehicle.vehicle.pojo.PassengerPose;
@@ -63,7 +63,7 @@ public class PartUnitPojo {
     public boolean renderModel = false;
 
     @SerializedName("display_id")
-    public ResourceLocation displayId;
+    public Identifier displayId;
 
     @SerializedName("display_offset")
     public Vec3 displayOffset;

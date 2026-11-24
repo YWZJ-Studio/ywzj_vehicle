@@ -4,7 +4,7 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.common.BoneIndexProvider;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockModelPOJO;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakerOptions;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.YwzjVehicle;
@@ -20,20 +20,20 @@ import java.util.*;
  */
 public class BaseDisplay {
 
-    protected ResourceLocation displayId;
-    protected ResourceLocation displayGroup;
-    protected ResourceLocation modelPath;
+    protected Identifier displayId;
+    protected Identifier displayGroup;
+    protected Identifier modelPath;
     protected BedrockModelPOJO modelPojo;
     protected VehicleBedrockModel model;
-    protected ResourceLocation texture;
-    protected ResourceLocation slotTexture;
+    protected Identifier texture;
+    protected Identifier slotTexture;
     protected Map<String, BedrockAnimation> animations = Map.of();
-    protected ResourceLocation animationControllerPath;
+    protected Identifier animationControllerPath;
     protected Map<String, SoundEvent> soundEvents = new HashMap<>();
     protected String description;
     protected String tabName;
     protected int tabIndex;
-    protected ResourceLocation tabIcon;
+    protected Identifier tabIcon;
     protected List<SpecialBoneEffect> specialBoneEffects = new ArrayList<>();
     protected BakerOptions bakerOptions;
 
@@ -157,19 +157,19 @@ public class BaseDisplay {
         }
     }
 
-    public ResourceLocation getDisplayId() {
+    public Identifier getDisplayId() {
         return displayId;
     }
 
-    public void setDisplayId(ResourceLocation displayId) {
+    public void setDisplayId(Identifier displayId) {
         this.displayId = displayId;
     }
 
-    public ResourceLocation getDisplayGroup() {
+    public Identifier getDisplayGroup() {
         return displayGroup != null ? displayGroup : modelPath;
     }
 
-    public ResourceLocation getModelPath() {
+    public Identifier getModelPath() {
         return modelPath;
     }
 
@@ -177,11 +177,11 @@ public class BaseDisplay {
         return modelPojo;
     }
 
-    public ResourceLocation getTexture() {
+    public Identifier getTexture() {
         return texture;
     }
 
-    public ResourceLocation getSlotTexture() {
+    public Identifier getSlotTexture() {
         return slotTexture;
     }
 
@@ -193,7 +193,7 @@ public class BaseDisplay {
         return animations;
     }
 
-    public ResourceLocation getAnimationControllerPath() {
+    public Identifier getAnimationControllerPath() {
         return animationControllerPath;
     }
 
@@ -213,7 +213,7 @@ public class BaseDisplay {
         return tabIndex;
     }
 
-    public ResourceLocation getTabIcon() {
+    public Identifier getTabIcon() {
         return tabIcon;
     }
 

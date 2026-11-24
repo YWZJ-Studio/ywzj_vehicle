@@ -2,13 +2,13 @@ package org.ywzj.vehicle.all;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
@@ -25,7 +25,7 @@ public class AllTabs {
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, YwzjVehicle.MOD_ID);
     public static final List<Supplier<? extends ItemLike>> MISC_ITEMS = new ArrayList<>();
 
-    public static final RegistryObject<CreativeModeTab> TAB_MISC = TABS.register("tab_misc", () ->
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB_MISC = TABS.register("tab_misc", () ->
             CreativeModeTab
                     .builder()
                     .title(Component.translatable("tab.misc"))
@@ -35,7 +35,7 @@ public class AllTabs {
                     .build());
 
     private static void addVehicleTab(String name, Component title, Supplier<ItemStack> iconSupplier,
-                                      String namespace, Predicate<ResourceLocation> filter) {
+                                      String namespace, Predicate<Identifier> filter) {
         TABS.register(name, () ->
                 CreativeModeTab
                         .builder()
@@ -61,8 +61,8 @@ public class AllTabs {
         var displays = VehiclePackLoader.INSTANCE.scanVehicleDisplayDefinitions();
         VehiclePackLoader.INSTANCE.getVehiclePacks().forEach(vehiclePack -> {
             String namespace = vehiclePack.meta().getNamespace();
-            ResourceLocation defaultIcon = YwzjVehicle.resourceLocation(namespace + ":textures/tab.png");
-            Map<String, ResourceLocation> groups = new TreeMap<>();
+            Identifier defaultIcon = YwzjVehicle.resourceLocation(namespace + ":textures/tab.png");
+            Map<String, Identifier> groups = new TreeMap<>();
             displays.entrySet().stream()
                     .filter(entry -> entry.getKey().getNamespace().equals(namespace))
                     .sorted(Map.Entry.comparingByKey())
@@ -88,7 +88,7 @@ public class AllTabs {
         TABS.register(eventBus);
     }
 
-    private static String getTabName(ResourceLocation vehicleId) {
+    private static String getTabName(Identifier vehicleId) {
         return ClientAssetsManager.INSTANCE.getVehicleDisplay(vehicleId)
                 .map(BaseDisplay::getTabName)
                 .orElse("");

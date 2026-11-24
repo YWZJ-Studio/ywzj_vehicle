@@ -9,8 +9,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
@@ -21,15 +19,16 @@ import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.TrackedVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.util.ParticleUtil;
+import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
 import java.util.List;
 import java.util.Optional;
 
-public class TrackedVehicle extends AbstractVehicle
-        implements IAnimationEntity<TrackedVehicle, TrackedVehicleContext> {
+public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<TrackedVehicle, TrackedVehicleContext> {
 
     public static final EntityDataAccessor<Float> FORWARD_SPEED = SynchedEntityData.defineId(TrackedVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> TURN_SPEED = SynchedEntityData.defineId(TrackedVehicle.class, EntityDataSerializers.FLOAT);
@@ -84,10 +83,10 @@ public class TrackedVehicle extends AbstractVehicle
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(FORWARD_SPEED, 0f);
-        this.entityData.define(TURN_SPEED, 0f);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(FORWARD_SPEED, 0f);
+        builder.define(TURN_SPEED, 0f);
     }
 
     @Override
@@ -150,7 +149,15 @@ public class TrackedVehicle extends AbstractVehicle
         // 水平转向
         double horizontalSpeed = velocity.dot(horizontalDirection);
         horizontalDirection = VectorUtil.rotToVec(0, getYRot());
-        setDeltaMovement(horizontalDirection.x * horizontalSpeed, velocity.y, horizontalDirection.z * horizontalSpeed);
+        velocity = new Vec3(horizontalDirection.x * horizontalSpeed, velocity.y, horizontalDirection.z * horizontalSpeed);
+        // 摩擦力补偿
+        if (throttle != 0 && powerScale > 0 && onGround() && horizontalSpeed != 0) {
+            Vec3 frictionVelocity = getSuspensionUnits().stream().anyMatch(SuspensionUnit::isGrounded)
+                    ? new Vec3(velocity.x, 0, velocity.z) : velocity;
+            velocity = velocity.add(frictionVelocity.normalize().scale(PhysicsHelper.accelerationPerTick(
+                    physicsEngine.physicsInfo.friction, physicsEngine.physicsInfo.mass)));
+        }
+        setDeltaMovement(velocity);
         entityData.set(FORWARD_SPEED, forwardSpeed);
         entityData.set(TURN_SPEED, turnSpeed);
         return Vec3.ZERO;
@@ -181,7 +188,7 @@ public class TrackedVehicle extends AbstractVehicle
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         super.tickSound();
         Vec3 forwardDirection = new Vec3(axes()[2]);
@@ -249,7 +256,7 @@ public class TrackedVehicle extends AbstractVehicle
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         super.tickParticle();
         // 履带印
@@ -292,12 +299,12 @@ public class TrackedVehicle extends AbstractVehicle
      * 获取履带动画实例
      */
     @Nullable
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public TrackAnimationInstance getTrackAnimationInstance() {
         return trackAnimationInstance;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void setTrackAnimationInstance(TrackAnimationInstance trackAnimationInstance) {
         this.trackAnimationInstance = trackAnimationInstance;
     }

@@ -2,16 +2,14 @@ package org.ywzj.vehicle.vehicle.part;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.maydaymemory.mae.control.runner.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
@@ -90,15 +88,15 @@ public class AfterburnerUnit extends SwitchableUnit<PartUnitData> {
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void render(PoseStack pPoseStack, MultiBufferSource bufferSource, int pPackedLight, float partialTick) {
+    // 仅客户端使用。
+    public void render(PoseStack pPoseStack, GeometryBufferSource bufferSource, int pPackedLight, float partialTick) {
         FixedWingVehicleDisplay display = getFixedWingDisplay();
         if (display == null) {
             return;
         }
         VehicleBedrockModel afterburnerModel = display.getAfterburnerModel();
         Map<String, BedrockAnimation> animMap = display.getAfterburnerAnimations();
-        ResourceLocation texture = display.getAfterburnerTexture();
+        Identifier texture = display.getAfterburnerTexture();
         if (afterburnerModel == null || animMap == null || texture == null) {
             return;
         }
@@ -112,10 +110,10 @@ public class AfterburnerUnit extends SwitchableUnit<PartUnitData> {
         {
             pPoseStack.translate(afterburnerOffset.x, afterburnerOffset.y, afterburnerOffset.z);
             pPoseStack.scale(scale, scale, scale);
-            pPoseStack.mulPose(Axis.YP.rotationDegrees(yRot));
-            pPoseStack.mulPose(Axis.XP.rotationDegrees(xRot));
+            pPoseStack.rotate(Axis.YP.rotationDegrees(yRot));
+            pPoseStack.rotate(Axis.XP.rotationDegrees(xRot));
             afterburnerModel.renderToBuffer(pPoseStack, bufferSource,
-                    RenderType.entityTranslucent(texture),
+                    RenderTypes.entityTranslucent(texture),
                     BedrockModelRenderTypes.polyMeshCutout(texture),
                     pPackedLight,
                     OverlayTexture.pack(0f, false));

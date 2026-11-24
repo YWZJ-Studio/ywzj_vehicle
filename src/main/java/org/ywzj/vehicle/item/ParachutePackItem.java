@@ -1,42 +1,42 @@
 package org.ywzj.vehicle.item;
 
-import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeoArmorRendererV2;
-import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.tree.TreeBedrockModel;
-import com.github.mcmodderanchor.simplebedrockmodel.v2.resource.BedrockModelResources;
-import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterial;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.equipment.EquipmentAssets;
+import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
-import net.minecraftforge.event.AnvilUpdateEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.jetbrains.annotations.NotNull;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.entity.misc.ParagliderCanopy;
-import org.ywzj.vehicle.resource.ParachuteModels;
 
 import java.util.function.Consumer;
 
-@Mod.EventBusSubscriber(modid = YwzjVehicle.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
-public class ParachutePackItem extends ArmorItem {
+@EventBusSubscriber
+public class ParachutePackItem extends Item {
 
     private static final String OPEN_TAG = "ParachutePackOpen";
     private static final String CANOPY_ID_TAG = "ParachutePackCanopyId";
@@ -46,8 +46,11 @@ public class ParachutePackItem extends ArmorItem {
     private static final double MAX_HORIZONTAL_SPEED = 0.6;
     private static final double INERTIA = 0.1;
 
-    public ParachutePackItem(Type type, Properties properties) {
-        super(ParachutePackArmorMaterial.INSTANCE, type, properties);
+    public ParachutePackItem(Properties properties) {
+        super(properties.component(DataComponents.EQUIPPABLE, Equippable.builder(EquipmentSlot.CHEST)
+                .setEquipSound(SoundEvents.ARMOR_EQUIP_LEATHER)
+                .setAsset(ResourceKey.create(EquipmentAssets.ROOT_ID, YwzjVehicle.modLocation("parachute_pack")))
+                .setDamageOnHurt(false).build()).repairable(ItemTags.WOOL));
     }
 
     public static boolean canOpen(LivingEntity entity) {
@@ -67,16 +70,22 @@ public class ParachutePackItem extends ArmorItem {
 
     @Nullable
     public static ParagliderCanopy open(LivingEntity entity) {
-        if (entity.level().isClientSide || !canOpen(entity)) {
+        if (entity.level().isClientSide() || !canOpen(entity)) {
             return null;
         }
         ItemStack stack = entity.getItemBySlot(EquipmentSlot.CHEST);
         ParagliderCanopy canopy = new ParagliderCanopy(AllEntities.PARAGLIDER_CANOPY.get(), entity.level());
         canopy.equipWithPack(entity);
-        CompoundTag tag = stack.getOrCreateTag();
+        CompoundTag tag = getCustomData(stack);
         tag.putBoolean(OPEN_TAG, true);
         tag.putInt(CANOPY_ID_TAG, canopy.getId());
+        setCustomData(stack, tag);
         stack.setDamageValue(1);
+        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.builder()
+                .add(NeoForgeMod.GLIDING_FLIGHT,
+                        new AttributeModifier(YwzjVehicle.modLocation("parachute_glide"), 1,
+                                Operation.ADD_VALUE),
+                        EquipmentSlotGroup.CHEST).build());
         if (entity instanceof ServerPlayer player) {
             player.startFallFlying();
         }
@@ -86,31 +95,16 @@ public class ParachutePackItem extends ArmorItem {
     }
 
     public static boolean isOpen(ItemStack stack) {
-        return stack.hasTag() && stack.getTag().getBoolean(OPEN_TAG);
+        return getCustomData(stack).getBooleanOr(OPEN_TAG, false);
     }
 
     @Override
-    public boolean canElytraFly(ItemStack stack, LivingEntity entity) {
-        return isOpen(stack);
-    }
-
-    @Override
-    public boolean elytraFlightTick(ItemStack stack, LivingEntity entity, int flightTicks) {
-        return isOpen(stack);
-    }
-
-    @Override
-    public <T extends LivingEntity> int damageItem(ItemStack stack, int amount, T entity, Consumer<T> onBroken) {
+    public <T extends LivingEntity> int damageItem(ItemStack stack, int amount, @Nullable T entity, Consumer<ItemStack> onBroken) {
         return 0;
     }
 
     @Override
-    public boolean isValidRepairItem(ItemStack stack, ItemStack repairCandidate) {
-        return repairCandidate.is(ItemTags.WOOL);
-    }
-
-    @Override
-    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean selected) {
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity entity, EquipmentSlot slot) {
         if (!(entity instanceof ServerPlayer player)) {
             return;
         }
@@ -137,20 +131,22 @@ public class ParachutePackItem extends ArmorItem {
         Vec3 target = horizontalLook.scale(horizontalSpeed).add(0, verticalSpeed, 0);
         player.setDeltaMovement(movement.scale(1 - INERTIA).add(target.scale(INERTIA)));
         player.fallDistance = 0;
-        player.hurtMarked = true;
+        player.needsSync = true;
     }
 
     public static void close(ItemStack stack, LivingEntity player, boolean landed) {
-        if (player.level().isClientSide || !isOpen(stack)) {
+        if (player.level().isClientSide() || !isOpen(stack)) {
             return;
         }
-        CompoundTag tag = stack.getOrCreateTag();
-        Entity canopy = player.level().getEntity(tag.getInt(CANOPY_ID_TAG));
+        CompoundTag tag = getCustomData(stack);
+        Entity canopy = player.level().getEntity(tag.getIntOr(CANOPY_ID_TAG, 0));
         if (canopy instanceof ParagliderCanopy paragliderCanopy) {
             paragliderCanopy.fallThenDiscard();
         }
+        stack.remove(DataComponents.ATTRIBUTE_MODIFIERS);
         tag.remove(OPEN_TAG);
         tag.remove(CANOPY_ID_TAG);
+        setCustomData(stack, tag);
         if (landed) {
             player.fallDistance = 0;
             player.level().playSound(null, player, AllSounds.PARACHUTE_DOWN.get(), SoundSource.PLAYERS, 3F, 1F);
@@ -165,84 +161,21 @@ public class ParachutePackItem extends ArmorItem {
         }
         ItemStack repaired = parachutePack.copy();
         repaired.setDamageValue(0);
-        if (repaired.hasTag()) {
-            repaired.getTag().remove(OPEN_TAG);
-            repaired.getTag().remove(CANOPY_ID_TAG);
-        }
+        CompoundTag tag = getCustomData(repaired);
+        tag.remove(OPEN_TAG);
+        tag.remove(CANOPY_ID_TAG);
+        setCustomData(repaired, tag);
         event.setOutput(repaired);
         event.setMaterialCost(1);
-        event.setCost(1);
+        event.setXpCost(1);
     }
 
-    @Override
-    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        consumer.accept(new IClientItemExtensions() {
-
-            private GeoArmorRendererV2 renderer;
-
-            @Override
-            public @NotNull HumanoidModel<?> getHumanoidArmorModel(LivingEntity livingEntity, ItemStack itemStack,
-                                                                    EquipmentSlot equipmentSlot, HumanoidModel<?> original) {
-                if (renderer == null) {
-                    TreeBedrockModel model = BedrockModelResources.getInstance().getTreeModel(ParachuteModels.PARACHUTE_PACK);
-                    renderer = new GeoArmorRendererV2(model, EquipmentSlot.CHEST, ParachuteModels.PARACHUTE_PACK_TEXTURE);
-                }
-                renderer.preparePose(livingEntity, itemStack, equipmentSlot, original);
-                return renderer;
-            }
-
-        });
+    private static CompoundTag getCustomData(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }
 
-    @Override
-    public @Nullable String getArmorTexture(ItemStack stack, Entity entity, EquipmentSlot slot, String type) {
-        return ParachuteModels.PARACHUTE_PACK_TEXTURE.toString();
-    }
-
-}
-
-enum ParachutePackArmorMaterial implements ArmorMaterial {
-
-    INSTANCE;
-
-    @Override
-    public int getDurabilityForType(ArmorItem.Type type) {
-        return 1;
-    }
-
-    @Override
-    public int getDefenseForType(ArmorItem.Type type) {
-        return 0;
-    }
-
-    @Override
-    public int getEnchantmentValue() {
-        return 0;
-    }
-
-    @Override
-    public @NotNull SoundEvent getEquipSound() {
-        return SoundEvents.ARMOR_EQUIP_LEATHER;
-    }
-
-    @Override
-    public @NotNull Ingredient getRepairIngredient() {
-        return Ingredient.of(ItemTags.WOOL);
-    }
-
-    @Override
-    public @NotNull String getName() {
-        return "ywzj_vehicle:parachute_pack";
-    }
-
-    @Override
-    public float getToughness() {
-        return 0;
-    }
-
-    @Override
-    public float getKnockbackResistance() {
-        return 0;
+    private static void setCustomData(ItemStack stack, CompoundTag tag) {
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
     }
 
 }

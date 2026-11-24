@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.List;
 import java.util.Map;
@@ -12,28 +12,28 @@ import java.util.Map;
 public class BaseDisplayPojo {
 
     @SerializedName("display_group")
-    public ResourceLocation displayGroup;
+    public Identifier displayGroup;
 
     @SerializedName("model")
-    public ResourceLocation model;
+    public Identifier model;
 
     @SerializedName("texture")
-    public ResourceLocation texture;
+    public Identifier texture;
 
     @SerializedName("slot_texture")
-    public ResourceLocation slotTexture;
+    public Identifier slotTexture;
 
     @SerializedName("animations")
-    public ResourceLocation animations;
+    public Identifier animations;
 
     @SerializedName("animation_controller")
-    public ResourceLocation animationController;
+    public Identifier animationController;
 
     @SerializedName("special_bone_effects")
     public List<SpecialBoneEffect> specialBoneEffects;
 
     @SerializedName("sounds")
-    public Map<String, ResourceLocation> sounds;
+    public Map<String, Identifier> sounds;
 
     @SerializedName("description")
     public String description;
@@ -45,6 +45,6 @@ public class BaseDisplayPojo {
     public int tabIndex;
 
     @SerializedName("tab_icon")
-    public ResourceLocation tabIcon;
+    public Identifier tabIcon;
 
 }

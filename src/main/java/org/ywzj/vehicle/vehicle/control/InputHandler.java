@@ -5,20 +5,18 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec2;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import org.lwjgl.glfw.GLFW;
-import org.ywzj.vehicle.YwzjVehicle;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
 import org.ywzj.vehicle.entity.vehicle.RotaryWingVehicle;
 import org.ywzj.vehicle.item.ParachutePackItem;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.*;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
@@ -31,7 +29,7 @@ import org.ywzj.vehicle.vehicle.weapon.VehicleGrenade;
 
 import static org.ywzj.vehicle.all.AllKeys.*;
 
-@Mod.EventBusSubscriber(value = Dist.CLIENT, modid = YwzjVehicle.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
+@EventBusSubscriber(value = Dist.CLIENT)
 public class InputHandler {
 
     public static boolean freeCamera;
@@ -43,7 +41,7 @@ public class InputHandler {
 
     @SubscribeEvent
     public static void onKey(InputEvent.Key event) {
-        handleVehicleAction(event.getKey(), event.getScanCode(), event.getAction());
+        handleVehicleAction(event.getKey(), 1, event.getAction());
     }
 
     @SubscribeEvent
@@ -53,17 +51,17 @@ public class InputHandler {
     }
 
     private static boolean matchesKey(KeyMapping mapping, int key, int scanCode) {
-        return mapping.matches(key, scanCode) || mapping.matchesMouse(key);
+        return mapping.matches((scanCode == 0 ? InputConstants.Type.MOUSE : InputConstants.Type.KEYBOARD).getOrCreate(key));
     }
 
     private static void handleVehicleAction(int key, int scanCode, int action) {
         var mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || player.isSpectator() || mc.gameMode == null || mc.screen != null) {
+        if (player == null || player.isSpectator() || mc.gameMode == null || mc.gui.screen() != null) {
             return;
         }
         LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
-        if (action == GLFW.GLFW_PRESS) {
+        if (action == 1) {
             if (instance.onVehicle()) {
                 AbstractVehicle vehicle = instance.vehicle;
                 WeaponUnit weaponUnit = instance.getWeaponUnit();
@@ -103,7 +101,7 @@ public class InputHandler {
                     }
                 } else if (matchesKey(SECONDARY_WEAPON_SWITCH, key, scanCode)) {
                     if (weaponUnit != null) {
-                        Channel.CHANNEL.sendToServer(new ClientVehicleSwitchWeapon(vehicle.getId(), ClientVehicleSwitchWeapon.WeaponSwitchType.SECONDARY, true));
+                        ClientPacketDistributor.sendToServer(new ClientVehicleSwitchWeapon(vehicle.getId(), ClientVehicleSwitchWeapon.WeaponSwitchType.SECONDARY, true));
                     }
                 } else if (matchesKey(DECOY_FLARE_LAUNCH, key, scanCode)) {
                     if (weaponUnit != null) {
@@ -137,15 +135,15 @@ public class InputHandler {
                     }
                 } else if (matchesKey(MULTI_WEAPON_SWITCH, key, scanCode)) {
                     if (weaponUnit != null) {
-                        Channel.CHANNEL.sendToServer(new ClientVehicleSwitchWeapon(vehicle.getId(), ClientVehicleSwitchWeapon.WeaponSwitchType.MULTI, true));
+                        ClientPacketDistributor.sendToServer(new ClientVehicleSwitchWeapon(vehicle.getId(), ClientVehicleSwitchWeapon.WeaponSwitchType.MULTI, true));
                     }
                 }
             } else {
                 if (matchesKey(OPEN_PARACHUTE, key, scanCode) && ParachutePackItem.canOpen(player)) {
-                    Channel.CHANNEL.sendToServer(new ClientOpenParachute());
+                    ClientPacketDistributor.sendToServer(new ClientOpenParachute());
                 }
             }
-        } else if (action == GLFW.GLFW_RELEASE) {
+        } else if (action == 0) {
             if (instance.onVehicle()) {
                 if (matchesKey(FREE_CAMERA, key, scanCode)) {
                     instance.playerLerpXRot = playerXRotO;
@@ -159,7 +157,7 @@ public class InputHandler {
     private static void handleMagnificationChange() {
         var mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || player.isSpectator() || mc.gameMode == null || mc.screen != null) {
+        if (player == null || player.isSpectator() || mc.gameMode == null || mc.gui.screen() != null) {
             return;
         }
         LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
@@ -178,11 +176,10 @@ public class InputHandler {
     }
 
     @SubscribeEvent
-    public static void checkKey(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+    public static void checkKey(ClientTickEvent.Pre event) {
         var mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || player.isSpectator() || mc.gameMode == null || mc.screen != null) {
+        if (player == null || player.isSpectator() || mc.gameMode == null || mc.gui.screen() != null) {
             return;
         }
         LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
@@ -193,10 +190,9 @@ public class InputHandler {
                 return;
             }
             if (CHANGE_SEAT.isDown()) {
-                long window = Minecraft.getInstance().getWindow().getWindow();
-                for (int seatIndex = 0; seatIndex < 9; seatIndex++) {
-                    int key = GLFW.GLFW_KEY_1 + seatIndex;
-                    if (InputConstants.isKeyDown(window, key)) {
+                        for (int seatIndex = 0; seatIndex < 9; seatIndex++) {
+                    int key = InputConstants.KEY_1 + seatIndex;
+                    if (InputConstants.isKeyDown(key)) {
                         sendChangeSeat(vehicle, seatIndex);
                         waitSwitchSeatTime = System.currentTimeMillis();
                         return;
@@ -279,18 +275,18 @@ public class InputHandler {
         if (player == null || player.isSpectator() || mc.gameMode == null) {
             return;
         }
-        if (mc.screen == null && player.isShiftKeyDown() && event.getScrollDelta() != 0
+        if (mc.gui.screen() == null && player.isShiftKeyDown() && event.getScrollDeltaY() != 0
                 && LocalVehiclePlayer.instance.lookAtPartUnit instanceof HookUnit hook
                 && hook.isConnected() && hook.canInteract(player)) {
-            Channel.CHANNEL.sendToServer(new ClientHookAdjustLength(hook.getVehicle().getId(), hook.getIndex(), event.getScrollDelta() < 0));
+            ClientPacketDistributor.sendToServer(new ClientHookAdjustLength(hook.getVehicle().getId(), hook.getIndex(), event.getScrollDeltaY() < 0));
             event.setCanceled(true);
             return;
         }
         if (LocalVehiclePlayer.instance.onVehicle()) {
             AbstractVehicle vehicle = LocalVehiclePlayer.instance.vehicle;
-            boolean previous = event.getScrollDelta() == -1;
+            boolean previous = event.getScrollDeltaY() < 0;
             if (vehicle.getOwnOperatorUnit(player) instanceof WeaponUnit) {
-                Channel.CHANNEL.sendToServer(new ClientVehicleSwitchWeapon(vehicle.getId(), ClientVehicleSwitchWeapon.WeaponSwitchType.PRIMARY, previous));
+                ClientPacketDistributor.sendToServer(new ClientVehicleSwitchWeapon(vehicle.getId(), ClientVehicleSwitchWeapon.WeaponSwitchType.PRIMARY, previous));
                 // 阻止滚轮事件传递给原版以避免物品栏切换
                 event.setCanceled(true);
             }
@@ -339,49 +335,49 @@ public class InputHandler {
         control.xRotKeep = controlUnit.xRotKeep;
         control.yRot = controlUnit.yRot;
         control.yRotKeep = controlUnit.yRotKeep;
-        Channel.CHANNEL.sendToServer(control);
+        ClientPacketDistributor.sendToServer(control);
     }
 
     private static void sendChangeSeat(AbstractVehicle vehicle, int toSeat) {
         ClientVehicleChangeSeat changeSeat = new ClientVehicleChangeSeat();
         changeSeat.vehicleEntityId = vehicle.getId();
         changeSeat.toSeat = toSeat;
-        Channel.CHANNEL.sendToServer(changeSeat);
+        ClientPacketDistributor.sendToServer(changeSeat);
     }
 
     private static void sendLeaveVehicle(AbstractVehicle vehicle) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
         action.leaveVehicle = true;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
     private static void sendToggleEngine(AbstractVehicle vehicle) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
         action.toggleEngine = true;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
     private static void sendToggleLandingGear(AbstractVehicle vehicle) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
         action.toggleLandingGear = true;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
     private static void sendToggleAirbrake(AbstractVehicle vehicle) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
         action.toggleAirbrake = true;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
     private static void sendToggleHoverMode(AbstractVehicle vehicle) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
         action.toggleHoverMode = true;
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
     private static void sendToggleAerobaticSmoke(AbstractVehicle vehicle) {
@@ -392,7 +388,7 @@ public class InputHandler {
         action.aerobaticSmokeR = common.aerobaticSmokeR.get();
         action.aerobaticSmokeG = common.aerobaticSmokeG.get();
         action.aerobaticSmokeB = common.aerobaticSmokeB.get();
-        Channel.CHANNEL.sendToServer(action);
+        ClientPacketDistributor.sendToServer(action);
     }
 
 }

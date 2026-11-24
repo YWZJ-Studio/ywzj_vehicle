@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.client.render.animation.context.TrackedVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
@@ -13,7 +13,7 @@ public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, Tracke
 
     private final TrackConfig trackConfig;
     private final VehicleBedrockModel trackModel;
-    private final ResourceLocation trackTexture;
+    private final Identifier trackTexture;
     private BedrockAnimation leftTrackAnimation;
     private BedrockAnimation rightTrackAnimation;
 
@@ -48,7 +48,7 @@ public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, Tracke
     }
 
     @Nullable
-    public ResourceLocation getTrackTexture() {
+    public Identifier getTrackTexture() {
         return trackTexture;
     }
 

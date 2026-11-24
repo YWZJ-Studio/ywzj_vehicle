@@ -2,27 +2,24 @@ package org.ywzj.vehicle.resource;
 
 import com.google.gson.JsonIOException;
 import com.google.gson.JsonSyntaxException;
-import cpw.mods.jarhandling.SecureJar;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.FileToIdConverter;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.FilePackResources;
-import net.minecraft.server.packs.PackResources;
-import net.minecraft.server.packs.PackType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.*;
 import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.repository.RepositorySource;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.loading.FMLPaths;
-import net.minecraftforge.resource.DelegatingPackResources;
-import net.minecraftforge.resource.PathPackResources;
+import net.minecraft.util.InclusiveRange;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLPaths;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
 import org.apache.maven.artifact.versioning.VersionRange;
 import org.jetbrains.annotations.NotNull;
@@ -86,73 +83,80 @@ public enum VehiclePackLoader implements RepositorySource {
     }
 
     private void checkDefaultVehiclePack() {
-        Path defaultVehiclePackPath = Path.of(VEHICLE_PACKS_PATH + "/" + DEFAULT_VEHICLE_PACK_PATH);
-        if (Files.isDirectory(defaultVehiclePackPath)) {
-            try (InputStream streamExist = Files.newInputStream(defaultVehiclePackPath.resolve("vehicle_pack.meta.json"))) {
-                PackMeta packMetaExist = GsonUtil.GSON.fromJson(new InputStreamReader(streamExist, StandardCharsets.UTF_8), PackMeta.class);
-                if (packMetaExist != null) {
-                    String versionExist = packMetaExist.getVersion();
-                    try (InputStream streamJar = GetJarResources.readModFile("/" + DEFAULT_VEHICLE_PACK_PATH + "/vehicle_pack.meta.json")) {
-                        PackMeta packMetaJar = GsonUtil.GSON.fromJson(new InputStreamReader(streamJar, StandardCharsets.UTF_8), PackMeta.class);
-                        if (packMetaJar != null) {
-                            String versionJar = packMetaJar.getVersion();
-                            if (versionExist.compareTo(versionJar) >= 0) {
-                                return;
-                            }
-                        }
-                    }
+        Path defaultVehiclePackPath = VEHICLE_PACKS_PATH.resolve(DEFAULT_VEHICLE_PACK_PATH);
+        Path extractedPath = null;
+        try {
+            PackMeta packMetaJar;
+            try (InputStream streamJar = GetJarResources.readModFile("/" + DEFAULT_VEHICLE_PACK_PATH + "/vehicle_pack.meta.json")) {
+                if (streamJar == null) {
+                    throw new IOException("Missing bundled default vehicle pack metadata");
                 }
-                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+                packMetaJar = GsonUtil.GSON.fromJson(new InputStreamReader(streamJar, StandardCharsets.UTF_8), PackMeta.class);
+                if (packMetaJar == null || packMetaJar.getVersion() == null) {
+                    throw new IOException("Invalid bundled default vehicle pack metadata");
+                }
+            }
+            if (Files.isDirectory(defaultVehiclePackPath)) {
+                try (InputStream streamExist = Files.newInputStream(defaultVehiclePackPath.resolve("vehicle_pack.meta.json"))) {
+                    PackMeta packMetaExist = GsonUtil.GSON.fromJson(new InputStreamReader(streamExist, StandardCharsets.UTF_8), PackMeta.class);
+                    if (packMetaExist != null && packMetaExist.getVersion() != null
+                            && new DefaultArtifactVersion(packMetaExist.getVersion()).compareTo(new DefaultArtifactVersion(packMetaJar.getVersion())) >= 0) {
+                        return;
+                    }
+                } catch (IOException | JsonSyntaxException | JsonIOException exception) {
+                    YwzjVehicle.LOGGER.warn(MARKER, "Failed to read existing default vehicle pack metadata; backing up and restoring it", exception);
+                }
+            }
+            // 先完整释放新包，成功后再移动旧包到备份目录，避免失败时覆盖用户资源。
+            extractedPath = Files.createTempDirectory(VEHICLE_PACKS_PATH, ".default_vehicle-");
+            GetJarResources.copyModDirectory("/" + DEFAULT_VEHICLE_PACK_PATH, extractedPath);
+            if (Files.exists(defaultVehiclePackPath)) {
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
                 String timestamp = LocalDateTime.now().format(formatter);
-                GetJarResources.copyFolder(defaultVehiclePackPath.toUri(), VEHICLE_PACKS_BACKUP_PATH.resolve(DEFAULT_VEHICLE_PACK_PATH + "_" + timestamp));
-                GetJarResources.deleteFiles(defaultVehiclePackPath);
-            } catch (Exception exception) {
-                exception.printStackTrace();
+                Files.move(defaultVehiclePackPath, VEHICLE_PACKS_BACKUP_PATH.resolve(DEFAULT_VEHICLE_PACK_PATH + "_" + timestamp));
+            }
+            Files.move(extractedPath, defaultVehiclePackPath);
+            YwzjVehicle.LOGGER.info(MARKER, "Extracted default vehicle pack {}", packMetaJar.getVersion());
+        } catch (Exception exception) {
+            throw new IllegalStateException("Failed to extract default vehicle pack", exception);
+        } finally {
+            if (extractedPath != null && Files.exists(extractedPath)) {
+                try {
+                    GetJarResources.deleteFiles(extractedPath);
+                } catch (IOException exception) {
+                    YwzjVehicle.LOGGER.warn(MARKER, "Failed to remove temporary vehicle pack {}", extractedPath, exception);
+                }
             }
         }
-        GetJarResources.copyModDirectory("/" + DEFAULT_VEHICLE_PACK_PATH, defaultVehiclePackPath);
     }
 
     private List<Pack> vehiclePacksAsResource() {
         List<Pack> packs = new ArrayList<>();
-        List<PathPackResources> extensionPacks = new ArrayList<>();
+        List<PackResources> extensionPacks = new ArrayList<>();
+        PackResources openPrimary;
         for (VehiclePack vehiclePack : vehiclePacks) {
-            PathPackResources packResources = new PathPackResources(vehiclePack.meta.getNamespace(), false, vehiclePack.path) {
-
-                private final SecureJar secureJar = SecureJar.from(vehiclePack.path);
-
-                @NotNull
-                protected Path resolve(String... paths) {
-                    if (paths.length < 1) {
-                        throw new IllegalArgumentException("Missing path");
-                    } else {
-                        return this.secureJar.getPath(String.join("/", paths));
-                    }
-                }
-
-                public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
-                    return super.getResource(type, location);
-                }
-
-                public void listResources(PackType type, String namespace, String path, ResourceOutput resourceOutput) {
-                    super.listResources(type, namespace, path, resourceOutput);
-                }
-
-            };
+            PackLocationInfo locationInfo = new PackLocationInfo(vehiclePack.meta.getNamespace(), Component.empty(), PackSource.BUILT_IN, Optional.empty());
+            if (Files.isDirectory(vehiclePack.path)) {
+                openPrimary = (PackResources) new PathPackResources.PathResourcesSupplier(vehiclePack.path).openMetadata(locationInfo);
+            } else {
+                openPrimary = (PackResources) new FilePackResources.FileResourcesSupplier(vehiclePack.path).openMetadata(locationInfo);
+            }
+            PackResources packResources = openPrimary;
             extensionPacks.add(packResources);
-            Pack pack = Pack.readMetaAndCreate("ywzj_vehicle_resources_" + vehiclePack.meta.getNamespace(),
-                    Component.translatable(vehiclePack.meta.getTitle()),
-                    true,
-                    (id) -> new DelegatingPackResources(id,
-                            false,
-                            new PackMetadataSection(Component.translatable(vehiclePack.meta.getDescription()), SharedConstants.getCurrentVersion().getPackVersion(packType)), extensionPacks) {
-                                public IoSupplier<InputStream> getRootResource(String... paths) {
-                                    if (paths.length == 1 && paths[0].equals("pack.png")) {
-                                        return packResources.getRootResource("pack.png");
-                                    }
-                                    return null;
-                                }
-                            }, packType, Pack.Position.BOTTOM, PackSource.BUILT_IN);
+            PackMetadataSection metadataSection = new PackMetadataSection(Component.translatable(vehiclePack.meta.getDescription()), new InclusiveRange<>(SharedConstants.getCurrentVersion().packVersion(packType)));
+            DelegatingPackResources delegatingPackResources = new DelegatingPackResources(locationInfo, metadataSection, extensionPacks) {
+                @Override
+                public IoSupplier<InputStream> getRootResource(String... paths) {
+                    if (paths.length == 1 && paths[0].equals("pack.png")) {
+                        return packResources.getRootResource("pack.png");
+                    }
+                    return null;
+                }
+            };
+            Pack pack = Pack.readMetaAndCreate(locationInfo,
+                    delegatingPackResources,
+                    packType,
+                    new PackSelectionConfig(true, Pack.Position.BOTTOM, false));
             packs.add(pack);
         }
         return packs;
@@ -279,13 +283,14 @@ public enum VehiclePackLoader implements RepositorySource {
         return vehiclePacks;
     }
 
-    public Map<ResourceLocation, BaseDisplayPojo> scanVehicleDisplayDefinitions() {
+    public Map<Identifier, BaseDisplayPojo> scanVehicleDisplayDefinitions() {
         List<PackResources> resources = new ArrayList<>();
         for (VehiclePack vehiclePack : vehiclePacks) {
             String namespace = vehiclePack.meta().getNamespace();
+            PackLocationInfo locationInfo = new PackLocationInfo(namespace, Component.empty(), PackSource.BUILT_IN, Optional.empty());
             resources.add(Files.isDirectory(vehiclePack.path())
-                    ? new PathPackResources(namespace, false, vehiclePack.path())
-                    : new FilePackResources(namespace, vehiclePack.path().toFile(), false));
+                    ? (PackResources) new PathPackResources.PathResourcesSupplier(vehiclePack.path()).openMetadata(locationInfo)
+                    : (PackResources) new FilePackResources.FileResourcesSupplier(vehiclePack.path()).openMetadata(locationInfo));
         }
         try (var manager = new MultiPackResourceManager(PackType.CLIENT_RESOURCES, resources)) {
             return ResourceScanner.scanDirectory(manager, FileToIdConverter.json("display/vehicle"),

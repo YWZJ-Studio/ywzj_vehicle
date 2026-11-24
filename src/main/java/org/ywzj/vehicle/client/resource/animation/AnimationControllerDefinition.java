@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.client.resource.animation;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -28,7 +28,7 @@ public class AnimationControllerDefinition {
      * External script file shared by all state machines in this controller
      */
     @SerializedName("script")
-    private ResourceLocation script;
+    private Identifier script;
 
     /**
      * Parameter definitions (typed parameters)
@@ -66,7 +66,7 @@ public class AnimationControllerDefinition {
         return description;
     }
 
-    public ResourceLocation getScript() {
+    public Identifier getScript() {
         return script;
     }
 

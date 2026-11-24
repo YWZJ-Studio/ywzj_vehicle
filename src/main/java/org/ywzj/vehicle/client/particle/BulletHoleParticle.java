@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.client.particle;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -8,21 +9,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleProvider;
-import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.particle.TextureSheetParticle;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.particle.SingleQuadParticle;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -34,8 +34,8 @@ import org.ywzj.vehicle.particle.BulletHoleOption;
  * 支持绑定到载具模型的骨骼上，跟随骨骼移动和旋转。
  * 参考自TaCZ
  */
-@OnlyIn(Dist.CLIENT)
-public class BulletHoleParticle extends TextureSheetParticle {
+// 仅客户端使用。
+public class BulletHoleParticle extends SingleQuadParticle {
 
     private final Direction direction;
     private final BlockPos pos;
@@ -49,11 +49,11 @@ public class BulletHoleParticle extends TextureSheetParticle {
 
     public BulletHoleParticle(ClientLevel level, double x, double y, double z,
                               Direction direction, BlockPos pos, float r, float g, float b, float caliber) {
-        super(level, x, y, z);
+        super(level, x, y, z, null);
         this.setSprite(getBlockSprite(pos));
         this.direction = direction;
         this.pos = pos;
-        this.lifetime = 600 + level.random.nextInt(100);
+        this.lifetime = 600 + level.getRandom().nextInt(100);
         this.hasPhysics = false;
         this.gravity = 0.0F;
         this.quadSize = (float) (0.03f * Math.pow(caliber / 5.8f, 0.5f));
@@ -98,22 +98,20 @@ public class BulletHoleParticle extends TextureSheetParticle {
     }
 
     @Override
-    public void render(VertexConsumer buffer, Camera renderInfo, float partialTicks) {
+    public void extract(QuadParticleRenderState state, Camera camera, float partialTicks) {
         if (vehicle != null) {
             return;
         }
-        Vec3 view = renderInfo.getPosition();
-        Vector3f[] points = newQuadPoints();
-        float scale = this.getQuadSize(partialTicks);
-        for (Vector3f point : points) {
-            point.rotate(this.direction.getRotation());
-            point.mul(scale);
-            point.add((float) (this.x - view.x()), (float) (this.y - view.y()), (float) (this.z - view.z()));
-        }
-        emitDoubleSidedQuad(buffer, points, renderData());
+        RenderData data = renderData();
+        Vec3 view = camera.position();
+        Vector3f offset = new Vector3f(0, 0.01F * getQuadSize(partialTicks), 0).rotate(direction.getRotation());
+        Quaternionf rotation = new Quaternionf(direction.getRotation()).rotateX((float) Math.PI / 2);
+        state.add(getLayer(), (float) (x - view.x) + offset.x, (float) (y - view.y) + offset.y, (float) (z - view.z) + offset.z,
+                rotation.x, rotation.y, rotation.z, rotation.w, getQuadSize(partialTicks), data.u0(), data.u1(), data.v0(), data.v1(),
+                ARGB.colorFromFloat(data.alpha(), data.red(), data.green(), data.blue()), data.lightColor());
     }
 
-    public void renderOnVehicle(float partialTicks, PoseStack poseStack, MultiBufferSource bufferSource, BakedModelInstance modelInstance) {
+    public void renderOnVehicle(float partialTicks, PoseStack poseStack, GeometryBufferSource bufferSource, BakedModelInstance modelInstance) {
         if (vehicle == null || offsetFromBone == null) {
             return;
         }
@@ -134,7 +132,7 @@ public class BulletHoleParticle extends TextureSheetParticle {
             point.add(localOffset);
             point.mulPosition(attachmentTransform);
         }
-        VertexConsumer buffer = bufferSource.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS));
+        VertexConsumer buffer = bufferSource.getBuffer(RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS));
         emitDoubleSidedQuad(buffer, poseStack.last(), points, renderData());
     }
 
@@ -149,7 +147,7 @@ public class BulletHoleParticle extends TextureSheetParticle {
 
     private RenderData renderData() {
         int light = Math.max(15 - this.age / 2, 0);
-        int lightColor = LightTexture.pack(light, light);
+        int lightColor = LightCoordsUtil.pack(light, light);
         float colorPercent = light / 15.0f;
         float fade = 1.0f - (float) this.age / this.lifetime;
         return new RenderData(getU0(), getU1(), getV0(), getV1(), rCol * colorPercent, gCol * colorPercent,
@@ -176,26 +174,43 @@ public class BulletHoleParticle extends TextureSheetParticle {
         }
     }
 
-    private static void vertex(VertexConsumer buffer, Vector3f point, float u, float v, float red, float green, float blue, float alpha, int lightColor) {
-        buffer.vertex(point.x(), point.y(), point.z()).uv(u, v).color(red, green, blue, alpha).uv2(lightColor).endVertex();
+    private static void vertex(VertexConsumer buffer, Vector3f point,
+                               float u, float v, float red, float green, float blue, float alpha, int lightColor) {
+        int r = (int) (red * 255);
+        int g = (int) (green * 255);
+        int b = (int) (blue * 255);
+        int a = (int) (alpha * 255);
+        buffer.addVertex(point.x(), point.y(), point.z())
+                .setUv(u, v)
+                .setColor(r, g, b, a)
+                .setLight(lightColor);
     }
 
-    private static void vertex(VertexConsumer buffer, PoseStack.Pose pose, Vector3f point, float u, float v, float red, float green, float blue, float alpha, int lightColor) {
-        buffer.vertex(pose.pose(), point.x(), point.y(), point.z()).color(red, green, blue, alpha).uv(u, v)
-                .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lightColor).normal(pose.normal(), 0.0F, 1.0F, 0.0F).endVertex();
+    private static void vertex(VertexConsumer buffer, PoseStack.Pose pose, Vector3f point,
+                               float u, float v, float red, float green, float blue, float alpha, int lightColor) {
+        int r = (int) (red * 255);
+        int g = (int) (green * 255);
+        int b = (int) (blue * 255);
+        int a = (int) (alpha * 255);
+        buffer.addVertex(pose.pose(), point.x(), point.y(), point.z())
+                .setUv(u, v)
+                .setColor(r, g, b, a)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(lightColor)
+                .setNormal(pose, 0.0F, 1.0F, 0.0F);
     }
 
     private static TextureAtlasSprite getBlockSprite(BlockPos pos) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level != null) {
             BlockState state = minecraft.level.getBlockState(pos);
-            return minecraft.getBlockRenderer().getBlockModelShaper().getTexture(state, minecraft.level, pos);
+            return minecraft.getModelManager().getBlockStateModelSet().getParticleMaterial(state, minecraft.level, pos).sprite();
         }
-        return minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MissingTextureAtlasSprite.getLocation());
+        return minecraft.getModelManager().getBlockStateModelSet().getParticleMaterial(Blocks.AIR.defaultBlockState()).sprite();
     }
 
     @Override
-    public ParticleRenderType getRenderType() { return ParticleRenderType.TERRAIN_SHEET; }
+    public SingleQuadParticle.Layer getLayer() { return SingleQuadParticle.Layer.TRANSLUCENT_TERRAIN; }
 
     @Override
     protected void setSprite(TextureAtlasSprite sprite) {
@@ -217,7 +232,7 @@ public class BulletHoleParticle extends TextureSheetParticle {
     public static class Provider implements ParticleProvider<BulletHoleOption> {
         @Override
         public Particle createParticle(BulletHoleOption option, ClientLevel level, double x, double y, double z,
-                                       double xSpeed, double ySpeed, double zSpeed) {
+                                       double xSpeed, double ySpeed, double zSpeed, RandomSource random) {
             if (option.getEntityId() >= 0 && option.isBakedAttachment()) {
                 return new BulletHoleParticle(level, x, y, z, option.getDirection(), option.getPos(), option.getR(), option.getG(), option.getB(), option.getCaliber(),
                         option.getEntityId(), option.getAttachmentBoneIndex(), option.getSelfRotation(), option.getBoneOffset());

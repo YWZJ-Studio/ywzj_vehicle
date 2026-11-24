@@ -1,6 +1,6 @@
 package org.ywzj.vehicle.custom.weapon;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.ywzj.vehicle.custom.weapon.data.BaseVehicleWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
@@ -15,7 +15,7 @@ import org.ywzj.vehicle.vehicle.weapon.AbstractVehicleWeapon;
  * @param data 载具武器配置数据
  */
 public record VehicleWeaponIndex<T extends AbstractVehicleWeapon<D>, D extends BaseVehicleWeaponData>(
-        ResourceLocation id,
+        Identifier id,
         VehicleWeaponType<T, D> type,
         D data
 ) {

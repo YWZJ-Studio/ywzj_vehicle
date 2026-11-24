@@ -1,6 +1,6 @@
 package org.ywzj.vehicle.client.gui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class VehicleHudLayout implements AutoCloseable {
 
@@ -10,17 +10,17 @@ public final class VehicleHudLayout implements AutoCloseable {
     public static final float TELEMETRY_Y = HEIGHT * 0.42f;
     public static final float OPERATOR_ATTITUDE_Y = TELEMETRY_Y + 4 * ROW_HEIGHT + 44;
     public static final float CREW_Y = HEIGHT * 0.70f;
-    private final GuiGraphics graphics;
+    private final GuiGraphicsExtractor graphics;
     private final float scale;
 
-    private VehicleHudLayout(GuiGraphics graphics) {
+    private VehicleHudLayout(GuiGraphicsExtractor graphics) {
         this.graphics = graphics;
         scale = graphics.guiHeight() / HEIGHT;
-        graphics.pose().pushPose();
-        graphics.pose().scale(scale, scale, 1);
+        graphics.pose().pushMatrix();
+        graphics.pose().scale(scale, scale);
     }
 
-    public static VehicleHudLayout begin(GuiGraphics graphics) {
+    public static VehicleHudLayout begin(GuiGraphicsExtractor graphics) {
         return new VehicleHudLayout(graphics);
     }
 
@@ -56,7 +56,7 @@ public final class VehicleHudLayout implements AutoCloseable {
 
     @Override
     public void close() {
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
 }

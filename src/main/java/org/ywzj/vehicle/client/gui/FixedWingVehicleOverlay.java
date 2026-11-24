@@ -1,20 +1,23 @@
 package org.ywzj.vehicle.client.gui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import net.neoforged.neoforge.client.gui.GuiLayer;
+import org.joml.Matrix3x2fStack;
 import org.ywzj.vehicle.client.render.util.Color;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
 import org.ywzj.vehicle.util.VehicleHudText;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
-public class FixedWingVehicleOverlay implements IGuiOverlay {
+public class FixedWingVehicleOverlay implements GuiLayer {
 
     @Override
-    public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
+    public void render(GuiGraphicsExtractor guiGraphics, DeltaTracker deltaTracker) {
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(true);
+        int screenWidth = guiGraphics.guiWidth();
+        int screenHeight = guiGraphics.guiHeight();
         if (!LocalVehiclePlayer.instance.onVehicle()) {
             return;
         }
@@ -29,14 +32,14 @@ public class FixedWingVehicleOverlay implements IGuiOverlay {
             LocalVehiclePlayer.ViewType viewType = LocalVehiclePlayer.instance.viewType;
             renderMainInfo(guiGraphics, centerX, centerY, fixedWingVehicle);
             if (viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
-                PoseStack pose = guiGraphics.pose();
-                pose.pushPose();
+                Matrix3x2fStack pose = guiGraphics.pose();
+                pose.pushMatrix();
                 {
                     RotaryWingVehicleOverlay.renderRollInfo(guiGraphics, partialTick,
                             VehicleHudLayout.operatorAttitudeX(centerX), VehicleHudLayout.OPERATOR_ATTITUDE_Y,
                             1f, fixedWingVehicle, viewType);
                 }
-                pose.popPose();
+                pose.popMatrix();
             }
         }
     }
@@ -44,7 +47,7 @@ public class FixedWingVehicleOverlay implements IGuiOverlay {
     /**
      * 主信息
      */
-    public static void renderMainInfo(GuiGraphics guiGraphics, float centerX, float centerY, FixedWingVehicle fixedWingVehicle) {
+    public static void renderMainInfo(GuiGraphicsExtractor guiGraphics, float centerX, float centerY, FixedWingVehicle fixedWingVehicle) {
         float leftX = VehicleHudLayout.telemetryX(centerX);
         float leftY = VehicleHudLayout.TELEMETRY_Y;
         int row = VehicleHudLayout.ROW_HEIGHT;

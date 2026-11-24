@@ -1,162 +1,90 @@
 package org.ywzj.vehicle.client.render.util;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.ShaderInstance;
-import org.joml.Matrix4f;
-import org.ywzj.vehicle.client.shader.ModShaders;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.util.ARGB;
 
 public class GuiHelper {
 
-    public static void drawCircle(PoseStack poseStack, float x, float y, float radius, int color, float thickness, float progress) {
-        // Backwards-compatible wrapper: treat progress as end, start at 0
-        drawCircle(poseStack, x, y, radius, color, thickness, 0.0f, progress);
+    public static void drawCircle(GuiGraphicsExtractor graphics, float x, float y, float radius, int color, float thickness, float progress) {
+        drawCircle(graphics, x, y, radius, color, thickness, 0, progress);
     }
 
-    public static void drawCircle(PoseStack poseStack, float x, float y, float radius, int color, float thickness, float start, float end) {
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-
-        ShaderInstance shader = ModShaders.getCircleShader();
-        if (shader == null) return; // Shader 尚未加载
-        RenderSystem.setShader(() -> shader);
-
-        Tesselator tesselator = Tesselator.getInstance();
-        BufferBuilder bufferbuilder = tesselator.getBuilder();
-        bufferbuilder.begin(VertexFormat.Mode.QUADS, ModShaders.HUD_CIRCLE);
-
-        Matrix4f matrix = poseStack.last().pose();
-
-        float alpha = (float)(color >> 24 & 255) / 255.0F;
-        float red = (float)(color >> 16 & 255) / 255.0F;
-        float green = (float)(color >> 8 & 255) / 255.0F;
-        float blue = (float)(color & 255) / 255.0F;
-
-        RenderSystem.depthMask(false);
-        drawCircle(
-                matrix, bufferbuilder,
-                x, y,
-                radius,
-                red, green, blue, alpha,
-                thickness, start, end
-        );
-        BufferUploader.drawWithShader(bufferbuilder.end());
-        RenderSystem.depthMask(true);
-        RenderSystem.disableBlend();
+    public static void drawCircle(GuiGraphicsExtractor graphics, float x, float y, float radius, int color, float thickness, float start, float end) {
+        drawArc(graphics, x, y, radius, 2 * radius * thickness, start, end == start ? start + 1 : end, color);
     }
 
-    public static void drawCircle(
-            Matrix4f matrix, BufferBuilder buf,
-            float cx, float cy, float radius,
-            float r, float g, float b, float a,
-            float thickness, float start, float end
-    ) {
-        // We encode thickness,start,end into the normal attribute (x,y,z)
-        buf.vertex(matrix, cx - radius, cy + radius, 0).color(r, g, b, a).uv(0, 1).normal(thickness, start, end).endVertex();
-        buf.vertex(matrix,cx + radius, cy + radius, 0).color(r, g, b, a).uv(1, 1).normal(thickness, start, end).endVertex();
-        buf.vertex(matrix,cx + radius, cy - radius, 0).color(r, g, b, a).uv(1, 0).normal(thickness, start, end).endVertex();
-        buf.vertex(matrix,cx - radius, cy - radius, 0).color(r, g, b, a).uv(0, 0).normal(thickness, start, end).endVertex();
-    }
-
-    /**
-     * 截断字符串至最大像素宽度，超出加省略号
-     */
     public static String truncateText(Font font, String text, int maxPx) {
         if (font.width(text) <= maxPx) return text;
         String ellipsis = "..";
         int ellW = font.width(ellipsis);
-        while (text.length() > 0 && font.width(text) + ellW > maxPx) {
+        while (!text.isEmpty() && font.width(text) + ellW > maxPx) {
             text = text.substring(0, text.length() - 1);
         }
         return text + ellipsis;
     }
 
-    /**
-     * 绘制扇形弧（用于进度圈）。
-     * startFrac / endFrac ∈ [0, 1]，从 12 点方向顺时针。
-     */
-    public static void drawArc(GuiGraphics gg, float cx, float cy, float radius, float thickness,
-                               float startFrac, float endFrac, int color) {
-        if (endFrac <= startFrac) return;
-
-        float a = ((color >> 24) & 255) / 255f;
-        float r = ((color >> 16) & 255) / 255f;
-        float g = ((color >>  8) & 255) / 255f;
-        float b = ((color      ) & 255) / 255f;
-
+    public static void drawArc(GuiGraphicsExtractor graphics, float cx, float cy, float radius, float thickness,
+                               float start, float end, int color) {
+        if (end <= start || radius <= 0 || thickness <= 0) return;
         float inner = Math.max(0, radius - thickness);
-        int segs = Math.max(8, (int) Math.ceil(192 * (endFrac - startFrac)));
-        Matrix4f matrix = gg.pose().last().pose();
-        float screenScale = (float) (Math.hypot(matrix.m00(), matrix.m01())
+        float scale = (float) (Math.hypot(graphics.pose().m00(), graphics.pose().m01())
                 * Minecraft.getInstance().getWindow().getGuiScale());
-        float feather = Math.min((radius - inner) * 0.5f, 0.5f / Math.max(0.001f, screenScale));
-        float[] radii = {radius, radius - feather, inner + feather, inner};
-        float[] alphas = {0, a, a, 0};
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-
-        Tesselator tess = Tesselator.getInstance();
-        BufferBuilder buf = tess.getBuilder();
-        buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-
-        for (int i = 0; i < segs; i++) {
-            double angle0 = (startFrac + (endFrac - startFrac) * i / segs) * 2 * Math.PI - Math.PI / 2;
-            double angle1 = (startFrac + (endFrac - startFrac) * (i + 1) / segs) * 2 * Math.PI - Math.PI / 2;
-            float cos0 = (float) Math.cos(angle0);
-            float sin0 = (float) Math.sin(angle0);
-            float cos1 = (float) Math.cos(angle1);
-            float sin1 = (float) Math.sin(angle1);
-            for (int band = 0; band < radii.length - 1; band++) {
-                float outer = radii[band];
-                float inset = radii[band + 1];
-                buf.vertex(matrix, cx + cos0 * outer, cy + sin0 * outer, 0)
-                        .color(r, g, b, alphas[band]).endVertex();
-                buf.vertex(matrix, cx + cos0 * inset, cy + sin0 * inset, 0)
-                        .color(r, g, b, alphas[band + 1]).endVertex();
-                buf.vertex(matrix, cx + cos1 * inset, cy + sin1 * inset, 0)
-                        .color(r, g, b, alphas[band + 1]).endVertex();
-                buf.vertex(matrix, cx + cos1 * outer, cy + sin1 * outer, 0)
-                        .color(r, g, b, alphas[band]).endVertex();
+        float feather = Math.min((radius - inner) * 0.5f, 0.5f / Math.max(0.001f, scale));
+        float[] radii = { radius, radius - feather, inner + feather, inner };
+        int[] colors = { color & 0xFFFFFF, color, color, inner == 0 ? color : color & 0xFFFFFF };
+        GuiGeometry mesh = new GuiGeometry(graphics, GuiGeometry.Mode.QUADS);
+        int segments = Math.max(8, (int) Math.ceil(192 * (end - start)));
+        for (int i = 0; i < segments; i++) {
+            double angle0 = (start + (end - start) * i / segments) * Math.PI * 2 - Math.PI / 2;
+            double angle1 = (start + (end - start) * (i + 1) / segments) * Math.PI * 2 - Math.PI / 2;
+            for (int band = 0; band < 3; band++) {
+                vertex(mesh, cx, cy, radii[band], angle0, colors[band]);
+                vertex(mesh, cx, cy, radii[band + 1], angle0, colors[band + 1]);
+                vertex(mesh, cx, cy, radii[band + 1], angle1, colors[band + 1]);
+                vertex(mesh, cx, cy, radii[band], angle1, colors[band]);
             }
         }
-
-        tess.end();
-        RenderSystem.disableBlend();
+        mesh.submit();
     }
 
-    public static void drawOpticalScope(GuiGraphics guiGraphics, int width, int height) {
-        ShaderInstance shader = ModShaders.getOpticalScopeShader();
-        if (shader == null || width <= 0 || height <= 0) {
-            return;
+    private static void vertex(GuiGeometry mesh, float x, float y, float radius, double angle, int color) {
+        mesh.addVertex(x + (float) Math.cos(angle) * radius, y + (float) Math.sin(angle) * radius, 0).setColor(color);
+    }
+
+    public static void drawOpticalScope(GuiGraphicsExtractor graphics, int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        float size = Math.min(width, height);
+        float radius = 0.46f * size;
+        float feather = 0.025f * size;
+        float outside = (float) Math.hypot(width, height);
+        GuiGeometry mesh = new GuiGeometry(graphics, GuiGeometry.Mode.QUADS);
+        // 使用 GUI 几何绘制原有镜片雾化、柔边遮罩和十字线。
+        for (int band = 0; band < 18; band++) {
+            float r0 = band == 0 ? 0 : band == 1 ? radius - feather : radius - feather + feather * (band - 1) / 16;
+            float r1 = band == 0 ? radius - feather : band == 17 ? outside : radius - feather + feather * band / 16;
+            for (int i = 0; i < 192; i++) {
+                double a0 = i * Math.PI * 2 / 192;
+                double a1 = (i + 1) * Math.PI * 2 / 192;
+                vertex(mesh, width / 2f, height / 2f, r0, a0, scopeColor(r0 / size));
+                vertex(mesh, width / 2f, height / 2f, r1, a0, scopeColor(r1 / size));
+                vertex(mesh, width / 2f, height / 2f, r1, a1, scopeColor(r1 / size));
+                vertex(mesh, width / 2f, height / 2f, r0, a1, scopeColor(r0 / size));
+            }
         }
-        guiGraphics.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.setShader(() -> shader);
-        shader.safeGetUniform("ScreenSize").set((float) width, (float) height);
-        try {
-            Matrix4f matrix = guiGraphics.pose().last().pose();
-            BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-            buffer.vertex(matrix, 0, height, 0).uv(0, 1).endVertex();
-            buffer.vertex(matrix, width, height, 0).uv(1, 1).endVertex();
-            buffer.vertex(matrix, width, 0, 0).uv(1, 0).endVertex();
-            buffer.vertex(matrix, 0, 0, 0).uv(0, 0).endVertex();
-            BufferUploader.drawWithShader(buffer.end());
-        } finally {
-            RenderSystem.depthMask(true);
-            RenderSystem.enableDepthTest();
-            RenderSystem.disableBlend();
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        }
+        mesh.submit();
+        graphics.horizontalLine(0, width, height / 2, 0xFF000000);
+        graphics.verticalLine(width / 2, 0, height, 0xFF000000);
+    }
+
+    private static int scopeColor(float distance) {
+        float t = Math.clamp((distance - 0.435f) / 0.025f, 0, 1);
+        float mask = t * t * (3 - 2 * t);
+        float haze = (0.12f + 0.03f * Math.clamp(distance / 0.46f, 0, 1)) * (1 - mask);
+        float alpha = mask + haze;
+        float brightness = haze / Math.max(alpha, 0.00001f);
+        return ARGB.colorFromFloat(alpha, 0.96f * brightness, 0.97f * brightness, brightness);
     }
 
 }

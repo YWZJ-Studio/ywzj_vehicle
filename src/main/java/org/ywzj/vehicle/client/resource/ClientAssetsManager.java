@@ -4,13 +4,11 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.Bedr
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockModelPOJO;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.SimpleTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
@@ -79,7 +77,7 @@ public enum ClientAssetsManager {
         });
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public void reload(ResourceManager resourceManager) {
         models.apply(models.prepare(resourceManager, null), null, null);
         animations.apply(animations.prepare(resourceManager, null), null, null);
@@ -91,10 +89,10 @@ public enum ClientAssetsManager {
         vehicleDisplayManager.getDisplayMap().values().forEach(vehicleDisplay -> {
             try {
                 if (vehicleDisplay.getTexture() != null) {
-                    Minecraft.getInstance().textureManager.register(vehicleDisplay.getTexture(), new SimpleTexture(vehicleDisplay.getTexture()));
+                    Minecraft.getInstance().getTextureManager().register(vehicleDisplay.getTexture(), new SimpleTexture(vehicleDisplay.getTexture()));
                 }
                 if (vehicleDisplay.getSlotTexture() != null) {
-                    Minecraft.getInstance().textureManager.register(vehicleDisplay.getSlotTexture(), new SimpleTexture(vehicleDisplay.getSlotTexture()));
+                    Minecraft.getInstance().getTextureManager().register(vehicleDisplay.getSlotTexture(), new SimpleTexture(vehicleDisplay.getSlotTexture()));
                 }
             } catch (Exception exception) {
                 exception.printStackTrace();
@@ -103,10 +101,10 @@ public enum ClientAssetsManager {
         decorationDisplayManager.getDisplayMap().values().forEach(decorationDisplay -> {
             try {
                 if (decorationDisplay.getTexture() != null) {
-                    Minecraft.getInstance().textureManager.register(decorationDisplay.getTexture(), new SimpleTexture(decorationDisplay.getTexture()));
+                    Minecraft.getInstance().getTextureManager().register(decorationDisplay.getTexture(), new SimpleTexture(decorationDisplay.getTexture()));
                 }
                 if (decorationDisplay.getSlotTexture() != null) {
-                    Minecraft.getInstance().textureManager.register(decorationDisplay.getSlotTexture(), new SimpleTexture(decorationDisplay.getSlotTexture()));
+                    Minecraft.getInstance().getTextureManager().register(decorationDisplay.getSlotTexture(), new SimpleTexture(decorationDisplay.getSlotTexture()));
                 }
             } catch (Exception exception) {
                 exception.printStackTrace();
@@ -116,12 +114,12 @@ public enum ClientAssetsManager {
 
     @UnmodifiableView
     @Nullable
-    public Map<ResourceLocation, BedrockModelPOJO> getModels() {
+    public Map<Identifier, BedrockModelPOJO> getModels() {
         return models != null ? models.getAllData() : null;
     }
 
     @NotNull
-    public Optional<BedrockModelPOJO> getModel(ResourceLocation id) {
+    public Optional<BedrockModelPOJO> getModel(Identifier id) {
         if (models == null) {
             return Optional.empty();
         }
@@ -130,12 +128,12 @@ public enum ClientAssetsManager {
 
     @UnmodifiableView
     @Nullable
-    public Map<ResourceLocation, BedrockAnimationFile> getAnimations() {
+    public Map<Identifier, BedrockAnimationFile> getAnimations() {
         return animations != null ? animations.getAllData() : null;
     }
 
     @NotNull
-    public Optional<BedrockAnimationFile> getAnimation(ResourceLocation id) {
+    public Optional<BedrockAnimationFile> getAnimation(Identifier id) {
         if (animations == null) {
             return Optional.empty();
         }
@@ -144,17 +142,17 @@ public enum ClientAssetsManager {
 
     @UnmodifiableView
     @Nullable
-    public Map<ResourceLocation, BaseDisplay> getVehicleDisplays() {
+    public Map<Identifier, BaseDisplay> getVehicleDisplays() {
         return vehicleDisplayManager != null ? vehicleDisplayManager.getDisplayMap() : null;
     }
 
     @NotNull
-    public List<BaseDisplay> getVariableDisplay(ResourceLocation displayGroup) {
+    public List<BaseDisplay> getVariableDisplay(Identifier displayGroup) {
         return vehicleDisplayManager == null ? List.of() : vehicleDisplayManager.getDisplayGroups().getOrDefault(displayGroup, List.of());
     }
 
     @NotNull
-    public Optional<VehicleDisplay<?, ?>> getVehicleDisplay(ResourceLocation id) {
+    public Optional<VehicleDisplay<?, ?>> getVehicleDisplay(Identifier id) {
         if (vehicleDisplayManager == null) {
             return Optional.empty();
         }
@@ -165,7 +163,7 @@ public enum ClientAssetsManager {
     }
 
     @NotNull
-    public Optional<BaseDisplay> getWeaponDisplay(ResourceLocation id) {
+    public Optional<BaseDisplay> getWeaponDisplay(Identifier id) {
         if (weaponDisplayManager == null) {
             return Optional.empty();
         }
@@ -173,7 +171,7 @@ public enum ClientAssetsManager {
     }
 
     @NotNull
-    public Optional<BaseDisplay> getDecorationDisplay(ResourceLocation id) {
+    public Optional<BaseDisplay> getDecorationDisplay(Identifier id) {
         if (decorationDisplayManager == null) {
             return Optional.empty();
         }
@@ -188,7 +186,7 @@ public enum ClientAssetsManager {
         return new ArrayList<>(decorationDisplayManager.getDisplayMap().values());
     }
 
-    public Optional<AnimationControllerDefinition> getAnimationControllerDefinition(ResourceLocation id) {
+    public Optional<AnimationControllerDefinition> getAnimationControllerDefinition(Identifier id) {
         if (animationControllerDefinitionManager == null) {
             return Optional.empty();
         }
@@ -199,7 +197,7 @@ public enum ClientAssetsManager {
         return scriptManager;
     }
 
-    public Optional<Script> getScript(ResourceLocation script) {
+    public Optional<Script> getScript(Identifier script) {
         return scriptManager.getScript(script);
     }
 

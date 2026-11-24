@@ -3,37 +3,33 @@ package org.ywzj.vehicle.audio;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.ywzj.vehicle.network.message.ServerSoundEvent;
 
 import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 public class SoundManager {
 
     private final static ConcurrentHashMap<Integer, HashMap<String, VehicleSound>> SOUND_INSTANCE = new ConcurrentHashMap<>();
 
-    public static void onServerMessageReceived(ServerSoundEvent message, Supplier<NetworkEvent.Context> ctxSupplier) {
+    public static void onServerMessageReceived(ServerSoundEvent message, IPayloadContext ctx) {
         if (message.on) {
             play(message);
         } else {
             stop(message);
         }
-        ctxSupplier.get().setPacketHandled(true);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private static void play(ServerSoundEvent message) {
         LocalPlayer localPlayer = Minecraft.getInstance().player;
         if (localPlayer == null) {
             return;
         }
-        ResourceLocation soundLocation = ResourceLocation.tryParse(message.soundName);
+        Identifier soundLocation = Identifier.tryParse(message.soundName);
         if (soundLocation == null) {
             return;
         }
@@ -52,7 +48,7 @@ public class SoundManager {
         SOUND_INSTANCE.computeIfAbsent(message.entityId, k -> new HashMap<>()).put(message.soundName, instance);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private static void stop(ServerSoundEvent message) {
         if (SOUND_INSTANCE.containsKey(message.entityId) && SOUND_INSTANCE.get(message.entityId).containsKey(message.soundName)) {
             SOUND_INSTANCE.get(message.entityId).get(message.soundName).stop();
@@ -60,7 +56,7 @@ public class SoundManager {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public static void play(SoundEvent soundEvent) {
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(soundEvent, 1.0F, 1.0F));

@@ -9,7 +9,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Team;
-import net.minecraftforge.common.MinecraftForge;
+import net.neoforged.neoforge.common.NeoForge;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllDamageTypes;
 import org.ywzj.vehicle.all.AllSounds;
@@ -114,7 +114,7 @@ public class DamageSystem {
                         caliber,
                         amount,
                         message);
-                MinecraftForge.EVENT_BUS.post(hitVehicleEvent);
+                NeoForge.EVENT_BUS.post(hitVehicleEvent);
             } else if (damageSource.getDirectEntity() instanceof AbstractVehicle && damageSource.getEntity() instanceof ServerPlayer serverPlayer) {
                 Vec3 direction = vehicle.getBoundingBox().getCenter().subtract(hitPos).normalize();
                 if (explosion) {
@@ -127,7 +127,7 @@ public class DamageSystem {
                         caliber,
                         amount,
                         message);
-                MinecraftForge.EVENT_BUS.post(hitVehicleEvent);
+                NeoForge.EVENT_BUS.post(hitVehicleEvent);
             }
         } else {
             vehicle.playSound(vehicle.getHurtSound(damageSource), 2, 1);

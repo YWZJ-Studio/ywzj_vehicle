@@ -4,22 +4,21 @@ import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.Bake
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
+import net.minecraft.network.protocol.game.VecDelta.Linear;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -29,16 +28,15 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.scores.Team;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.entity.IEntityAdditionalSpawnData;
-import net.minecraftforge.network.NetworkHooks;
-import net.minecraftforge.network.PacketDistributor;
+import net.minecraft.world.scores.PlayerTeam;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Math;
@@ -55,7 +53,6 @@ import org.ywzj.vehicle.api.entity.OBBEntity;
 import org.ywzj.vehicle.api.entity.RemoteTickEntity;
 import org.ywzj.vehicle.api.event.VehicleAttackEvent;
 import org.ywzj.vehicle.api.event.VehicleMoveEvent;
-import org.ywzj.vehicle.capability.VehicleCapabilityProvider;
 import org.ywzj.vehicle.client.particle.BulletHoleParticle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
@@ -67,7 +64,6 @@ import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
 import org.ywzj.vehicle.entity.ContainerCraft;
 import org.ywzj.vehicle.entity.misc.FakePlayer;
 import org.ywzj.vehicle.item.VehicleItem;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.*;
 import org.ywzj.vehicle.util.*;
 import org.ywzj.vehicle.vehicle.DamageSystem;
@@ -87,7 +83,7 @@ import org.ywzj.vehicle.vehicle.structure.VehicleStructOBBs;
 import java.util.*;
 
 public abstract class AbstractVehicle extends ContainerCraft
-        implements RemoteTickEntity, OBBEntity, ICustomVehicle, IEntityAdditionalSpawnData {
+        implements RemoteTickEntity, OBBEntity, ICustomVehicle, IEntityWithComplexSpawn {
 
     public static final EntityDataAccessor<Float> X_ROT = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> Y_ROT = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
@@ -98,8 +94,8 @@ public abstract class AbstractVehicle extends ContainerCraft
     public static final EntityDataAccessor<Float> ENGINE_SPEED = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Boolean> ENGINE_ON = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
     public static final EntityDataAccessor<Boolean> DESTROYED = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
-    protected ResourceLocation vehicleId;
-    protected ResourceLocation displayId;
+    protected Identifier vehicleId;
+    protected Identifier displayId;
     private BakedModelInstance vehicleModelInstance;
     private BakedModelInstance cabinModelInstance;
     private Component name;
@@ -117,7 +113,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     public DefenseStats defenseStats;
     public Vec3 centerOffset;
     public float curbWeight;
-    public Vec3 deltaMovementO;
+    public Vec3 deltaMovementO = Vec3.ZERO;
     private float xRot;
     public float xRotO;
     private float lerpXRot;
@@ -141,7 +137,8 @@ public abstract class AbstractVehicle extends ContainerCraft
     private FakePlayer fakeOperator;
     public boolean collision = true;
     public boolean remote = false;
-    public Team remoteTeam;
+    public boolean renderBeyondRenderDistance = false;
+    public PlayerTeam remoteTeam;
     public boolean protectPassenger;
     protected boolean dataInitialized;
     protected int destroyedTick;
@@ -162,30 +159,29 @@ public abstract class AbstractVehicle extends ContainerCraft
         this.curbWeight = 1000;
         this.viewInfo = new ViewInfo();
         this.energyInfo = new EnergyInfo();
-        this.setMaxUpStep(1.0f);
         this.physicsEngine = new PhysicsEngine(this);
         this.dismountLocations = new HashMap<>();
     }
 
     @Override
-    protected void defineSynchedData() {
-        super.defineSynchedData();
-        this.entityData.define(X_ROT, 0f);
-        this.entityData.define(Y_ROT, 0f);
-        this.entityData.define(Z_ROT, 0f);
-        this.entityData.define(OVERLOAD, 1f);
-        this.entityData.define(ENERGY, 0f);
-        this.entityData.define(POWER, 0f);
-        this.entityData.define(ENGINE_SPEED, 0f);
-        this.entityData.define(ENGINE_ON, false);
-        this.entityData.define(DESTROYED, false);
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(X_ROT, 0f);
+        builder.define(Y_ROT, 0f);
+        builder.define(Z_ROT, 0f);
+        builder.define(OVERLOAD, 1f);
+        builder.define(ENERGY, 0f);
+        builder.define(POWER, 0f);
+        builder.define(ENGINE_SPEED, 0f);
+        builder.define(ENGINE_ON, false);
+        builder.define(DESTROYED, false);
     }
 
     @Override
     public void onSyncedDataUpdated(List<SynchedEntityData.DataValue<?>> dataValues) {
         super.onSyncedDataUpdated(dataValues);
         physicsEngine.physicsInfo.mass = curbWeight + entityData.get(ENERGY);
-        if (dataValues.stream().anyMatch(value -> value.id() == X_ROT.getId() || value.id() == Y_ROT.getId() || value.id() == Z_ROT.getId())) {
+        if (dataValues.stream().anyMatch(value -> value.id() == X_ROT.id() || value.id() == Y_ROT.id() || value.id() == Z_ROT.id())) {
             float targetXRot = entityData.get(X_ROT);
             float targetYRot = entityData.get(Y_ROT);
             float targetZRot = entityData.get(Z_ROT);
@@ -199,12 +195,14 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public void addAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.addAdditionalSaveData(compound);
+    public void addAdditionalSaveData(ValueOutput output) {
+        CompoundTag compound = new CompoundTag();
+        super.addAdditionalSaveData(output);
         compound.putBoolean("Engine", isEngineOn());
+        compound.putFloat("Energy", getEnergy());
         compound.putFloat("Power", getPower());
         compound.putBoolean("Destroyed", isDestroyed());
-        compound.putLong("DestroyedTick", destroyedTick);
+        compound.putInt("DestroyedTick", destroyedTick);
         compound.putString(ICustomVehicle.TAG_VEHICLE_ID, this.getVehicleId().toString());
         compound.putString(ICustomVehicle.TAG_VEHICLE_DISPLAY_ID, this.getDisplayId().toString());
         compound.put("PartUnits", serializePartUnitsData());
@@ -216,63 +214,62 @@ public abstract class AbstractVehicle extends ContainerCraft
                 compound.putDouble("fakeOperatorPositionZ", fakeOperatorPosition.z);
             }
         }
+        output.store(compound);
     }
 
     @Override
-    public void readAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
+    public void readAdditionalSaveData(ValueInput input) {
+        CompoundTag compound = NbtUtil.read(input);
+        super.readAdditionalSaveData(input);
         if (compound.contains("Engine")) {
-            toggleEngine(compound.getBoolean("Engine"));
+            toggleEngine(compound.getBooleanOr("Engine", false));
+        }
+        if (compound.contains("Energy")) {
+            setEnergy(compound.getFloatOr("Energy", 0F));
         }
         if (compound.contains("Power")) {
-            setPower(compound.getFloat("Power"));
+            setPower(compound.getFloatOr("Power", 0F));
         }
-        if (compound.contains("Destroyed", Tag.TAG_ANY_NUMERIC)) {
-            entityData.set(DESTROYED, compound.getBoolean("Destroyed"));
+        if (compound.contains("Destroyed")) {
+            entityData.set(DESTROYED, compound.getBooleanOr("Destroyed", false));
         }
-        if (compound.contains("DestroyedTick", Tag.TAG_ANY_NUMERIC)) {
-            destroyedTick = compound.getInt("DestroyedTick");
+        if (compound.contains("DestroyedTick")) {
+            destroyedTick = compound.getIntOr("DestroyedTick", 0);
         }
-        if (compound.contains(ICustomVehicle.TAG_VEHICLE_ID, Tag.TAG_STRING)) {
-            ResourceLocation vehicleId = ResourceLocation.tryParse(compound.getString(ICustomVehicle.TAG_VEHICLE_ID));
+        if (compound.contains(ICustomVehicle.TAG_VEHICLE_ID)) {
+            Identifier vehicleId = Identifier.tryParse(compound.getStringOr(ICustomVehicle.TAG_VEHICLE_ID, ""));
             if (vehicleId != null) {
                 this.vehicleId = vehicleId;
             }
         }
-        if (compound.contains(ICustomVehicle.TAG_VEHICLE_DISPLAY_ID, Tag.TAG_STRING)) {
-            ResourceLocation displayId = ResourceLocation.tryParse(compound.getString(ICustomVehicle.TAG_VEHICLE_DISPLAY_ID));
+        if (compound.contains(ICustomVehicle.TAG_VEHICLE_DISPLAY_ID)) {
+            Identifier displayId = Identifier.tryParse(compound.getStringOr(ICustomVehicle.TAG_VEHICLE_DISPLAY_ID, ""));
             if (displayId != null) {
                 this.displayId = displayId;
             }
         }
         this.initData();
-        if (compound.contains("PartUnits", Tag.TAG_COMPOUND)) {
-            deserializePartUnitsData(compound.getCompound("PartUnits"));
+        if (compound.contains("PartUnits")) {
+            deserializePartUnitsData(compound.getCompoundOrEmpty("PartUnits"));
         }
-        if (compound.contains("DecorationUnits", Tag.TAG_COMPOUND)) {
-            deserializeDecorationUnitsData(compound.getCompound("DecorationUnits"));
+        if (compound.contains("DecorationUnits")) {
+            deserializeDecorationUnitsData(compound.getCompoundOrEmpty("DecorationUnits"));
         }
         if (uav) {
             if (compound.contains("fakeOperatorPositionX")) {
                 fakeOperatorPosition = new Vec3(
-                        compound.getDouble("fakeOperatorPositionX"),
-                        compound.getDouble("fakeOperatorPositionY"),
-                        compound.getDouble("fakeOperatorPositionZ")
+                        compound.getDoubleOr("fakeOperatorPositionX", 0D),
+                        compound.getDoubleOr("fakeOperatorPositionY", 0D),
+                        compound.getDoubleOr("fakeOperatorPositionZ", 0D)
                 );
             }
         }
     }
 
-    @NotNull
     @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket() {
-        return NetworkHooks.getEntitySpawningPacket(this);
-    }
-
-    @Override
-    public void writeSpawnData(FriendlyByteBuf buffer) {
-        buffer.writeResourceLocation(vehicleId);
-        buffer.writeResourceLocation(getDisplayId());
+    public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
+        buffer.writeIdentifier(this.getVehicleId());
+        buffer.writeIdentifier(this.getDisplayId());
         buffer.writeInt(destroyedTick);
         buffer.writeNbt(serializePartUnitsData());
         buffer.writeNbt(serializeDecorationUnitsData());
@@ -283,9 +280,9 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public void readSpawnData(FriendlyByteBuf buffer) {
-        vehicleId = buffer.readResourceLocation();
-        displayId = buffer.readResourceLocation();
+    public void readSpawnData(RegistryFriendlyByteBuf buffer) {
+        this.vehicleId = buffer.readIdentifier();
+        this.displayId = buffer.readIdentifier();
         destroyedTick = buffer.readInt();
         initData();
         deserializePartUnitsData(buffer.readNbt());
@@ -303,7 +300,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         Entity driver = getDriver();
         if (driver != null) {
             data.putInt("driverId", driver.getId());
-            Team team = driver.getTeam();
+            PlayerTeam team = driver.getTeam();
             if (team != null) {
                 data.putString("teamName", team.getName());
             }
@@ -313,15 +310,15 @@ public abstract class AbstractVehicle extends ContainerCraft
 
     public void readData(CompoundTag data) {
         if (data.contains("driverId")) {
-            controlUnit.setOperatorId(data.getInt("driverId"));
+            controlUnit.setOperatorId(data.getIntOr("driverId", 0));
         }
         if (data.contains("teamName")) {
-            remoteTeam = level().getScoreboard().getPlayerTeam(data.getString("teamName"));
+            remoteTeam = level().getScoreboard().getPlayerTeam(data.getStringOr("teamName", ""));
         } else {
             remoteTeam = null;
         }
         if (data.contains("Destroyed")) {
-            entityData.set(DESTROYED, data.getBoolean("Destroyed"));
+            entityData.set(DESTROYED, data.getBooleanOr("Destroyed", false));
         }
     }
 
@@ -330,7 +327,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     private CompoundTag serializePartUnitsData() {
         CompoundTag partUnitsTag = new CompoundTag();
         partUnits.forEach((partUnit -> {
-            CompoundTag partTag = partUnit.serializeNBT();
+            CompoundTag partTag = partUnit.serializeNBT(registryAccess());
             if (partTag.isEmpty()) {
                 return;
             }
@@ -342,9 +339,9 @@ public abstract class AbstractVehicle extends ContainerCraft
     private void deserializePartUnitsData(CompoundTag partUnitsTag) {
         if (partUnitsTag != null) {
             partUnits.forEach(partUnit -> {
-                if (partUnitsTag.contains(partUnit.getId(), Tag.TAG_COMPOUND)) {
-                    CompoundTag partTag = partUnitsTag.getCompound(partUnit.getId());
-                    partUnit.deserializeNBT(partTag);
+                if (partUnitsTag.contains(partUnit.getId())) {
+                    CompoundTag partTag = partUnitsTag.getCompoundOrEmpty(partUnit.getId());
+                    partUnit.deserializeNBT(registryAccess(), partTag);
                 }
             });
         }
@@ -353,7 +350,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     private CompoundTag serializeDecorationUnitsData() {
         CompoundTag decorationUnitsTag = new CompoundTag();
         decorationUnits.values().forEach((decorationUnit -> {
-            CompoundTag partTag = decorationUnit.serializeNBT();
+            CompoundTag partTag = decorationUnit.serializeNBT(registryAccess());
             if (partTag.isEmpty()) {
                 return;
             }
@@ -366,21 +363,44 @@ public abstract class AbstractVehicle extends ContainerCraft
         if (decorationUnitsTag == null) {
             return;
         }
-        for (String id : decorationUnitsTag.getAllKeys()) {
-            if (decorationUnitsTag.contains(id, Tag.TAG_COMPOUND)) {
+        for (String id : decorationUnitsTag.keySet()) {
+            if (decorationUnitsTag.contains(id)) {
                 PartUnitPojo partUnitPojo = new PartUnitPojo();
                 partUnitPojo.id = id;
                 DecorationUnit decorationUnit = new DecorationUnit(id.hashCode(), this, new PartUnitData(partUnitPojo));
-                CompoundTag partTag = decorationUnitsTag.getCompound(id);
-                decorationUnit.deserializeNBT(partTag);
+                CompoundTag partTag = decorationUnitsTag.getCompoundOrEmpty(id);
+                decorationUnit.deserializeNBT(registryAccess(), partTag);
                 decorationUnits.put(id, decorationUnit);
             }
         }
     }
 
+    public CompoundTag serializeDistantRenderData() {
+        CompoundTag data = new CompoundTag();
+        data.putBoolean("Engine", isEngineOn());
+        data.putFloat("Power", getPower());
+        data.putFloat("EngineSpeed", getEngineSpeed());
+        data.put("PartUnits", serializePartUnitsData());
+        data.put("DecorationUnits", serializeDecorationUnitsData());
+        return data;
+    }
+
+    public void deserializeDistantRenderData(CompoundTag data) {
+        toggleEngine(data.getBooleanOr("Engine", false));
+        setPower(data.getFloatOr("Power", 0));
+        setEngineSpeed(data.getFloatOr("EngineSpeed", 0));
+        if (data.contains("PartUnits")) {
+            deserializePartUnitsData(data.getCompoundOrEmpty("PartUnits"));
+        }
+        if (data.contains("DecorationUnits")) {
+            decorationUnits.clear();
+            deserializeDecorationUnitsData(data.getCompoundOrEmpty("DecorationUnits"));
+        }
+    }
+
     @Override
-    public void onAddedToWorld() {
-        super.onAddedToWorld();
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
         if (!level().isClientSide()) {
             if (!dataInitialized) {
                 initData();
@@ -389,8 +409,8 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public void onRemovedFromWorld() {
-        super.onRemovedFromWorld();
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
         partUnits.forEach((PartUnit::onRemoved));
         if (!level().isClientSide()) {
             if (uav) {
@@ -484,17 +504,17 @@ public abstract class AbstractVehicle extends ContainerCraft
      */
     @NotNull
     @Override
-    public ResourceLocation getVehicleId() {
+    public Identifier getVehicleId() {
         return this.vehicleId;
     }
 
     @Override
-    public void setVehicleId(@NotNull ResourceLocation vehicleId) {
+    public void setVehicleId(@NotNull Identifier vehicleId) {
         this.vehicleId = vehicleId;
     }
 
     @Override
-    public ResourceLocation getDisplayId() {
+    public Identifier getDisplayId() {
         if (this.displayId == null) {
             return this.vehicleId;
         }
@@ -502,10 +522,10 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public void setDisplayId(ResourceLocation displayId) {
+    public void setDisplayId(Identifier displayId) {
         this.displayId = displayId;
         if (!level().isClientSide()) {
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> this), new ServerVehicleChangeDisplay(this.getId(), displayId));
+            PacketDistributor.sendToPlayersTrackingEntity(this, new ServerVehicleChangeDisplay(this.getId(), displayId));
         }
     }
 
@@ -548,7 +568,9 @@ public abstract class AbstractVehicle extends ContainerCraft
             tickEngineSpeed();
             tickPhysics(tickMove());
             tickOverload();
-            if (MinecraftForge.EVENT_BUS.post(new VehicleMoveEvent(this))) {
+            VehicleMoveEvent __event = new VehicleMoveEvent(this);
+            NeoForge.EVENT_BUS.post(__event);
+            if (__event.isCanceled()) {
                 this.setDeltaMovement(Vec3.ZERO);
             }
             if (uav) {
@@ -565,11 +587,9 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     protected void tickEnergy() {
-        getCapability(VehicleCapabilityProvider.CAPABILITY).ifPresent(cap -> {
-            float fuel = cap.getFuel();
-            fuel = Math.max(0, fuel - energyInfo.energyConsumptionPerTick * getPower() / 100);
-            setEnergy(fuel);
-        });
+        float energy = getEnergy();
+        energy = Math.max(0, energy - energyInfo.energyConsumptionPerTick * getPower() / 100);
+        setEnergy(energy);
     }
 
     protected void tickPower() {
@@ -615,15 +635,16 @@ public abstract class AbstractVehicle extends ContainerCraft
         this.setPos(this.getX() + pPos.x, this.getY() + pPos.y, this.getZ() + pPos.z);
     }
 
-    @Override
     public boolean isInvulnerableTo(@NotNull DamageSource source) {
-        return super.isInvulnerableTo(source)
+        return isInvulnerableToBase(source)
                 || (!AllConfigs.common.allowMeleeDamageVehicle.get() && source.is(DamageTypes.PLAYER_ATTACK));
     }
 
     @Override
-    public boolean hurt(@NotNull DamageSource damageSource, float amount) {
-        if (MinecraftForge.EVENT_BUS.post(new VehicleAttackEvent(this, damageSource, amount))) {
+    public boolean hurtServer(ServerLevel serverLevel, DamageSource damageSource, float amount) {
+        VehicleAttackEvent __VehicleAttackEvent = new VehicleAttackEvent(this, damageSource, amount);
+        NeoForge.EVENT_BUS.post(__VehicleAttackEvent);
+        if (__VehicleAttackEvent.isCanceled()) {
             return false;
         }
         if (this.isInvulnerableTo(damageSource)) {
@@ -686,7 +707,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         return AllSounds.VEHICLE_HURT.get();
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickSound() {
         if (isDestroyed() && tickCount % 20 == 0) {
             Level level = this.level();
@@ -696,14 +717,14 @@ public abstract class AbstractVehicle extends ContainerCraft
                     this.getZ(),
                     SoundEvents.FIRE_AMBIENT,
                     SoundSource.BLOCKS,
-                    0.6F + level.random.nextFloat() * 0.4F,
-                    0.8F + level.random.nextFloat() * 0.4F,
+                    0.6F + level.getRandom().nextFloat() * 0.4F,
+                    0.8F + level.getRandom().nextFloat() * 0.4F,
                     false
             );
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected void tickParticle() {
         Level level = level();
         if (!level.isClientSide()) {
@@ -732,13 +753,6 @@ public abstract class AbstractVehicle extends ContainerCraft
         this.yRotO = this.yRot;
         this.zRotO = this.zRot;
         if (level().isClientSide()) {
-            if (this.lerpSteps > 0) {
-                double dX = this.getX() + (this.lerpX - this.getX()) / (double)this.lerpSteps;
-                double dY = this.getY() + (this.lerpY - this.getY()) / (double)this.lerpSteps;
-                double dZ = this.getZ() + (this.lerpZ - this.getZ()) / (double)this.lerpSteps;
-                this.lerpSteps -= 1;
-                this.setPos(dX, dY, dZ);
-            }
             if (this.lerpRotSteps > 0) {
                 float dXRot = Mth.wrapDegrees(lerpXRot - this.getXRot());
                 float dYRot = Mth.wrapDegrees(lerpYRot - this.getYRot());
@@ -780,7 +794,7 @@ public abstract class AbstractVehicle extends ContainerCraft
                 boolean rotTp = viewInfo.passengerViewRot.rotByVehicleInThirdPerson
                         && instance.viewType == LocalVehiclePlayer.ViewType.THIRD_PERSON;
                 boolean rotOp = viewInfo.passengerViewRot.rotByVehicleInOperator
-                        && instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR 
+                        && instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR
                         && !(weaponUnit != null && weaponUnit.withStabilizer());
                 if (rotTp || rotOp) {
                     float passengerYRotDelta = Mth.wrapDegrees(dYRot);
@@ -832,16 +846,16 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public AABB makeBoundingBox() {
+    public AABB makeBoundingBox(Vec3 position) {
         if (remote || !dataInitialized) {
-            return AABB.ofSize(position(), 1, 1, 1);
+            return AABB.ofSize(position, 1, 1, 1);
         }
         List<OBB> vehicleOBBs = getOBBs();
         if (vehicleOBBs.isEmpty()) {
-            return AABB.ofSize(position(), 1, 1, 1);
+            return AABB.ofSize(position, 1, 1, 1);
         }
         vehicleOBBs.add(mainCubeOBB.obb());
-        return OBB.toAABB(vehicleOBBs);
+        return OBB.toAABB(vehicleOBBs).move(position.subtract(position()));
     }
 
     @Override
@@ -922,7 +936,7 @@ public abstract class AbstractVehicle extends ContainerCraft
             targetSeat.partUnit.setOwner(livingEntity);
             targetSeat.passengerId = livingEntity.getId();
             for (ServerPlayer serverPlayer : serverLevel.players()) {
-                Channel.CHANNEL.send(PacketDistributor.PLAYER.with(() -> serverPlayer), new ServerVehicleSeatsChange(this));
+                PacketDistributor.sendToPlayer(serverPlayer, new ServerVehicleSeatsChange(this));
             }
         }
         livingEntity.setSprinting(false);
@@ -940,14 +954,19 @@ public abstract class AbstractVehicle extends ContainerCraft
             }
             seat.partUnit.setOwner(null);
             seat.passengerId = -1;
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> this), new ServerVehicleSeatsChange(this));
+            PacketDistributor.sendToPlayersTrackingEntity(this, new ServerVehicleSeatsChange(this));
         } else {
-            LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
-            if (pPassenger == instance.getPlayer() && instance.toLeave) {
-                instance.toSeat(null, this);
-                if (warningReceiver != null) {
-                    warningReceiver.clear();
-                }
+            onClientLeaveVehicle(pPassenger);
+        }
+    }
+
+    // 仅客户端使用。
+    public void onClientLeaveVehicle(LivingEntity pPassenger) {
+        LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
+        if (pPassenger == instance.getPlayer() && instance.toLeave) {
+            instance.toSeat(null, this);
+            if (warningReceiver != null) {
+                warningReceiver.clear();
             }
         }
     }
@@ -971,13 +990,13 @@ public abstract class AbstractVehicle extends ContainerCraft
             toSeat.partUnit.setOwner(pPassenger);
             toSeat.passengerId = pPassenger.getId();
             toSeat.partUnit.applySeatRot(pPassenger);
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> this), new ServerVehicleSeatsChange(this));
+            PacketDistributor.sendToPlayersTrackingEntity(this, new ServerVehicleSeatsChange(this));
             return true;
         }
         return false;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     private void setSeats(int[] ids) {
         LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
         Player player = instance.getPlayer();
@@ -1030,7 +1049,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public static void onServerVehicleSeatsChange(ServerVehicleSeatsChange message) {
         Level level = Minecraft.getInstance().level;
         if (level == null) {
@@ -1047,7 +1066,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public InteractionResult interact(Player pPlayer, InteractionHand pHand) {
+    public InteractionResult interact(Player pPlayer, InteractionHand pHand, Vec3 location) {
         if (uav) {
             return InteractionResult.PASS;
         }
@@ -1070,7 +1089,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         return InteractionResult.PASS;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public Vec3 thirdPersonPosition(float partialTick) {
         Vec3 offset = getViewInfo().thirdPersonCenterOffset.lerp(getViewInfo().thirdPersonCenterOffsetZoomed, getViewZoomProgress());
         Matrix3f axisRollMat = new Matrix3f();
@@ -1082,14 +1101,14 @@ public abstract class AbstractVehicle extends ContainerCraft
         return position(partialTick).add(new Vec3(rotPos.x, rotPos.y, rotPos.z));
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     public double thirdPersonDistance(float cameraXRot) {
         double distance = Math.max(0, getViewInfo().thirdPersonDistance
                 - cameraXRot / 90 * getViewInfo().thirdPersonCenterOffset.y);
         return Mth.lerp(getViewZoomProgress(), distance, getViewInfo().thirdPersonDistanceZoomed);
     }
 
-    @OnlyIn(Dist.CLIENT)
+    // 仅客户端使用。
     protected double getViewZoomProgress() {
         return viewZoomSmoother.update(isViewZoomed() ? 1 : 0);
     }
@@ -1156,8 +1175,8 @@ public abstract class AbstractVehicle extends ContainerCraft
     public void playVehicleSound(SoundEvent soundEvent, Vec3 offset,
                                  float volume, float distance, float pitch,
                                  int fadeTicks, boolean fadeIn, boolean fadeOut, boolean on) {
-        Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> this),
-                new ServerSoundEvent(this.getId(), soundEvent.getLocation().toString(), offset,
+        PacketDistributor.sendToPlayersTrackingEntity(this,
+                new ServerSoundEvent(this.getId(), soundEvent.location().getPath(), offset,
                         volume, distance, pitch,
                         fadeTicks, fadeIn, fadeOut, on));
     }
@@ -1362,11 +1381,8 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     public void setEnergy(float amount) {
-        getCapability(VehicleCapabilityProvider.CAPABILITY).ifPresent(cap -> {
-            cap.setFuel(amount);
-            entityData.set(ENERGY, amount);
-            physicsEngine.physicsInfo.mass = curbWeight + amount;
-        });
+        entityData.set(ENERGY, amount);
+        physicsEngine.physicsInfo.mass = curbWeight + amount;
     }
 
     public float addEnergy(float amount) {
@@ -1440,7 +1456,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     @Override
-    public Team getTeam() {
+    public PlayerTeam getTeam() {
         if (!remote) {
             Entity driver = getDriver();
             if (driver == null) {
@@ -1540,8 +1556,13 @@ public abstract class AbstractVehicle extends ContainerCraft
     }
 
     public void triggerPosRotUpdate() {
-        ClientboundMoveEntityPacket.PosRot packet = new ClientboundMoveEntityPacket.PosRot(this.getId(), (byte) 0, (byte) 0, (byte) 0, (byte) 0, (byte) 0, this.onGround());
-        ((ServerLevel) this.level()).getChunkSource().broadcast(this, packet);
+        ClientboundMoveEntityPacket.PosRot packet = new ClientboundMoveEntityPacket.PosRot(this.getId(), new Linear((short) 0, (short) 0, (short) 0), (byte) 0, (byte) 0, this.onGround());
+        ((ServerLevel) this.level()).getChunkSource().sendToTrackingPlayers(this, packet);
+    }
+
+    @Override
+    public float maxUpStep() {
+        return 1.0F;
     }
 
     public void aiStep() {
@@ -1560,17 +1581,17 @@ public abstract class AbstractVehicle extends ContainerCraft
         }
         this.setDeltaMovement(dx, dy, dz);
 
-        this.level().getProfiler().push("travel");
+        Profiler.get().push("travel");
         {
             this.move(MoverType.SELF, this.getDeltaMovement());
         }
-        this.level().getProfiler().pop();
+        Profiler.get().pop();
 
-        this.level().getProfiler().push("push");
+        Profiler.get().push("push");
         {
             this.pushEntities();
         }
-        this.level().getProfiler().pop();
+        Profiler.get().pop();
     }
 
     public static class Seat {
@@ -1589,8 +1610,8 @@ public abstract class AbstractVehicle extends ContainerCraft
 
     @Deprecated
     @Nullable
-    public ResourceLocation getStructureModel() {
-        ResourceLocation id = this.getVehicleId();
+    public Identifier getStructureModel() {
+        Identifier id = this.getVehicleId();
         return YwzjVehicle.resourceLocation(id.getNamespace() + ":entity/" + id.getPath());
     }
 

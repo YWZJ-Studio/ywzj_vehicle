@@ -1,28 +1,28 @@
 package org.ywzj.vehicle.client.screen;
 
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.client.renderer.GeometryBufferSource;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.render.Drawer;
-import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL11;
+import org.ywzj.vehicle.client.render.RenderScene;
+import org.ywzj.vehicle.client.render.util.GuiModelPreview;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleSelectPartWeapon;
 import org.ywzj.vehicle.util.AuiTextHelper;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public class VehicleWeaponSelectScreen extends ApricityScreen {
+public class VehicleWeaponSelectScreen extends VehicleAuiScreen {
 
     private static final String TEMPLATE = "screens/vehicle_weapon_select.html";
     private final AbstractVehicle vehicle;
@@ -196,7 +196,7 @@ public class VehicleWeaponSelectScreen extends ApricityScreen {
         selectedWeaponIndex = weaponIndex;
         buildWeaponList(selection);
         updateWeaponDescription(selection);
-        Channel.CHANNEL.sendToServer(new ClientVehicleSelectPartWeapon(vehicle.getId(), selection.partUnitIndex, weaponIndex));
+        ClientPacketDistributor.sendToServer(new ClientVehicleSelectPartWeapon(vehicle.getId(), selection.partUnitIndex, weaponIndex));
         playClickSound();
     }
 
@@ -236,50 +236,41 @@ public class VehicleWeaponSelectScreen extends ApricityScreen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         renderVehiclePreview(graphics);
     }
 
-    private void renderVehiclePreview(GuiGraphics graphics) {
+    private void renderVehiclePreview(GuiGraphicsExtractor graphics) {
         Bounds bounds = getPreviewBounds();
-        if (bounds == null) {
-            return;
-        }
+        if (bounds == null) return;
         double scale = Math.min(bounds.width(), bounds.height()) * 1.5 / Math.max(vehicle.getStructureLength(), 3) * viewScale;
         graphics.enableScissor((int) bounds.left, (int) bounds.top, (int) Math.ceil(bounds.right), (int) Math.ceil(bounds.bottom));
-        boolean scissorEnabled = true;
-        PoseStack poseStack = graphics.pose();
-        poseStack.pushPose();
         try {
-            poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 512);
-            poseStack.mulPoseMatrix(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
-            poseStack.mulPose(Axis.XP.rotationDegrees(viewRotX));
-            poseStack.mulPose(Axis.YP.rotationDegrees(viewRotY));
-            Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
-            poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
-            EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
-            dispatcher.setRenderShadow(false);
-            Lighting.setupForEntityInInventory();
-            RenderSystem.runAsFancy(() ->
-                    dispatcher.render(vehicle, 0, 0, 0, 0, 1.0F, poseStack, graphics.bufferSource(), 15728880));
-            graphics.flush();
-            graphics.disableScissor();
-            scissorEnabled = false;
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, false);
-            renderSelectedWeaponArrow(poseStack, graphics);
-            graphics.flush();
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 0);
+                poseStack.mulPose(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
+                poseStack.rotate(Axis.XP.rotationDegrees(viewRotX));
+                poseStack.rotate(Axis.YP.rotationDegrees(viewRotY));
+                Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
+                poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
+                RenderScene.entity(poseStack, buffers, vehicle, 1.0F, 15728880);
+            });
+            GuiModelPreview.render(graphics, (poseStack, buffers) -> {
+                poseStack.translate((float) bounds.centerX() + viewShiftX, (float) bounds.centerY() + viewShiftY, 0);
+                poseStack.mulPose(new Matrix4f().scaling((float) scale, (float) scale, (float) -scale));
+                poseStack.rotate(Axis.XP.rotationDegrees(viewRotX));
+                poseStack.rotate(Axis.YP.rotationDegrees(viewRotY));
+                Vec3 centerOffset = vehicle.getBoundingBox().getCenter().subtract(vehicle.position());
+                poseStack.translate((float) -centerOffset.x, (float) -centerOffset.y, (float) -centerOffset.z);
+                renderSelectedWeaponArrow(poseStack, buffers);
+            });
         } finally {
-            dispatcherResetShadow();
-            Lighting.setupFor3DItems();
-            poseStack.popPose();
-            if (scissorEnabled) {
-                graphics.disableScissor();
-            }
+            graphics.disableScissor();
         }
     }
 
-    private void renderSelectedWeaponArrow(PoseStack poseStack, GuiGraphics graphics) {
+    private void renderSelectedWeaponArrow(PoseStack poseStack, GeometryBufferSource buffers) {
         WeaponSelectionEntry selection = selectedWeaponSelection();
         if (selection == null) {
             return;
@@ -288,12 +279,8 @@ public class VehicleWeaponSelectScreen extends ApricityScreen {
         poseStack.pushPose();
         poseStack.translate(arrowPosition.x, arrowPosition.y, arrowPosition.z);
         org.ywzj.vehicle.util.RenderHelper.renderArrow3D(
-                poseStack, graphics.bufferSource(), 0.15f, 0.3f, 0, 255, 0, 255);
+                poseStack, buffers, 0.15f, 0.3f, 0, 255, 0, 255);
         poseStack.popPose();
-    }
-
-    private void dispatcherResetShadow() {
-        Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true);
     }
 
     private Bounds getPreviewBounds() {
@@ -309,52 +296,58 @@ public class VehicleWeaponSelectScreen extends ApricityScreen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalScroll, double delta) {
         Bounds bounds = getPreviewBounds();
         if (bounds != null && bounds.contains(mouseX, mouseY)) {
             viewScale = Mth.clamp(viewScale * (float) Math.pow(1.1, delta), 0.1f, 10.0f);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.mouseScrolled(mouseX, mouseY, horizontalScroll, delta);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
         Bounds bounds = getPreviewBounds();
-        if ((button == 0 || button == 1) && bounds != null && bounds.contains(mouseX, mouseY)) {
+        if ((button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT) && bounds != null && bounds.contains(mouseX, mouseY)) {
             previewDragging = true;
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (previewDragging && button == 0) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (previewDragging && button == InputConstants.MOUSE_BUTTON_LEFT) {
             viewRotY += (float) dragX;
             viewRotX += (float) dragY;
             return true;
         }
-        if (previewDragging && button == 1) {
+        if (previewDragging && button == InputConstants.MOUSE_BUTTON_RIGHT) {
             viewShiftX += (float) dragX;
             viewShiftY += (float) dragY;
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (previewDragging && (button == 0 || button == 1)) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x(), mouseY = event.y();
+        int button = event.button();
+        if (previewDragging && (button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT)) {
             previewDragging = false;
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
     public void onClose() {
-        Minecraft.getInstance().setScreen(parent);
+        Minecraft.getInstance().gui.setScreen(parent);
     }
 
     @Override

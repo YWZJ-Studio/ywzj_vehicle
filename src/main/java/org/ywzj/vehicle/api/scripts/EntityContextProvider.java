@@ -1,6 +1,5 @@
 package org.ywzj.vehicle.api.scripts;
 
-
 import net.minecraft.world.entity.Entity;
 import org.ywzj.vehicle.api.scripts.math.ScriptVec3;
 

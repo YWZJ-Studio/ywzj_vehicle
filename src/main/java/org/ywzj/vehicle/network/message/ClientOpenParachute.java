@@ -1,15 +1,20 @@
 package org.ywzj.vehicle.network.message;
 
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.item.ParachutePackItem;
 
-import java.util.function.Supplier;
+public class ClientOpenParachute implements CustomPacketPayload {
 
-public class ClientOpenParachute {
-
-    public ClientOpenParachute() {}
+    public static final StreamCodec<FriendlyByteBuf, ClientOpenParachute> STREAM_CODEC =
+            StreamCodec.of((buf, message) -> message.encode(buf), ClientOpenParachute::decode);
+    public static final Type<ClientOpenParachute> TYPE =
+            new Type<>(Identifier.fromNamespaceAndPath(YwzjVehicle.MOD_ID, "open_parachute"));
 
     public static ClientOpenParachute decode(FriendlyByteBuf buffer) {
         return new ClientOpenParachute();
@@ -17,13 +22,15 @@ public class ClientOpenParachute {
 
     public void encode(FriendlyByteBuf buffer) {}
 
-    public static void handle(ClientOpenParachute message, Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context context = contextSupplier.get();
-        ServerPlayer player = context.getSender();
-        if (player != null) {
-            context.enqueueWork(() -> ParachutePackItem.open(player));
+    public static void handle(ClientOpenParachute message, IPayloadContext context) {
+        if (context.player() instanceof ServerPlayer player) {
+            ParachutePackItem.open(player);
         }
-        context.setPacketHandled(true);
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
     }
 
 }
