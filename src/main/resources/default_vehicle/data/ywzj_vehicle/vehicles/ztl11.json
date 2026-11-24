@@ -4,8 +4,8 @@
         "brake_force": 225000,
         "forward_force": 180000,
         "backward_force": 180000,
-        "max_speed_forward": 0.8,
-        "max_speed_backward": 0.2,
+        "max_speed_forward": 0.83333336,
+        "max_speed_backward": 0.41666668,
         "turn_step": 0.4,
         "max_turn": 2
     },
@@ -26,6 +26,12 @@
         "sound_distance": 3
     },
     "energy_info": {
+        "gears": [
+            {"gear": -1, "max_speed": 0.41666668},
+            {"gear": 1, "max_speed": 0.13888889},
+            {"gear": 2, "max_speed": 0.41666668},
+            {"gear": 3, "max_speed": 0.83333336}
+        ],
         "energy_capacity": 500,
         "energy_consumption_per_tick": 0.000972222,
         "engine_particle_offsets": [[-1.6, 2, -2]]

@@ -19,7 +19,7 @@ import org.ywzj.vehicle.resource.VehiclePackLoader;
 public class YwzjVehicle {
 
     public static final String MOD_ID = "ywzj_vehicle";
-    public static final String PROTOCOL = "1.0";
+    public static final String PROTOCOL = "0.6.3";
     public static final Logger LOGGER = LogManager.getLogger(YwzjVehicle.class);
 
     public YwzjVehicle(IEventBus modEventBus) {

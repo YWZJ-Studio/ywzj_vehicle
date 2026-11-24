@@ -78,6 +78,12 @@ public class InputHandler {
                     }
                 } else if (matchesKey(OPEN_INVENTORY, key, scanCode)) {
                     player.sendOpenInventory();
+                } else if (vehicle.hasConfiguredGears() && vehicle.getDriver() == player
+                        && (matchesKey(SHIFT_DOWN, key, scanCode) || matchesKey(SHIFT_UP, key, scanCode))) {
+                    ClientVehicleAction shift = new ClientVehicleAction();
+                    shift.vehicleEntityId = vehicle.getId();
+                    shift.gearShift = matchesKey(SHIFT_UP, key, scanCode) ? 1 : -1;
+                    PacketDistributor.sendToServer(shift);
                 } else if (matchesKey(TOGGLE_ENGINE, key, scanCode)) {
                     sendToggleEngine(vehicle);
                 } else if (matchesKey(TOGGLE_LANDING_GEAR, key, scanCode)) {

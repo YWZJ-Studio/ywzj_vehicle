@@ -8,7 +8,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.ywzj.vehicle.client.screen.VehiclePackIssuesScreen;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.resource.VehiclePackLoader;
 
 @Mixin(Minecraft.class)
 public class MinecraftMixin {
@@ -16,6 +18,16 @@ public class MinecraftMixin {
     @Final
     @Shadow
     public Options options;
+
+    @Redirect(method = "onGameLoadFinished", at = @At(value = "INVOKE", target = "Ljava/lang/Runnable;run()V"))
+    private void showVehiclePackIssues(Runnable initialScreen) {
+        var issues = VehiclePackLoader.INSTANCE.getIssues();
+        if (issues.isEmpty()) {
+            initialScreen.run();
+        } else {
+            ((Minecraft) (Object) this).setScreen(new VehiclePackIssuesScreen(issues));
+        }
+    }
 
     @Redirect(
             method = "handleKeybinds",

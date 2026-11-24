@@ -35,6 +35,8 @@
   "key.ywzj_vehicle.functional_down.desc": "Function Down",
   "key.ywzj_vehicle.functional_left.desc": "Function Left",
   "key.ywzj_vehicle.functional_right.desc": "Function Right",
+  "key.ywzj_vehicle.shift_down.desc": "Shift Down",
+  "key.ywzj_vehicle.shift_up.desc": "Shift Up",
   "key.ywzj_vehicle.toggle_engine.desc": "Toggle Engine",
   "key.ywzj_vehicle.toggle_landing_gear.desc": "Toggle Landing Gear",
   "key.ywzj_vehicle.toggle_airbrake.desc": "Toggle Airbrake",
@@ -108,9 +110,9 @@
 
   "ui.stabilizer_on": "STAB ON",
   "ui.focus_lock": "FOCUS LOCK",
-  "ui.artillery.azimuth": "AZIMUTH: %s°",
-  "ui.artillery.elevation": "ELEVATION: %s°",
-  "ui.artillery.range": "RANGE: %s m",
+  "ui.artillery.azimuth": "AZIMUTH",
+  "ui.artillery.elevation": "ELEVATION",
+  "ui.artillery.range": "RANGE",
   "ui.vehicle_hud.rpm": "RPM",
   "ui.vehicle_hud.collective_pitch": "COLL",
   "ui.vehicle_hud.throttle": "THR",
@@ -178,6 +180,13 @@
   "screen.coordinate_input.y": "Y Coordinate",
   "screen.coordinate_input.z": "Z Coordinate",
   "screen.coordinate_input.confirm": "Confirm",
+  "screen.vehicle_packs.title": "Vehicle packs could not be loaded",
+  "screen.vehicle_packs.hint": "Update the listed mods or replace the affected packs with compatible versions, then restart Minecraft.",
+  "screen.vehicle_packs.open_folder": "Open packs folder",
+  "screen.vehicle_packs.namespace": "Invalid or missing namespace in vehicle_pack.meta.json.",
+  "screen.vehicle_packs.minimum": "%s or newer",
+  "screen.vehicle_packs.missing": "%s is not installed. Required: %s.",
+  "screen.vehicle_packs.version": "%s: installed %s; required %s.",
 
   "button.vehicle.weapon_selections": "Weapon Selections",
   "button.machine_max.printing": "Print",
@@ -198,6 +207,8 @@
   "message.vehicle.damage_system.explosion": "EXPLOSION",
 
   "commands.vehicle.reload.success": "§a§l[YWZJ]§r All vehicle packs reloaded! Time: %.3f ms",
+  "commands.vehicle.summon.empty": "No vehicles found in pack %s",
+  "commands.vehicle.summon.pack": "Summoned %s vehicles from pack %s",
 
   "spotter": "Crew"
 }

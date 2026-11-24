@@ -24,6 +24,7 @@ public class ClientVehicleAction implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<ClientVehicleAction> TYPE = new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(YwzjVehicle.MOD_ID, "vehicle_action"));
     public int vehicleEntityId;
     public boolean leaveVehicle;
+    public int gearShift;
     public boolean toggleEngine;
     public boolean toggleLandingGear;
     public boolean toggleAirbrake;
@@ -49,6 +50,10 @@ public class ClientVehicleAction implements CustomPacketPayload {
         control.vehicleEntityId = buf.readInt();
         control.leaveVehicle = buf.readBoolean();
         if (control.leaveVehicle) {
+            return control;
+        }
+        control.gearShift = buf.readByte();
+        if (control.gearShift != 0) {
             return control;
         }
         control.toggleEngine = buf.readBoolean();
@@ -107,6 +112,10 @@ public class ClientVehicleAction implements CustomPacketPayload {
         buf.writeInt(vehicleEntityId);
         buf.writeBoolean(leaveVehicle);
         if (leaveVehicle) {
+            return;
+        }
+        buf.writeByte(gearShift);
+        if (gearShift != 0) {
             return;
         }
         buf.writeBoolean(toggleEngine);
@@ -172,7 +181,11 @@ public class ClientVehicleAction implements CustomPacketPayload {
         if (!(entity instanceof AbstractVehicle vehicle)) {
             return;
         }
-        if (message.togglePartUnitState) {
+        if (message.gearShift != 0) {
+            if (vehicle.getDriver() == player && (message.gearShift == 1 || message.gearShift == -1)) {
+                vehicle.shiftGear(message.gearShift == 1);
+            }
+        } else if (message.togglePartUnitState) {
             if (message.partUnitIndex < vehicle.getPartUnits().size()
                     && vehicle.getPartUnits().get(message.partUnitIndex) instanceof SwitchableUnit<?> switchableUnit) {
                 switchableUnit.setOn(!switchableUnit.isOn());
