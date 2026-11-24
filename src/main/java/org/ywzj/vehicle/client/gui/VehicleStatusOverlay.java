@@ -5,6 +5,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -83,9 +84,13 @@ public final class VehicleStatusOverlay implements GuiLayer {
             String speedText = groundSpeed + " km/h";
             graphics.pose().pushMatrix();
             try {
-                graphics.pose().translate((float) (left + size - 2), (float) (top + 3));
-                graphics.pose().scale((float) (0.65f), (float) (0.65f));
-                VehicleHudText.drawString(graphics, speedText, -VehicleHudText.width(speedText), 0, WHITE);
+                graphics.pose().translate(left + size - 2, top + 3);
+                graphics.pose().scale(0.65f, 0.65f);
+                float speedRight = 0;
+                if (vehicle.hasConfiguredGears()) {
+                    speedRight = -renderGearIndicator(graphics, vehicle) - 2;
+                }
+                VehicleHudText.drawRightAlignedString(graphics, Component.literal(speedText), speedRight, 0, WHITE);
             } finally {
                 graphics.pose().popMatrix();
             }
@@ -95,6 +100,16 @@ public final class VehicleStatusOverlay implements GuiLayer {
                 renderFuel(graphics, vehicle, left, bottom + 4 + HEALTH_BAR_HEIGHT + BAR_GAP, size);
             }
         }
+    }
+
+    private static float renderGearIndicator(GuiGraphicsExtractor graphics, AbstractVehicle vehicle) {
+        String gear = Integer.toString(vehicle.getGear());
+        int glyphWidth = VehicleHudText.width(gear) - 1;
+        float badgeWidth = Math.max(12, glyphWidth + 2);
+        fill(graphics, -badgeWidth, -1, 0, 8, Color.WHITE);
+        float digitLeft = -(badgeWidth + glyphWidth) / 2;
+        VehicleHudText.drawString(graphics, gear, digitLeft, 0, 0xFF404040, false);
+        return badgeWidth;
     }
 
     private static void renderVehicleHeading(GuiGraphicsExtractor guiGraphics, float partialTick, AbstractVehicle vehicle,

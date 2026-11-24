@@ -30,9 +30,9 @@ public class DumpTruck extends WheeledVehicle {
         super.tick();
         if (level().isClientSide()) {
             if (getDriver() != null) {
-                if (controlUnit.leftYaw || controlUnit.rightYaw) {
+                if (controlUnit.functionalUp || controlUnit.functionalDown) {
                     RotatableUnit bed = (RotatableUnit) partUnits.get(1);
-                    if (controlUnit.leftYaw) {
+                    if (controlUnit.functionalUp) {
                         bed.setXAimRot(bed.getXAimRot() - 5);
                     } else {
                         bed.setXAimRot(bed.getXAimRot() + 5);

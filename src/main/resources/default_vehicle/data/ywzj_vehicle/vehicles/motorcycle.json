@@ -4,8 +4,8 @@
         "brake_force": 936,
         "forward_force": 936,
         "backward_force": 720,
-        "max_speed_forward": 0.8,
-        "max_speed_backward": 0.1,
+        "max_speed_forward": 0.83333336,
+        "max_speed_backward": 0.41666668,
         "turn_step": 0.5,
         "max_turn": 4
     },
@@ -27,6 +27,12 @@
         }
     },
     "energy_info": {
+        "gears": [
+            {"gear": -1, "max_speed": 0.41666668},
+            {"gear": 1, "max_speed": 0.13888889},
+            {"gear": 2, "max_speed": 0.41666668},
+            {"gear": 3, "max_speed": 0.83333336}
+        ],
         "energy_capacity": 12,
         "energy_consumption_per_tick": 0.000055556
     },

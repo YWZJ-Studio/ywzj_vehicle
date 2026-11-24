@@ -20,6 +20,19 @@ public class EnergyInfo {
     @SerializedName("energy_consumption_per_tick")
     public float energyConsumptionPerTick = 0.001f;
 
+    @SerializedName("gears")
+    public List<Gear> gears = new ArrayList<>();
+
+    public static class Gear {
+
+        @SerializedName("gear")
+        public int gear;
+
+        @SerializedName("max_speed")
+        public float maxSpeed;
+
+    }
+
     @SerializedName("engine_particle_offsets")
     public List<Vec3> engineParticleOffsets = new ArrayList<>();
 

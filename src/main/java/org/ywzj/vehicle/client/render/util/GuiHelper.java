@@ -3,6 +3,8 @@ package org.ywzj.vehicle.client.render.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 
 public class GuiHelper {
@@ -53,8 +55,25 @@ public class GuiHelper {
         mesh.addVertex(x + (float) Math.cos(angle) * radius, y + (float) Math.sin(angle) * radius, 0).setColor(color);
     }
 
-    public static void drawOpticalScope(GuiGraphicsExtractor graphics, int width, int height) {
+    public static void drawOpticalScope(GuiGraphicsExtractor graphics, int width, int height, Identifier texture, float scale) {
         if (width <= 0 || height <= 0) return;
+        if (texture != null) {
+            var image = Minecraft.getInstance().getTextureManager().getTexture(texture).getTexture();
+            int imageWidth = image.getWidth(0);
+            int imageHeight = image.getHeight(0);
+            float fit = Math.min((float) width / imageWidth, (float) height / imageHeight) * scale;
+            int drawWidth = Math.max(1, Math.round(imageWidth * fit));
+            int drawHeight = Math.max(1, Math.round(imageHeight * fit));
+            int left = (width - drawWidth) / 2;
+            int top = (height - drawHeight) / 2;
+            if (left > 0) graphics.fill(0, 0, left, height, 0xFF000000);
+            if (left + drawWidth < width) graphics.fill(left + drawWidth, 0, width, height, 0xFF000000);
+            if (top > 0) graphics.fill(0, 0, width, top, 0xFF000000);
+            if (top + drawHeight < height) graphics.fill(0, top + drawHeight, width, height, 0xFF000000);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, texture, left, top, 0, 0, drawWidth, drawHeight,
+                    imageWidth, imageHeight, imageWidth, imageHeight);
+            return;
+        }
         float size = Math.min(width, height);
         float radius = 0.46f * size;
         float feather = 0.025f * size;

@@ -91,6 +91,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     public static final EntityDataAccessor<Float> OVERLOAD = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> ENERGY = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> POWER = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
+    public static final EntityDataAccessor<Integer> GEAR = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.INT);
     public static final EntityDataAccessor<Float> ENGINE_SPEED = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Boolean> ENGINE_ON = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
     public static final EntityDataAccessor<Boolean> DESTROYED = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
@@ -110,6 +111,7 @@ public abstract class AbstractVehicle extends ContainerCraft
     protected boolean viewZoomed;
     private final ZoomSmoother viewZoomSmoother = new ZoomSmoother(0);
     public EnergyInfo energyInfo;
+    private final NavigableMap<Integer, Float> gearSpeeds = new TreeMap<>();
     public DefenseStats defenseStats;
     public Vec3 centerOffset;
     public float curbWeight;
@@ -172,6 +174,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         builder.define(OVERLOAD, 1f);
         builder.define(ENERGY, 0f);
         builder.define(POWER, 0f);
+        builder.define(GEAR, 0);
         builder.define(ENGINE_SPEED, 0f);
         builder.define(ENGINE_ON, false);
         builder.define(DESTROYED, false);
@@ -201,6 +204,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         compound.putBoolean("Engine", isEngineOn());
         compound.putFloat("Energy", getEnergy());
         compound.putFloat("Power", getPower());
+        compound.putInt("Gear", getGear());
         compound.putBoolean("Destroyed", isDestroyed());
         compound.putInt("DestroyedTick", destroyedTick);
         compound.putString(ICustomVehicle.TAG_VEHICLE_ID, this.getVehicleId().toString());
@@ -230,6 +234,7 @@ public abstract class AbstractVehicle extends ContainerCraft
         if (compound.contains("Power")) {
             setPower(compound.getFloatOr("Power", 0F));
         }
+        setGear(compound.getIntOr("Gear", 0));
         if (compound.contains("Destroyed")) {
             entityData.set(DESTROYED, compound.getBooleanOr("Destroyed", false));
         }
@@ -464,6 +469,15 @@ public abstract class AbstractVehicle extends ContainerCraft
         this.name = vehicleData.getName();
         this.viewInfo = vehicleData.getViewInfo();
         this.energyInfo = vehicleData.getEnergyInfo();
+        this.gearSpeeds.clear();
+        for (EnergyInfo.Gear gear : this.energyInfo.gears) {
+            if (gear != null && Float.isFinite(gear.maxSpeed) && gear.maxSpeed >= 0) {
+                this.gearSpeeds.put(gear.gear, gear.maxSpeed);
+            }
+        }
+        if (hasConfiguredGears()) {
+            gearSpeeds.putIfAbsent(0, 0f);
+        }
         this.physicsEngine.physicsInfo = vehicleData.getPhysicsInfo().copy();
         this.curbWeight = this.physicsEngine.physicsInfo.mass;
         this.physicsEngine.physicsInfo.mass = curbWeight + entityData.get(ENERGY);
@@ -566,6 +580,7 @@ public abstract class AbstractVehicle extends ContainerCraft
             tickEnergy();
             tickPower();
             tickEngineSpeed();
+            tickGear();
             tickPhysics(tickMove());
             tickOverload();
             VehicleMoveEvent __event = new VehicleMoveEvent(this);
@@ -613,6 +628,24 @@ public abstract class AbstractVehicle extends ContainerCraft
         float engineSpeed = getEngineSpeed();
         if (hasPower() && engineSpeed <= 60) {
             setEngineSpeed(Math.max(engineSpeed + (isEngineOn() ? 1 : -1), 0));
+        }
+    }
+
+    protected void tickGear() {
+        if (!controlUnit.holdGear && hasConfiguredGears()) {
+            Vec3 heading = VectorUtil.rotToVec(0, getYRot());
+            double speed = getDeltaMovement().dot(heading);
+            int gear = 0;
+            if (Math.abs(speed) > 0.001) {
+                var gears = speed > 0 ? gearSpeeds.tailMap(0, false) : gearSpeeds.headMap(0, false).descendingMap();
+                for (var entry : gears.entrySet()) {
+                    gear = entry.getKey();
+                    if (Math.abs(speed) <= entry.getValue() + 1.0E-6) {
+                        break;
+                    }
+                }
+            }
+            setGear(gear);
         }
     }
 
@@ -1415,6 +1448,45 @@ public abstract class AbstractVehicle extends ContainerCraft
 
     public void setPower(float power) {
         entityData.set(POWER, power);
+    }
+
+    public int getGear() {
+        return entityData.get(GEAR);
+    }
+
+    public void setGear(int gear) {
+        entityData.set(GEAR, gear);
+    }
+
+    public boolean hasConfiguredGears() {
+        return !gearSpeeds.isEmpty();
+    }
+
+    public void shiftGear(boolean up) {
+        if (!hasConfiguredGears()) {
+            return;
+        }
+        Integer next = up ? gearSpeeds.higherKey(getGear()) : gearSpeeds.lowerKey(getGear());
+        if (next != null) {
+            setGear(next);
+        }
+        controlUnit.holdGear = true;
+    }
+
+    protected float manualTargetSpeed(float maxForward, float maxBackward) {
+        int gear = getGear();
+        float speed = gearSpeeds.getOrDefault(gear, 0f);
+        return gear > 0 ? Math.min(speed, maxForward) : gear < 0 ? -Math.min(speed, maxBackward) : 0;
+    }
+
+    protected float driveEngineSpeedLimit() {
+        int gear = getGear();
+        if (!controlUnit.holdGear || gear == 0) {
+            return 100f;
+        }
+        var gears = gear > 0 ? gearSpeeds.tailMap(0, false) : gearSpeeds.headMap(0, false).descendingMap();
+        int rank = gears.headMap(gear, true).size();
+        return 60f + 40f * rank / gears.size();
     }
 
     public float getEngineSpeed() {

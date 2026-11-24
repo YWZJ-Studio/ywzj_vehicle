@@ -29,6 +29,7 @@ public class DisplayManager extends SimplePreparableReloadListener<Map<Identifie
 
     public final Marker marker;
     private final String path;
+    private final String defaultType;
     private Map<Identifier, BaseDisplay> displayMap = Map.of();
     private final Map<Identifier, List<BaseDisplay>> displayGroups = new ConcurrentHashMap<>();
     private final ScriptManager scriptManager;
@@ -37,7 +38,13 @@ public class DisplayManager extends SimplePreparableReloadListener<Map<Identifie
     public DisplayManager(String path,
                          ScriptManager scriptManager,
                          ScriptContextFactory scriptContextFactory) {
+        this(path, scriptManager, scriptContextFactory, "ywzj_vehicle:generic");
+    }
+
+    public DisplayManager(String path, ScriptManager scriptManager, ScriptContextFactory scriptContextFactory,
+                          String defaultType) {
         this.path = path;
+        this.defaultType = defaultType;
         this.marker = MarkerManager.getMarker("DisplayManager$" + path);
         this.scriptManager = scriptManager;
         this.scriptContextFactory = scriptContextFactory;
@@ -57,7 +64,7 @@ public class DisplayManager extends SimplePreparableReloadListener<Map<Identifie
         for (var displayIdAndDataJson : resources.entrySet()) {
             try {
                 var obj = GsonHelper.convertToJsonObject(displayIdAndDataJson.getValue(), "vehicle display");
-                String type = GsonHelper.getAsString(obj, "type", "ywzj_vehicle:generic");
+                String type = GsonHelper.getAsString(obj, "type", defaultType);
                 Identifier typeId = Identifier.tryParse(type);
                 if (typeId == null) {
                     YwzjVehicle.LOGGER.warn(marker, "Failed to load vehicle display: {}, invalid type id {}", displayIdAndDataJson.getKey(), type);
