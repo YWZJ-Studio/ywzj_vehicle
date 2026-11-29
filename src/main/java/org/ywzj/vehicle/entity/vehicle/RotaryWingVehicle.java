@@ -262,28 +262,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
         float yDiff = yawAimControl ? Mth.wrapDegrees(controlUnit.yRot - this.getYRot()) : 0;
         float yRotSpeedMax = this.yRotSpeedMax * yawSpeedFactor();
         if (yawAimControl) {
-            float shrink = Math.min(1, Math.abs(yDiff) / yRotSpeedAcceleration);
-            if (yDiff > 0) {
-                yRotSpeed = Math.min(yRotSpeedMax, yRotSpeed + yRotSpeedAcceleration * shrink);
-            } else if (yDiff < 0) {
-                yRotSpeed = Math.max(-yRotSpeedMax, yRotSpeed - yRotSpeedAcceleration * shrink);
-            }
-            if (yRotSpeed != 0) {
-                if (Math.abs(yDiff) > 3) {
-                    if (Math.abs(yDiff) <= Math.abs(yRotSpeed)) {
-                        yRotSpeed = (float) Mth.lerp(0.3, yRotSpeed, yDiff);
-                    }
-                    yRotSpeed = Mth.clamp(yRotSpeed, -yRotSpeedMax, yRotSpeedMax);
-                    float yRotStep = Mth.clamp(yDiff, -Math.abs(yRotSpeed), Math.abs(yRotSpeed));
-                    applyYawStep(yRotStep);
-                } else {
-                    float yRotStep = Mth.clamp(yDiff, -yRotSpeedMax, yRotSpeedMax);
-                    float appliedStep = applyYawStep(yRotStep);
-                    if (appliedStep == yRotStep && yRotStep == yDiff) {
-                        yRotSpeed = 0;
-                    }
-                }
-            }
+            yRotSpeed = applyYawStep(followRotationSpeed(yDiff, yRotSpeed, yRotSpeedAcceleration, yRotSpeedMax));
         } else {
             if (controlUnit.rightYaw) {
                 yRotSpeed = Math.min(yRotSpeedMax, yRotSpeed + yRotSpeedAcceleration);
@@ -295,24 +274,13 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
                 yRotSpeed = Mth.clamp(yRotSpeed, -yRotSpeedMax, yRotSpeedMax);
                 applyYawStep(yRotSpeed);
             }
+            yRotSpeed = Math.signum(yRotSpeed) * (Math.max(0, Math.abs(yRotSpeed) - 0.1f));
         }
 
         if (!(controlUnit.forward || controlUnit.backward) && !controlUnit.xRotKeep) {
             float xDiff = Mth.wrapDegrees(controlUnit.xRot - this.getXRot());
-            float shrink = Math.min(1, Math.abs(xDiff) / xRotSpeedAcceleration);
-            if (xDiff > 0) {
-                xRotSpeed = Math.min(xRotSpeedMax, xRotSpeed + xRotSpeedAcceleration * shrink);
-            } else if (xDiff < 0) {
-                xRotSpeed = Math.max(-xRotSpeedMax, xRotSpeed - xRotSpeedAcceleration * shrink);
-            }
-            if (xRotSpeed != 0) {
-                if (Math.abs(xDiff) > 3) {
-                    this.setXRot(this.getXRot() + xRotSpeed);
-                } else {
-                    xRotSpeed = 0;
-                    this.setXRot(controlUnit.xRot);
-                }
-            }
+            xRotSpeed = followRotationSpeed(xDiff, xRotSpeed, xRotSpeedAcceleration, xRotSpeedMax);
+            this.setXRot(this.getXRot() + xRotSpeed);
         } else {
             if (controlUnit.forward) {
                 xRotSpeed = Math.min(xRotSpeedMax, xRotSpeed + xRotSpeedAcceleration);
@@ -323,25 +291,14 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             if (xRotSpeed != 0) {
                 this.setXRot(this.getXRot() + xRotSpeed);
             }
+            xRotSpeed = Math.signum(xRotSpeed) * (Math.max(0, Math.abs(xRotSpeed) - 0.1f));
         }
 
         if (!(controlUnit.left || controlUnit.right)) {
             float targetZRot = yawAimControl ? yawAssistRoll(yDiff) : 0;
             float zDiff = Mth.wrapDegrees(targetZRot - this.getZRot());
-            float shrink = Math.min(1, Math.abs(zDiff) / zRotSpeedAcceleration);
-            if (zDiff > 0) {
-                zRotSpeed = Math.min(zRotSpeedMax, zRotSpeed + zRotSpeedAcceleration * shrink);
-            } else if (zDiff < 0) {
-                zRotSpeed = Math.max(-zRotSpeedMax, zRotSpeed - zRotSpeedAcceleration * shrink);
-            }
-            if (zRotSpeed != 0) {
-                if (Math.abs(zDiff) > 3) {
-                    this.setZRot(this.getZRot() + zRotSpeed);
-                } else {
-                    zRotSpeed = 0;
-                    this.setZRot(targetZRot);
-                }
-            }
+            zRotSpeed = followRotationSpeed(zDiff, zRotSpeed, zRotSpeedAcceleration, zRotSpeedMax);
+            this.setZRot(this.getZRot() + zRotSpeed);
         } else {
             if (controlUnit.right) {
                 zRotSpeed = Math.min(zRotSpeedMax, zRotSpeed + zRotSpeedAcceleration);
@@ -352,10 +309,8 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             if (zRotSpeed != 0) {
                 this.setZRot(this.getZRot() + zRotSpeed);
             }
+            zRotSpeed = Math.signum(zRotSpeed) * (Math.max(0, Math.abs(zRotSpeed) - 0.1f));
         }
-        yRotSpeed = Math.signum(yRotSpeed) * (Math.max(0, Math.abs(yRotSpeed) - 0.1f));
-        xRotSpeed = Math.signum(xRotSpeed) * (Math.max(0, Math.abs(xRotSpeed) - 0.1f));
-        zRotSpeed = Math.signum(zRotSpeed) * (Math.max(0, Math.abs(zRotSpeed) - 0.1f));
 
         if (isDestroyed() && !onGround()) {
             this.setYRot(this.getYRot() + 10);
@@ -579,6 +534,16 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
                 - cameraXRot / 90 * getViewInfo().thirdPersonCenterOffset.y);
         return Mth.lerp(getViewZoomProgress(), distance,
                 getViewInfo().thirdPersonDistanceZoomed + ropeDistance);
+    }
+
+    private static float followRotationSpeed(float angleDiff, float speed, float acceleration, float maxSpeed) {
+        if (acceleration <= 0) {
+            return Mth.approach(speed, 0, 0.1f);
+        }
+        float remaining = Math.abs(angleDiff);
+        float speedLimit = Math.min(remaining, remaining * 0.5f + 0.1f);
+        float step = Mth.approach(Mth.clamp(speed, -maxSpeed, maxSpeed), Math.copySign(maxSpeed, angleDiff), acceleration);
+        return Mth.clamp(step, -speedLimit, speedLimit);
     }
 
     private float applyYawStep(float yRotStep) {
