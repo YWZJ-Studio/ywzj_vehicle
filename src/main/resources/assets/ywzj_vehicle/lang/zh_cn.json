@@ -112,6 +112,7 @@
   "ui.vehicle_hud.collective_pitch": "总距",
   "ui.vehicle_hud.throttle": "节流阀",
   "ui.vehicle_hud.speed": "速度",
+  "ui.vehicle_hud.gear": "档位",
   "ui.vehicle_hud.altitude": "高度",
   "ui.vehicle_hud.fuel": "燃油",
   "ui.vehicle_hud.power": "动力",
