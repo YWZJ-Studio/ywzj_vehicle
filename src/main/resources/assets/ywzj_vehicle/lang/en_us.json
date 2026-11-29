@@ -117,6 +117,7 @@
   "ui.vehicle_hud.collective_pitch": "COLL",
   "ui.vehicle_hud.throttle": "THR",
   "ui.vehicle_hud.speed": "SPD",
+  "ui.vehicle_hud.gear": "Gear",
   "ui.vehicle_hud.altitude": "ALT",
   "ui.vehicle_hud.fuel": "FUEL",
   "ui.vehicle_hud.power": "POWER",

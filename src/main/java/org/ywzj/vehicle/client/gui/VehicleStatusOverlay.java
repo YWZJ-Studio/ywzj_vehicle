@@ -15,6 +15,7 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.client.render.util.Color;
+import org.ywzj.vehicle.client.render.util.GuiHelper;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.NoneVehicle;
 import org.ywzj.vehicle.util.RenderHelper;
@@ -76,16 +77,20 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             renderVehicleHeading(graphics, partialTick, vehicle,
                     left + 4, top + 4, size - 8, size - 8, stroke);
             int groundSpeed = (int) (vehicle.getDeltaMovement().horizontalDistance() * 72); // 格/刻转千米/小时：20 × 3.6
-            String speedText = groundSpeed + " km/h";
+            Component speedText = Component.literal(groundSpeed + " km/h");
             graphics.pose().pushPose();
             try {
                 graphics.pose().translate(left + size - 2, top + 3, 0);
                 graphics.pose().scale(0.65f, 0.65f, 1);
-                float speedRight = 0;
+                VehicleHudText.drawRightAlignedString(graphics, speedText, 0, 0, WHITE);
                 if (vehicle.hasConfiguredGears()) {
-                    speedRight = -renderGearIndicator(graphics, vehicle) - 2;
+                    Component gearLabel = Component.translatable("ui.vehicle_hud.gear");
+                    String gearValue = Integer.toString(vehicle.getGear());
+                    int valueX = -VehicleHudText.width(gearValue);
+                    int rowY = Minecraft.getInstance().font.lineHeight + 2;
+                    VehicleHudText.drawRightAlignedString(graphics, gearLabel, valueX - VehicleHudText.width(" "), rowY - 1, WHITE);
+                    VehicleHudText.drawString(graphics, gearValue, valueX, rowY, WHITE);
                 }
-                VehicleHudText.drawRightAlignedString(graphics, Component.literal(speedText), speedRight, 0, WHITE);
             } finally {
                 graphics.pose().popPose();
             }
@@ -95,16 +100,6 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                 renderFuel(graphics, vehicle, left, bottom + 4 + HEALTH_BAR_HEIGHT + BAR_GAP, size);
             }
         }
-    }
-
-    private static float renderGearIndicator(GuiGraphics graphics, AbstractVehicle vehicle) {
-        String gear = Integer.toString(vehicle.getGear());
-        int glyphWidth = VehicleHudText.width(gear) - 1;
-        float badgeWidth = Math.max(12, glyphWidth + 2);
-        fill(graphics, -badgeWidth, -1, 0, 8, Color.WHITE);
-        float digitLeft = -(badgeWidth + glyphWidth) / 2;
-        VehicleHudText.drawString(graphics, gear, digitLeft, 0, 0xFF404040, false);
-        return badgeWidth;
     }
 
     private static void renderVehicleHeading(GuiGraphics guiGraphics, float partialTick, AbstractVehicle vehicle,
@@ -158,7 +153,6 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
         float minY = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY;
         float maxY = Float.NEGATIVE_INFINITY;
-        // 按实际绘制的旋转矩形计算缩放边界，包含偏置炮塔和子武器。
         for (HeadingCube cube : cubes) {
             float cos = Math.abs(Mth.cos(cube.rotation));
             float sin = Math.abs(Mth.sin(cube.rotation));
@@ -169,8 +163,15 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             minY = Math.min(minY, cube.y - extentY);
             maxY = Math.max(maxY, cube.y + extentY);
         }
-        float scale = Math.min(width / Math.max(0.001f, maxX - minX),
-                height / Math.max(0.001f, maxY - minY));
+        float span = (float) vehicle.getStructureLength();
+        if (!(span > 0) || !Float.isFinite(span)) {
+            span = Math.max(maxX - minX, maxY - minY);
+        }
+        float scale = Math.min(width, height) / Math.max(0.001f, span);
+        float hudScale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT;
+        guiGraphics.flush();
+        guiGraphics.enableScissor(Mth.floor(left * hudScale), Mth.floor(top * hudScale),
+                Mth.ceil((left + width) * hudScale), Mth.ceil((top + height) * hudScale));
         PoseStack poseStack = guiGraphics.pose();
         poseStack.pushPose();
         try {
@@ -184,8 +185,50 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             for (HeadingCube cube : cubes) {
                 renderHeadingCube(guiGraphics, cube, stroke / scale, false);
             }
+            renderSeatMarkers(guiGraphics, vehicle, player, rotations, heading, partialTick, scale, stroke);
         } finally {
             poseStack.popPose();
+            guiGraphics.flush();
+            guiGraphics.disableScissor();
+        }
+    }
+
+    private static void renderSeatMarkers(GuiGraphics graphics, AbstractVehicle vehicle, Player player,
+                                          Map<VehicleCubeGroup, Quaternionf> rotations, float heading,
+                                          float partialTick, float scale, float stroke) {
+        float radius = Mth.clamp(0.35f * scale, 3f, 8f) / scale;
+        float thickness = Mth.clamp(stroke / (2 * scale * radius), 0.025f, 0.15f);
+        float cos = Mth.cos(heading);
+        float sin = Mth.sin(heading);
+        var font = Minecraft.getInstance().font;
+        PoseStack pose = graphics.pose();
+        graphics.flush();
+        for (int index = 0; index < vehicle.seats.size(); index++) {
+            AbstractVehicle.Seat seat = vehicle.seats.get(index);
+            PartUnit<?> part = seat.partUnit;
+            Vec3 position = part.getSeatOffset();
+            VehicleCubeGroup group = part.getStructureGroup();
+            if (group != null && part instanceof WeaponUnit weapon && !weapon.isOperatorOnWeaponUnit()) {
+                group = group.parent;
+            }
+            if (group != null) {
+                position = headingTransform(group, position.subtract(group.pivotOffset), rotations, partialTick).offset();
+            }
+            pose.pushPose();
+            try {
+                pose.translate(position.x * cos - position.z * sin, position.x * sin + position.z * cos, 1);
+                if (seat.passengerId != null && seat.passengerId != -1) {
+                    int fillColor = player != null && seat.passengerId == player.getId() ? 0xFF8EED6C : 0xFF1985F0;
+                    GuiHelper.drawCircle(pose, 0, 0, radius, fillColor, 0, 0, 0);
+                }
+                GuiHelper.drawCircle(pose, 0, 0, radius, Color.WHITE, thickness, 0, 0);
+                String label = Integer.toString(index + 1);
+                float textScale = radius * 1.35f / Math.max(font.lineHeight, font.width(label));
+                pose.scale(textScale, textScale, 1);
+                RenderHelper.drawCenteredString(graphics, font, label, 0, -font.lineHeight / 2, Color.WHITE);
+            } finally {
+                pose.popPose();
+            }
         }
     }
 
@@ -223,9 +266,8 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
         if (cube.group == null) {
             return;
         }
-        VehicleCubeGroup.GlobalTransform transform = headingTransform(cube.group,
-                new Vec3(cube.x + cube.width / 2, cube.y + cube.height / 2, cube.z + cube.depth / 2),
-                rotations, partialTick);
+        Vec3 center = new Vec3(cube.x + cube.width / 2, cube.y + cube.height / 2, cube.z + cube.depth / 2);
+        VehicleCubeGroup.GlobalTransform transform = headingTransform(cube.group, center, rotations, partialTick);
         float x = (float) transform.offset().x;
         float y = (float) transform.offset().z;
         float cos = Mth.cos(heading);
