@@ -205,9 +205,11 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         double gauge = leftTrackPivot.x - rightTrackPivot.x;
         float turn = powerScale > 0 && gauge > 1.0E-5 ? turnSpeed : 0;
         float maxMeanSpeed = Math.abs(applyThrottle(meanSpeed, throttle, powerScale));
+        boolean poweredDrive = powerScale > 0 && throttle != 0;
         if (!controlUnit.holdGear && throttle == 0 && steering != 0 && turn != 0 && outerSpeed >= 0) {
             // 仅打方向时，外履带也能带动车辆从静止起转。
             float pivotSpeed = Math.min(maxSpeedForward, (float) (Math.toRadians(maxTurn * powerScale) * gauge));
+            poweredDrive = outerSpeed <= pivotSpeed;
             if (outerSpeed < pivotSpeed) {
                 outerSpeed = Math.min(pivotSpeed, outerSpeed + forwardAcceleration * powerScale);
                 maxMeanSpeed += forwardAcceleration * powerScale;
@@ -237,7 +239,6 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
             setYRot(getYRot() + yawDegrees);
         }
         Vec3 movement = new Vec3(drive.x, velocity.y, drive.z);
-        boolean poweredDrive = powerScale > 0 && (throttle != 0 || (steering != 0 && turn != 0 && outerSpeed > 0));
         movement = applyDriveMovement(movement, meanSpeed, Math.signum(turn) * brake * maxTurn, poweredDrive);
         lastSingleFlowDrive = new Vec3(movement.x, 0, movement.z);
     }

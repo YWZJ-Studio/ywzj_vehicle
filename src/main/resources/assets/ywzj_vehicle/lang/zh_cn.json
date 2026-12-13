@@ -4,6 +4,10 @@
   "item.ywzj_vehicle.fuel_tank": "燃油桶",
   "item.ywzj_vehicle.uav_controller": "无人机遥控器",
   "item.ywzj_vehicle.parachute_pack": "降落伞包",
+  "item.ywzj_vehicle.g_suit_helmet": "抗荷服头盔",
+  "item.ywzj_vehicle.g_suit_chestplate": "抗荷服上衣",
+  "item.ywzj_vehicle.g_suit_leggings": "抗荷服长裤",
+  "item.ywzj_vehicle.g_suit_boots": "抗荷服飞行靴",
   "item.ywzj_vehicle.figure_box": "手办盒",
   "item.ywzj_vehicle.repair_tool": "焊枪",
   "item.ywzj_vehicle.modding_tool": "改装工具",
@@ -107,6 +111,7 @@
   "tips.hook.occupied": "挂钩已连接",
   "tips.hook.same_vehicle": "请选择另一载具",
   "tips.hook.too_far": "距离超过 16 格",
+  "tips.g_suit.set_bonus": "穿齐四件时，正负过载造成的耐力消耗减半",
 
   "ui.stabilizer_on": "稳定器开",
   "ui.focus_lock": "焦点锁定",

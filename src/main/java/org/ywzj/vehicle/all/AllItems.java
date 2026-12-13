@@ -25,6 +25,10 @@ public class AllItems {
     public static final RegistryObject<ModdingToolItem> MODDING_TOOL = registerItem(AllTabs.Category.MISC, "modding_tool", () -> new ModdingToolItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<DecorationItem> DECORATION_ITEM = registerItem(AllTabs.Category.MISC, "decoration_item", DecorationItem::new);
     public static final RegistryObject<ParachutePackItem> PARACHUTE_PACK = registerItem(AllTabs.Category.MISC, "parachute_pack", () -> new ParachutePackItem(ArmorItem.Type.CHESTPLATE, new Item.Properties().durability(1)));
+    public static final RegistryObject<GSuitItem> G_SUIT_HELMET = registerItem(AllTabs.Category.MISC, "g_suit_helmet", () -> new GSuitItem(ArmorItem.Type.HELMET));
+    public static final RegistryObject<GSuitItem> G_SUIT_CHESTPLATE = registerItem(AllTabs.Category.MISC, "g_suit_chestplate", () -> new GSuitItem(ArmorItem.Type.CHESTPLATE));
+    public static final RegistryObject<GSuitItem> G_SUIT_LEGGINGS = registerItem(AllTabs.Category.MISC, "g_suit_leggings", () -> new GSuitItem(ArmorItem.Type.LEGGINGS));
+    public static final RegistryObject<GSuitItem> G_SUIT_BOOTS = registerItem(AllTabs.Category.MISC, "g_suit_boots", () -> new GSuitItem(ArmorItem.Type.BOOTS));
     public static final RegistryObject<Item> FIGURE_BOX = registerItem(AllTabs.Category.MISC, "figure_box", () -> new FigureBoxItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> MACHINE_MAX_BLOCK = registerItem(AllTabs.Category.MISC, "machine_max_block", () -> new MachineMaxBlockItem(AllBlocks.MACHINE_MAX_BLOCK.get(), new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> AMMO_CREATIVE = registerItem(AllTabs.Category.MISC, "ammo_creative", () -> new AmmoItem(new Item.Properties().stacksTo(1), AmmoItem.AmmoType.MACHINE_GUN));

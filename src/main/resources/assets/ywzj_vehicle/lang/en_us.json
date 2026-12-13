@@ -4,6 +4,10 @@
   "item.ywzj_vehicle.fuel_tank": "Fuel Tank",
   "item.ywzj_vehicle.uav_controller": "UAV Controller",
   "item.ywzj_vehicle.parachute_pack": "Parachute Pack",
+  "item.ywzj_vehicle.g_suit_helmet": "G-Suit Helmet",
+  "item.ywzj_vehicle.g_suit_chestplate": "G-Suit Jacket",
+  "item.ywzj_vehicle.g_suit_leggings": "G-Suit Trousers",
+  "item.ywzj_vehicle.g_suit_boots": "G-Suit Flight Boots",
   "item.ywzj_vehicle.figure_box": "Figure Box",
   "item.ywzj_vehicle.repair_tool": "Welding Torch",
   "item.ywzj_vehicle.modding_tool": "Modding Tool",
@@ -107,6 +111,7 @@
   "tips.hook.occupied": "Hook already connected",
   "tips.hook.same_vehicle": "Choose another vehicle",
   "tips.hook.too_far": "Beyond 16 blocks",
+  "tips.g_suit.set_bonus": "Full set: halves stamina drain from positive and negative G-forces",
 
   "ui.stabilizer_on": "STAB ON",
   "ui.focus_lock": "FOCUS LOCK",

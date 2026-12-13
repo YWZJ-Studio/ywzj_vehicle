@@ -5,12 +5,9 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -18,14 +15,15 @@ import org.ywzj.vehicle.client.resource.InternalAssets;
 import org.ywzj.vehicle.entity.weapon.BulletEntity;
 import org.ywzj.vehicle.resource.BedrockModelLoader;
 
-public class BulletEntityRenderer extends EntityRenderer<BulletEntity> {
+public class BulletEntityRenderer extends AmmoEntityRenderer<BulletEntity> {
 
     public BulletEntityRenderer(EntityRendererProvider.Context pContext) {
-        super(pContext);
+        super(pContext, BulletEntity::getWeaponId, null, null);
     }
 
     @Override
     public void render(BulletEntity bullet, float entityYaw, float partialTicks, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        super.render(bullet, entityYaw, partialTicks, poseStack, bufferSource, packedLight);
         var model = BedrockModelLoader.getModel(InternalAssets.BASIC_BULLET_MODEL);
         poseStack.pushPose();
         {
@@ -51,16 +49,6 @@ public class BulletEntityRenderer extends EntityRenderer<BulletEntity> {
     @Override
     protected int getBlockLightLevel(@NotNull BulletEntity entityBullet, @NotNull BlockPos blockPos) {
         return 15;
-    }
-
-    @Override
-    public boolean shouldRender(BulletEntity bullet, Frustum camera, double pCamX, double pCamY, double pCamZ) {
-        return true;
-    }
-
-    @Override
-    public ResourceLocation getTextureLocation(@NotNull BulletEntity entity) {
-        return null;
     }
 
 }

@@ -237,6 +237,15 @@ public class HookUnit extends PartUnit<PartUnitData> {
     }
 
     @Override
+    public void onRemoved() {
+        if (!vehicle.level().isClientSide()) {
+            if (vehicle.getRemovalReason() != null && vehicle.getRemovalReason().shouldDestroy()) {
+                disconnect();
+            }
+        }
+    }
+
+    @Override
     public void tick() {
         if (vehicle.level().isClientSide()) {
             tautProgressO = tautProgress;
@@ -268,15 +277,6 @@ public class HookUnit extends PartUnit<PartUnitData> {
             }
         }
         super.tick();
-    }
-
-    @Override
-    public void onRemoved() {
-        if (!vehicle.level().isClientSide()) {
-            if (vehicle.getRemovalReason() != null && vehicle.getRemovalReason().shouldDestroy()) {
-                disconnect();
-            }
-        }
     }
 
     private void tickTow(HookUnit other) {

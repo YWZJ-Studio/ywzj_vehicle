@@ -66,6 +66,12 @@ public class RadarUnit extends RotatableUnit<RadarUnitData> {
     }
 
     @Override
+    public void onRemoved() {
+        super.onRemoved();
+        radarExecutor.shutdownNow();
+    }
+
+    @Override
     public void tick() {
         super.tick();
         tickTargets();
@@ -117,7 +123,7 @@ public class RadarUnit extends RotatableUnit<RadarUnitData> {
 
     public void tickScan() {
         // 服务端通知雷达搜索给目标载具乘客
-        if (vehicle.tickCount % 20 == 0) {
+        if (vehicle.tickCount % 20 == 0 && !radarExecutor.isShutdown()) {
             radarExecutor.execute(() -> {
                 List<Entity> scannedEntities = Radar.scanTargets(vehicle, worldRadarPosition(), maxScanDistance, entityPos -> {
                     Vec2 aimRot = aimRot(entityPos);

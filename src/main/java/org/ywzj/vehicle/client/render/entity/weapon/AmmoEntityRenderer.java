@@ -67,8 +67,10 @@ public class AmmoEntityRenderer<T extends AmmoEntity> extends EntityRenderer<T> 
                 }
             }
             if (ammoModel == null || ammoTexture == null) {
-                VertexConsumer buffer = bufferSource.getBuffer(RenderType.entityCutout(defaultTexture));
-                BedrockModelLoader.getModel(defaultModel).renderToBuffer(pPoseStack, buffer, pPackedLight, OverlayTexture.NO_OVERLAY);
+                if (defaultModel != null && defaultTexture != null) {
+                    VertexConsumer buffer = bufferSource.getBuffer(RenderType.entityCutout(defaultTexture));
+                    BedrockModelLoader.getModel(defaultModel).renderToBuffer(pPoseStack, buffer, pPackedLight, OverlayTexture.NO_OVERLAY);
+                }
                 pPoseStack.popPose();
                 return;
             }

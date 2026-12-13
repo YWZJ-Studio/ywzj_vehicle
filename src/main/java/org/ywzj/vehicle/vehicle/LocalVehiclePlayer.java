@@ -24,6 +24,7 @@ import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.RotaryWingVehicle;
 import org.ywzj.vehicle.entity.weapon.MissileEntity;
+import org.ywzj.vehicle.item.GSuitItem;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
 import org.ywzj.vehicle.util.VectorUtil;
@@ -138,9 +139,8 @@ public class LocalVehiclePlayer {
             }
             return;
         }
-        if (stamina != 100) {
-            stamina += stamina < 100 ? 1 : -1;
-        }
+        float previousStamina = stamina;
+        stamina = Mth.approach(stamina, 100, 1);
         if (lostControl) {
             if (unconsciousnessTick > 0) {
                 unconsciousnessTick -= 1;
@@ -172,7 +172,17 @@ public class LocalVehiclePlayer {
             float overloadCapacityMultiplier = AllConfigs.common.overloadCapacityMultiplier.get().floatValue();
             float positiveGLimit = 100 - 100 * overloadCapacityMultiplier;
             float negativeGLimit = 100 + 60 * overloadCapacityMultiplier;
-            stamina = Mth.clamp(stamina - endureG * 0.8f, positiveGLimit, negativeGLimit);
+            stamina -= endureG * 0.8f;
+            if (GSuitItem.isWearingFullSuit(getPlayer())) {
+                float positiveGStart = Math.min(previousStamina, 100);
+                float negativeGStart = Math.max(previousStamina, 100);
+                if (stamina < positiveGStart) {
+                    stamina = Mth.lerp(0.5f, positiveGStart, stamina);
+                } else if (stamina > negativeGStart) {
+                    stamina = Mth.lerp(0.5f, negativeGStart, stamina);
+                }
+            }
+            stamina = Mth.clamp(stamina, positiveGLimit, negativeGLimit);
             if (stamina <= positiveGLimit || stamina >= negativeGLimit) {
                 lostControl = true;
                 unconsciousnessTick = 60;
