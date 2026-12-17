@@ -33,6 +33,7 @@ import org.ywzj.vehicle.util.EntityUtil;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.context.RotaryWingVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.DoorUnit;
 import org.ywzj.vehicle.vehicle.part.LandingGearUnit;
 import org.ywzj.vehicle.vehicle.part.RopeUnit;
@@ -87,6 +88,11 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
         this.driverXYRotControl = true;
         this.renderBeyondRenderDistance = true;
         this.physicsEngine.lockCenterRot = true;
+    }
+
+    @Override
+    public RotaryWingVehicleScriptContext createScriptContext() {
+        return new RotaryWingVehicleScriptContext(this);
     }
 
     @Override

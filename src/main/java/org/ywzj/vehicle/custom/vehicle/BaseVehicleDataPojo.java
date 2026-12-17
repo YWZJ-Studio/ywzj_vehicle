@@ -52,4 +52,7 @@ public class BaseVehicleDataPojo {
     @SerializedName("parts")
     public List<PartUnitEntry<?, ?>> parts = List.of();
 
+    @SerializedName("scripts")
+    public List<ResourceLocation> scripts = List.of();
+
 }

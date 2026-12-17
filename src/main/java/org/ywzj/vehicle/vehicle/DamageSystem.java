@@ -95,13 +95,13 @@ public class DamageSystem {
             MutableComponent message;
             float damageScale = amount / vehicle.getMaxHealth();
             if (damageScale >= 0.5) {
-                vehicle.playVehicleSound(AllSounds.VEHICLE_HIT_BIG.get(), soundOffset, 1f, 4f, 1f, 0, false, false, true);
+                vehicle.playVehicleSound(AllSounds.VEHICLE_HIT_BIG.get(), soundOffset, 1f, 4f, 1f, false, 0, false, false, true);
                 message = Component.translatable("message.vehicle.damage_system.critical");
             } else if (damageScale >= 0.25) {
-                vehicle.playVehicleSound(AllSounds.VEHICLE_HIT_MED.get(), soundOffset, 1f, 4f, 1f, 0, false, false, true);
+                vehicle.playVehicleSound(AllSounds.VEHICLE_HIT_MED.get(), soundOffset, 1f, 4f, 1f, false, 0, false, false, true);
                 message = Component.translatable("message.vehicle.damage_system.hurt");
             } else if (damageScale > 0) {
-                vehicle.playVehicleSound(AllSounds.VEHICLE_HIT_SMALL.get(), soundOffset, 1f, 4f, 1f, 0, false, false, true);
+                vehicle.playVehicleSound(AllSounds.VEHICLE_HIT_SMALL.get(), soundOffset, 1f, 4f, 1f, false, 0, false, false, true);
                 message = Component.translatable("message.vehicle.damage_system.hit");
             } else {
                 return;

@@ -1,0 +1,12 @@
+{
+    "blend": { "func": "add", "srcrgb": "one", "dstrgb": "one", "srcalpha": "zero", "dstalpha": "one" },
+    "vertex": "ywzj_vehicle:effect_light",
+    "fragment": "ywzj_vehicle:effect_light",
+    "attributes": [ "Position", "UV0" ],
+    "samplers": [ { "name": "Sampler0" } ],
+    "uniforms": [
+        { "name": "WorldToClip", "type": "matrix4x4", "count": 16, "values": [ 0 ] },
+        { "name": "ClipToWorld", "type": "matrix4x4", "count": 16, "values": [ 0 ] },
+        { "name": "Lights", "type": "matrix4x4", "count": 512, "values": [ 0 ] }
+    ]
+}

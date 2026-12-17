@@ -15,9 +15,9 @@ import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
 import java.util.List;
 
-public class NoneVehicle extends AbstractVehicle implements IAnimationEntity<AbstractVehicle, VehicleContext<AbstractVehicle>> {
+public class NoneVehicle extends AbstractVehicle implements IAnimationEntity<AbstractVehicle, VehicleContext<AbstractVehicle, ?>> {
 
-    private IAnimationInstance<VehicleContext<AbstractVehicle>> animationInstance;
+    private IAnimationInstance<VehicleContext<AbstractVehicle, ?>> animationInstance;
 
     public NoneVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
@@ -36,7 +36,7 @@ public class NoneVehicle extends AbstractVehicle implements IAnimationEntity<Abs
     }
 
     @Override
-    public IAnimationInstance<VehicleContext<AbstractVehicle>> getAnimationInstance() {
+    public IAnimationInstance<VehicleContext<AbstractVehicle, ?>> getAnimationInstance() {
         return animationInstance;
     }
 

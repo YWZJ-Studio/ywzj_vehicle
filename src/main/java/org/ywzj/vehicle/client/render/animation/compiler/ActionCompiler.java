@@ -59,7 +59,7 @@ public class ActionCompiler {
         }
 
         Object value = def.getValue();
-        return (context) -> context.setParameter(varName, value);
+        return (context) -> context.getScriptContext().setParameter(varName, value);
     }
 
     // 播放声音动作

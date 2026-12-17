@@ -42,6 +42,7 @@ import net.minecraftforge.network.PacketDistributor;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllDamageTypes;
 import org.ywzj.vehicle.client.handler.FirstPersonHandler;
+import org.ywzj.vehicle.client.shader.light.DynamicLightManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleExplosion;
@@ -452,7 +453,9 @@ public class VehicleExplosion {
             nuclearExplosionEffect(level, player, x, y, z, radius);
         }
 
-        FirstPersonHandler.addExplosionShake(new Vec3(x, y, z), radius);
+        Vec3 position = new Vec3(x, y, z);
+        DynamicLightManager.explosionFlash(position, radius);
+        FirstPersonHandler.addExplosionShake(position, radius);
     }
 
     @OnlyIn(Dist.CLIENT)

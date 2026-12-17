@@ -21,12 +21,9 @@ public class AllDisplayTypes {
             AnimationContextFactory.vehicle()
     );
 
-    public static final RegistryObject<VehicleDisplayType<BaseDisplay>> WEAPON = register(
+    public static final RegistryObject<VehicleDisplayType<AmmoDisplay>> WEAPON = register(
             "weapon",
-            json -> {
-                var pojo = GsonUtil.GSON.fromJson(json, BaseDisplayPojo.class);
-                return new BaseDisplay(pojo);
-            },
+            json -> new AmmoDisplay(GsonUtil.GSON.fromJson(json, AmmoDisplayPojo.class)),
             null
     );
 

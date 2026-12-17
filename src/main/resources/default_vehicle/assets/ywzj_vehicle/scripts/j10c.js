@@ -1,10 +1,7 @@
 function updateBones(context) {
-    const tickCount = context.tickCount()
-    if (tickCount % 20 < 2) {
-        context.setBoneIlluminated("tail_strobe", true)
-    } else {
-        context.setBoneIlluminated("tail_strobe", false)
-    }
+    context.setBoneIlluminated("illum_wingLB", context.isPartOn("navigation_light_left"))
+    context.setBoneIlluminated("illum_wingRB", context.isPartOn("navigation_light_right"))
+    context.setBoneIlluminated("tail_strobe", context.isPartOn("strobe_light"))
 
     const pitchInput = context.getPitchInput()
     const yawInput = context.getYawInput()

@@ -13,6 +13,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllConfigs;
+import org.ywzj.vehicle.client.screen.VehicleLightsScreen;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
@@ -87,6 +88,10 @@ public class InputHandler {
                     Channel.CHANNEL.sendToServer(shift);
                 } else if (matchesKey(TOGGLE_ENGINE, key, scanCode)) {
                     sendToggleEngine(vehicle);
+                } else if (matchesKey(TOGGLE_LIGHTS, key, scanCode)) {
+                    if (vehicle.canControlLights(player)) {
+                        mc.setScreen(new VehicleLightsScreen(vehicle));
+                    }
                 } else if (matchesKey(TOGGLE_LANDING_GEAR, key, scanCode)) {
                     sendToggleLandingGear(vehicle);
                 } else if (matchesKey(TOGGLE_AIRBRAKE, key, scanCode)) {

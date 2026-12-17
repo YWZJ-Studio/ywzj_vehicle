@@ -270,11 +270,7 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
     }
 
     public Vec3 worldPositionWithGroupRot(Vec3 offsetFromVehicle, VehicleCubeGroup group, float partialTick) {
-        Vec3 rotatedOffset = group.globalTransform(offsetFromVehicle.subtract(group.pivotOffset), true,
-                        currentGroup -> getViewGroupRotation(currentGroup, partialTick),
-                        currentGroup -> currentGroup.offsetO.lerp(currentGroup.offset, partialTick))
-                .offset()
-                .subtract(vehicle.centerOffset);
+        Vec3 rotatedOffset = getViewGroupTransform(offsetFromVehicle, group, partialTick).offset().subtract(vehicle.centerOffset);
         Vector3f worldOffset = vehicle.rotYXZ(partialTick).transform(rotatedOffset.toVector3f());
         return vehicle.position(partialTick).add(vehicle.centerOffset)
                 .add(worldOffset.x, worldOffset.y, worldOffset.z);
@@ -285,6 +281,12 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
                 .transform(offsetFromVehicle.subtract(vehicle.centerOffset).toVector3f());
         return vehicle.position(partialTick).add(vehicle.centerOffset)
                 .add(worldOffset.x, worldOffset.y, worldOffset.z);
+    }
+
+    protected VehicleCubeGroup.GlobalTransform getViewGroupTransform(Vec3 offsetFromVehicle, VehicleCubeGroup group, float partialTick) {
+        return group.globalTransform(offsetFromVehicle.subtract(group.pivotOffset), true,
+                currentGroup -> getViewGroupRotation(currentGroup, partialTick),
+                currentGroup -> currentGroup.offsetO.lerp(currentGroup.offset, partialTick));
     }
 
     protected Quaternionf getViewGroupRotation(VehicleCubeGroup group, float partialTick) {

@@ -24,6 +24,7 @@ import org.ywzj.vehicle.audio.VehicleWeaponLoopSound;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.client.screen.CoordinateInputScreen;
+import org.ywzj.vehicle.client.shader.light.DynamicLightManager;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.custom.sync.PartUnitSyncData;
 import org.ywzj.vehicle.custom.sync.SyncDataHolder;
@@ -263,6 +264,7 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         float scaleDivisor = 20f + 30f * caliber / 1000f;
         float scale = caliber / scaleDivisor;
         for (Vec3 muzzlePos : aimContexts.stream().map(aimContext -> aimContext.from).toList()) {
+            DynamicLightManager.flash(muzzlePos, scale);
             for (int i = 0; i < 3 * recoil + 1; i++) {
                 double dx = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
                 double dy = (level.random.nextDouble() - 0.5) * 0.2 * recoil;

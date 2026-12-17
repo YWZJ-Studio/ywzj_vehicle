@@ -7,6 +7,7 @@ import org.ywzj.vehicle.api.animation.IAnimationInstance;
  * Weight can be static or dynamic (from parameter).
  */
 public interface WeightSource {
+
     /**
      * Get the weight value for current context.
      *
@@ -45,7 +46,8 @@ public interface WeightSource {
 
         @Override
         public float getWeight(IAnimationInstance<?> context) {
-            return context.getContext().getFloat(parameterName, defaultValue);
+            return context.getContext().getScriptContext().getFloat(parameterName, defaultValue);
         }
     }
+
 }

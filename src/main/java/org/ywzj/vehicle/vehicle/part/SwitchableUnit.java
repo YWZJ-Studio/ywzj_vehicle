@@ -14,7 +14,7 @@ public class SwitchableUnit<T extends PartUnitData> extends PartUnit<T> {
     public SwitchableUnit(int index, AbstractVehicle vehicle, T data) {
         super(index, vehicle, data);
         this.on = defaultOpen();
-        this.getSyncData().define(SyncDataSerializers.BOOLEAN, this::setOn, this::isOn, false);
+        this.getSyncData().define(SyncDataSerializers.BOOLEAN, this::setOn, this::isOn, this.on);
     }
 
     public boolean onInteract(Player player, InteractionHand hand) {
@@ -48,7 +48,9 @@ public class SwitchableUnit<T extends PartUnitData> extends PartUnit<T> {
     @Override
     public void deserializeNBT(CompoundTag nbt) {
         super.deserializeNBT(nbt);
-        this.on = nbt.getBoolean("on");
+        if (nbt.contains("on")) {
+            this.on = nbt.getBoolean("on");
+        }
     }
 
     public boolean defaultOpen() {

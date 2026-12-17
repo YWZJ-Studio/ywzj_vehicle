@@ -46,6 +46,7 @@
     "with_warning_receiver": true,
     "center_offset": [0, 1.625, 0],
     "structure_model": "ywzj_vehicle:vehicle/j10c",
+    "scripts": ["ywzj_vehicle:navigation_lights", "ywzj_vehicle:strobe_light"],
     "parts": [
         {
             "id": "sighting_system",
@@ -224,6 +225,47 @@
             "structure_bone": "airbrake",
             "is_seat": false,
             "drag_k": 2
+        },
+        {
+            "id": "navigation_light_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.navigation_light",
+            "type": "ywzj_vehicle:light",
+            "render_bone": "illum_wingLB",
+            "offset": [4.8085, 1.7786, -4.599],
+            "direction": [0.85, 0.45, 0.45],
+            "color": [1, 0.022, 0.012],
+            "size": 0.05,
+            "lens_radius": 0.21,
+            "glow_radius": 2,
+            "intensity": 1.5
+        },
+        {
+            "id": "navigation_light_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.navigation_light",
+            "type": "ywzj_vehicle:light",
+            "render_bone": "illum_wingRB",
+            "offset": [-4.8085, 1.7786, -4.599],
+            "direction": [-0.85, 0.45, 0.45],
+            "color": [0.018, 1, 0.055],
+            "size": 0.05,
+            "lens_radius": 0.21,
+            "glow_radius": 2,
+            "intensity": 1.5
+        },
+        {
+            "id": "strobe_light",
+            "name": "part.ywzj_vehicle.center_light",
+            "group": "part.ywzj_vehicle.strobe_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0.0003, 5.4802, -8.3446],
+            "direction": [0, 0.55, -1],
+            "color": [1, 0.022, 0.012],
+            "size": 0.048,
+            "lens_radius": 0.21,
+            "glow_radius": 2.25,
+            "intensity": 3
         }
     ]
 }

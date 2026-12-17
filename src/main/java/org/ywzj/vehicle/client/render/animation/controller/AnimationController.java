@@ -54,14 +54,15 @@ public class AnimationController<T extends BaseAnimationContext> {
     public Map<String, AnimationStateMachine<T>> initialize(T context) {
         // 为上下文注入脚本变量默认值
         if (parameters != null) {
+            var scriptContext = context.getScriptContext();
             for (Map.Entry<String, ParameterDefinition> entry : parameters.entrySet()) {
                 String paramName = entry.getKey();
                 ParameterDefinition paramDef = entry.getValue();
 
                 switch (paramDef.getType()) {
-                    case FLOAT -> context.setFloat(paramName, paramDef.getDefaultFloat());
-                    case BOOL -> context.setBool(paramName, paramDef.getDefaultBool());
-                    case INT -> context.setInt(paramName, paramDef.getDefaultInt());
+                    case FLOAT -> scriptContext.setFloat(paramName, paramDef.getDefaultFloat());
+                    case BOOL -> scriptContext.setBool(paramName, paramDef.getDefaultBool());
+                    case INT -> scriptContext.setInt(paramName, paramDef.getDefaultInt());
                 }
             }
         }

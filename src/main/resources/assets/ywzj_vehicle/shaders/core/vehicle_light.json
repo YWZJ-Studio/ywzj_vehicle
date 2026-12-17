@@ -1,0 +1,15 @@
+{
+    "blend": { "func": "add", "srcrgb": "one", "dstrgb": "one", "srcalpha": "zero", "dstalpha": "one" },
+    "vertex": "ywzj_vehicle:vehicle_light",
+    "fragment": "ywzj_vehicle:vehicle_light",
+    "attributes": [ "Position" ],
+    "samplers": [ { "name": "Sampler0" } ],
+    "uniforms": [
+        { "name": "LightToClip", "type": "matrix4x4", "count": 16, "values": [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ] },
+        { "name": "ClipToLight", "type": "matrix4x4", "count": 16, "values": [ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 ] },
+        { "name": "LightColor", "type": "float", "count": 3, "values": [ 1, 1, 1 ] },
+        { "name": "Beam", "type": "float", "count": 4, "values": [ 1, 1, 1, 1 ] },
+        { "name": "Lens", "type": "float", "count": 4, "values": [ 1, 1, 1, 0 ] },
+        { "name": "Visibility", "type": "float", "count": 9, "values": [ 0 ] }
+    ]
+}

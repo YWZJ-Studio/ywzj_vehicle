@@ -3,12 +3,19 @@ const mica = ["mod_mica_em_l", "mod_mica_em_r"]
 const gbu12 = ["missile_gbu12", "missile_gbu4", "missile_gbu3", "missile_gbu6", "missile_gbu2", "missile_gbu5"]
 
 function updateBones(context) {
-    const tickCount = context.tickCount()
-    if (tickCount % 20 < 2) {
-        context.setBoneIlluminated("illum_flash_mid", true)
-    } else {
-        context.setBoneIlluminated("illum_flash_mid", false)
-    }
+    context.setBoneIlluminated("illum_wing_l", context.isPartOn("navigation_light_left"))
+    context.setBoneIlluminated("illum_wing_r", context.isPartOn("navigation_light_right"))
+    context.setBoneIlluminated("illum_flash_mid", context.isPartOn("strobe_light"))
+    context.setBoneIlluminated("illum_root_l", context.isPartOn("root_navigation_left"))
+    context.setBoneIlluminated("illum_root_r", context.isPartOn("root_navigation_right"))
+    context.setBoneIlluminated("illum_front_l", context.isPartOn("formation_front_left"))
+    context.setBoneIlluminated("illum_front_r", context.isPartOn("formation_front_right"))
+    context.setBoneIlluminated("illum_rear_l", context.isPartOn("formation_rear_left"))
+    context.setBoneIlluminated("illum_rear_r", context.isPartOn("formation_rear_right"))
+    context.setBoneIlluminated("illum_fin_l", context.isPartOn("formation_fin_left"))
+    context.setBoneIlluminated("illum_fin_r", context.isPartOn("formation_fin_right"))
+    context.setBoneIlluminated("illum_tail_l", context.isPartOn("tail_navigation_left"))
+    context.setBoneIlluminated("illum_tail_r", context.isPartOn("tail_navigation_right"))
 
     const pitchInput = context.getPitchInput()
     const yawInput = context.getYawInput()

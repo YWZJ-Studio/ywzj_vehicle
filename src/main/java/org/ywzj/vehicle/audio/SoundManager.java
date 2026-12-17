@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.audio;
 
+import com.google.common.collect.MapMaker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -10,32 +11,45 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.network.NetworkEvent;
 import org.ywzj.vehicle.network.message.ServerSoundEvent;
 
-import java.util.HashMap;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 
 public class SoundManager {
 
-    private final static ConcurrentHashMap<Integer, HashMap<String, VehicleSound>> SOUND_INSTANCE = new ConcurrentHashMap<>();
+    private static final Map<SoundKey, VehicleSound> SOUND_INSTANCE = new MapMaker().weakValues().makeMap();
+
+    private record SoundKey(int entityId, ResourceLocation sound) {}
 
     public static void onServerMessageReceived(ServerSoundEvent message, Supplier<NetworkEvent.Context> ctxSupplier) {
-        if (message.on) {
-            play(message);
-        } else {
-            stop(message);
-        }
-        ctxSupplier.get().setPacketHandled(true);
+        NetworkEvent.Context context = ctxSupplier.get();
+        context.enqueueWork(() -> handle(message));
+        context.setPacketHandled(true);
     }
 
     @OnlyIn(Dist.CLIENT)
-    private static void play(ServerSoundEvent message) {
-        LocalPlayer localPlayer = Minecraft.getInstance().player;
-        if (localPlayer == null) {
-            return;
-        }
+    public static void handle(ServerSoundEvent message) {
         ResourceLocation soundLocation = ResourceLocation.tryParse(message.soundName);
         if (soundLocation == null) {
             return;
+        }
+        SoundKey key = new SoundKey(message.entityId, soundLocation);
+        VehicleSound previous = SOUND_INSTANCE.get(key);
+        if (!message.on) {
+            if (previous != null) {
+                previous.stop();
+            }
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer localPlayer = minecraft.player;
+        if (localPlayer == null || (message.loop && localPlayer.level().getEntity(message.entityId) == null)) {
+            return;
+        }
+        if (previous != null && previous.isLooping() && !previous.isStopped()) {
+            if (message.loop && minecraft.getSoundManager().isActive(previous)) {
+                return;
+            }
+            previous.stop();
         }
         SoundEvent event = SoundEvent.createVariableRangeEvent(soundLocation);
         VehicleSound instance = new VehicleSound(event,
@@ -43,21 +57,18 @@ public class SoundManager {
                 message.volume,
                 message.distance,
                 message.pitch,
-                false,
+                message.loop,
                 message.fadeTicks,
                 message.fadeIn,
                 message.fadeOut,
                 message.entityId);
-        Minecraft.getInstance().execute(() -> Minecraft.getInstance().getSoundManager().play(instance));
-        SOUND_INSTANCE.computeIfAbsent(message.entityId, k -> new HashMap<>()).put(message.soundName, instance);
+        instance.play();
+        SOUND_INSTANCE.put(key, instance);
     }
 
     @OnlyIn(Dist.CLIENT)
-    private static void stop(ServerSoundEvent message) {
-        if (SOUND_INSTANCE.containsKey(message.entityId) && SOUND_INSTANCE.get(message.entityId).containsKey(message.soundName)) {
-            SOUND_INSTANCE.get(message.entityId).get(message.soundName).stop();
-            SOUND_INSTANCE.get(message.entityId).remove(message.soundName);
-        }
+    static void remove(int entityId, VehicleSound instance) {
+        SOUND_INSTANCE.remove(new SoundKey(entityId, instance.getLocation()), instance);
     }
 
     @OnlyIn(Dist.CLIENT)

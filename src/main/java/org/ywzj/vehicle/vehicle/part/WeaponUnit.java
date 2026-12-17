@@ -216,7 +216,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         if (modding) {
             SoundEvent reloadSound = getCurrentWeapon().get().getReloadSound();
             if (reloadSound != null) {
-                vehicle.playVehicleSound(reloadSound, getPivotOffset(), 1f, 2f, 1f, 0, false, false, true);
+                vehicle.playVehicleSound(reloadSound, getPivotOffset(), 1f, 2f, 1f, false, 0, false, false, true);
             }
         } else {
             vehicle.playVehicleSound(AllSounds.SELECT_WEAPON.get(), true);

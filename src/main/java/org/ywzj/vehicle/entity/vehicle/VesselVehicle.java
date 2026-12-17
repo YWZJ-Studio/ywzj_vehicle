@@ -19,6 +19,7 @@ import org.ywzj.vehicle.client.render.animation.context.VesselVehicleContext;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VesselVehicleDisplay;
 import org.ywzj.vehicle.util.PhysicsHelper;
+import org.ywzj.vehicle.vehicle.context.VesselVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
@@ -43,6 +44,11 @@ public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<V
 
     public VesselVehicle(EntityType<? extends AbstractVehicle> entityType, Level level) {
         super(entityType, level);
+    }
+
+    @Override
+    public VesselVehicleScriptContext createScriptContext() {
+        return new VesselVehicleScriptContext(this);
     }
 
     @Override

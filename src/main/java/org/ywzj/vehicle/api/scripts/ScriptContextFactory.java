@@ -1,19 +1,21 @@
 package org.ywzj.vehicle.api.scripts;
 
 import org.mozillaa.javascript.*;
+import org.ywzj.vehicle.vehicle.context.VehicleScriptContext;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class ScriptContextFactory extends ContextFactory {
-    private static final ScriptContextFactory INSTANCE;
-    static {
-        // 限制脚本能够访问的类
-        // todo 抛个事件，可以允许附属扩展，暂时先这样
-        ClassShutter shutter = className -> className.startsWith("org.ywzj.vehicle") || className.equals("java.lang.String");
-        INSTANCE = new ScriptContextFactory(null, shutter);
-    }
 
+    private static final ScriptContextFactory INSTANCE = new ScriptContextFactory();
     private final Scriptable globalScope;
     private final WrapFactory wrapFactory;
     private final ClassShutter classShutter;
+
+    public ScriptContextFactory() {
+        this(null, new ScriptClassShutter());
+    }
 
     public ScriptContextFactory(WrapFactory wrapFactory, ClassShutter classShutter) {
         this.wrapFactory = wrapFactory;
@@ -30,6 +32,18 @@ public final class ScriptContextFactory extends ContextFactory {
 
     public static ScriptContextFactory get() {
         return INSTANCE;
+    }
+
+    public static Scriptable wrapContext(Object context, Scriptable scope) {
+        // 仅开放当前工厂实际绑定的上下文和载具类型，不放行附属的整个包。
+        if (Context.getCurrentContext().getFactory() instanceof ScriptContextFactory factory
+                && factory.classShutter instanceof ScriptClassShutter shutter) {
+            shutter.contextClasses.add(context.getClass().getName());
+            if (context instanceof VehicleScriptContext<?> vehicleContext) {
+                shutter.contextClasses.add(vehicleContext.getEntity().getClass().getName());
+            }
+        }
+        return (Scriptable) Context.javaToJS(context, scope);
     }
 
     public Scriptable createScope(Context ctx) {
@@ -51,4 +65,18 @@ public final class ScriptContextFactory extends ContextFactory {
         }
         return ctx;
     }
+
+    private static class ScriptClassShutter implements ClassShutter {
+
+        private final Set<String> contextClasses = ConcurrentHashMap.newKeySet();
+
+        @Override
+        public boolean visibleToScripts(String className) {
+            return className.startsWith("org.ywzj.vehicle.")
+                    || className.equals("java.lang.String")
+                    || contextClasses.contains(className);
+        }
+
+    }
+
 }

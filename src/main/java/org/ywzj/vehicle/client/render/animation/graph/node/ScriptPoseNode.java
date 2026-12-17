@@ -31,7 +31,7 @@ public class ScriptPoseNode implements PoseNode {
                     ctx,
                     scope,
                     scope,
-                    new Object[]{context.getContext()}
+                    new Object[]{context.getContext().toScriptObject(scope)}
             );
             if (result instanceof Wrapper wrapper) {
                 result = wrapper.unwrap();

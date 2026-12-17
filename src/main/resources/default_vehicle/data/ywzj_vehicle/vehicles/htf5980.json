@@ -415,6 +415,26 @@
             "structure_bone": "hook_rear",
             "is_seat": false,
             "detachable": false
+        },
+        {
+            "id": "headlight_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [1.61, 1.19, 8.14],
+            "range": 21,
+            "size": 0.058,
+            "aspect": 1.5
+        },
+        {
+            "id": "headlight_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-1.61, 1.19, 8.14],
+            "range": 21,
+            "size": 0.058,
+            "aspect": 1.5
         }
     ]
 }

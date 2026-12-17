@@ -66,7 +66,7 @@ public class BoneBindingNode implements PoseNode {
             applySpecialBinding(builder, context, binding);
         }
 
-        if (context.getContext() instanceof VehicleContext<?> vehicleContext) {
+        if (context.getContext() instanceof VehicleContext<?, ?> vehicleContext) {
             // Apply part bindings
             for (CachedPartBinding binding : cachedPartBindings) {
                 applyPartBinding(builder, vehicleContext, binding);
@@ -99,10 +99,10 @@ public class BoneBindingNode implements PoseNode {
         }
     }
 
-    private void applyPartBinding(OptimizedPoseBuilder builder, VehicleContext<?> context, CachedPartBinding binding) {
+    private void applyPartBinding(OptimizedPoseBuilder builder, VehicleContext<?, ?> context, CachedPartBinding binding) {
         float rotation = switch (binding.rotationType) {
-            case "x" -> context.getPartXRot(binding.part);
-            case "y" -> context.getPartYRot(binding.part);
+            case "x" -> context.getScriptContext().getPartXRot(binding.part);
+            case "y" -> context.getScriptContext().getPartYRot(binding.part);
             default -> 0f;
         };
         

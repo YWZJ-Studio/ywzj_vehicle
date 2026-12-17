@@ -187,7 +187,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
     public static void applyAnimationPose(AbstractVehicle vehicle, float partialTick, BakedModelInstance modelInstance, boolean isCabinView) {
         if (vehicle instanceof IAnimationEntity<?, ?> animationEntity) {
             var animationInstance = animationEntity.getAnimationInstance();
-            if (animationInstance instanceof VehicleAnimationInstance<? extends EntityContext<?>> vehicleAnimationInstance) {
+            if (animationInstance instanceof VehicleAnimationInstance<? extends EntityContext<?, ?>> vehicleAnimationInstance) {
                 if (isCabinView) {
                     animationInstance = vehicleAnimationInstance.getCabinAnimationInstance();
                 }
@@ -209,7 +209,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
             return;
         }
         if (vehicle instanceof IAnimationEntity<?, ?> animationEntity) {
-            if (animationEntity.getAnimationInstance() instanceof VehicleAnimationInstance<? extends EntityContext<?>> vehicleAnimationInstance) {
+            if (animationEntity.getAnimationInstance() instanceof VehicleAnimationInstance<? extends EntityContext<?, ?>> vehicleAnimationInstance) {
                 String partId = event.getWeapon().getWeaponUnit().getId();
                 boolean isCabinView = LocalVehiclePlayer.instance.vehicle == vehicle
                         && LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR

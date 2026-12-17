@@ -55,6 +55,7 @@ import org.ywzj.vehicle.api.entity.OBBEntity;
 import org.ywzj.vehicle.api.entity.RemoteTickEntity;
 import org.ywzj.vehicle.api.event.VehicleAttackEvent;
 import org.ywzj.vehicle.api.event.VehicleMoveEvent;
+import org.ywzj.vehicle.audio.SoundManager;
 import org.ywzj.vehicle.capability.VehicleCapabilityProvider;
 import org.ywzj.vehicle.client.particle.BulletHoleParticle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
@@ -64,6 +65,7 @@ import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.part.data.PartUnitData;
 import org.ywzj.vehicle.custom.part.data.PartUnitPojo;
 import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
+import org.ywzj.vehicle.custom.vehicle.VehicleScripts;
 import org.ywzj.vehicle.entity.ContainerCraft;
 import org.ywzj.vehicle.entity.misc.FakePlayer;
 import org.ywzj.vehicle.item.VehicleItem;
@@ -73,6 +75,7 @@ import org.ywzj.vehicle.util.*;
 import org.ywzj.vehicle.vehicle.DamageSystem;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.PhysicsEngine;
+import org.ywzj.vehicle.vehicle.context.VehicleScriptContext;
 import org.ywzj.vehicle.vehicle.control.ControlUnit;
 import org.ywzj.vehicle.vehicle.part.*;
 import org.ywzj.vehicle.vehicle.passenger.WarningReceiver;
@@ -102,6 +105,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     protected ResourceLocation displayId;
     private BakedModelInstance vehicleModelInstance;
     private BakedModelInstance cabinModelInstance;
+    private VehicleScripts vehicleScripts;
     private Component name;
     public final ControlUnit controlUnit;
     public List<Seat> seats;
@@ -518,6 +522,10 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         this.dataInitialized = true;
     }
 
+    public VehicleScriptContext<?> createScriptContext() {
+        return new VehicleScriptContext<>(this);
+    }
+
     /**
      * 获取载具自定义配置ID，默认会是载具注册ID
      */
@@ -582,6 +590,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                     this.discard();
                 }
             }
+            tickScripts();
             tickEnergy();
             tickPower();
             tickEngineSpeed();
@@ -602,6 +611,18 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         tickParts();
         tickDecorations();
         updateOBBs();
+    }
+
+    private void tickScripts() {
+        BaseVehicleData<?> data = CommonAssetsManager.vehicleDataManager().getVehicleData().get(getVehicleId());
+        if (data == null || data.getScripts().isEmpty()) {
+            vehicleScripts = null;
+            return;
+        }
+        if (vehicleScripts == null || vehicleScripts.getData() != data) {
+            vehicleScripts = new VehicleScripts(this, data, CommonAssetsManager.INSTANCE.vehicleScriptManager());
+        }
+        vehicleScripts.tick();
     }
 
     protected void tickEnergy() {
@@ -1079,6 +1100,10 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 player.stopRiding();
             } else if (message.toggleEngine) {
                 vehicle.toggleEngine(null);
+            } else if (message.lightGroup != null) {
+                if (vehicle.canControlLights(player)) {
+                    vehicle.setLightsOn(message.lightGroup, !vehicle.areAllLightsOn(message.lightGroup));
+                }
             } else if (message.lockEntity) {
                 PartUnit<?> partUnit = vehicle.getOwnOperatorUnit(player);
                 if (partUnit instanceof WeaponUnit weaponUnit) {
@@ -1208,16 +1233,19 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     }
 
     public void playVehicleSound(SoundEvent soundEvent, boolean on) {
-        playVehicleSound(soundEvent, Vec3.ZERO, 1f, 1f, 1f, 0, false, false, on);
+        playVehicleSound(soundEvent, Vec3.ZERO, 1f, 1f, 1f, false, 0, false, false, on);
     }
 
     public void playVehicleSound(SoundEvent soundEvent, Vec3 offset,
-                                 float volume, float distance, float pitch,
+                                 float volume, float distance, float pitch, boolean loop,
                                  int fadeTicks, boolean fadeIn, boolean fadeOut, boolean on) {
-        Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> this),
-                new ServerSoundEvent(this.getId(), soundEvent.getLocation().toString(), offset,
-                        volume, distance, pitch,
-                        fadeTicks, fadeIn, fadeOut, on));
+        ServerSoundEvent message = new ServerSoundEvent(getId(), soundEvent.getLocation().toString(), offset,
+                volume, distance, pitch, loop, fadeTicks, fadeIn, fadeOut, on);
+        if (level().isClientSide()) {
+            SoundManager.handle(message);
+            return;
+        }
+        Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> this), message);
     }
 
     public List<PartUnit<?>> getPartUnits() {
@@ -1256,6 +1284,36 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
 
     public List<SuspensionUnit<?>> getSuspensionUnits() {
         return suspensionUnits;
+    }
+
+    public boolean canControlLights(Player player) {
+        if (player == null || player.getVehicle() != this || getDriver() != player || isDestroyed()) {
+            return false;
+        }
+        return partUnits.stream().anyMatch(partUnit -> partUnit instanceof LightUnit light && light.getData().isManuallyControlled());
+    }
+
+    public boolean areAllLightsOn(String group) {
+        boolean hasLights = false;
+        for (PartUnit<?> partUnit : partUnits) {
+            if (partUnit instanceof LightUnit light && light.getData().isManuallyControlled()
+                    && light.getData().getGroup().equals(group)) {
+                if (!light.isOn()) {
+                    return false;
+                }
+                hasLights = true;
+            }
+        }
+        return hasLights;
+    }
+
+    public void setLightsOn(@Nullable String group, boolean on) {
+        for (PartUnit<?> partUnit : partUnits) {
+            if (partUnit instanceof LightUnit light && light.getData().isManuallyControlled()
+                    && (group == null || light.getData().getGroup().equals(group))) {
+                light.setOn(on);
+            }
+        }
     }
 
     public boolean hasSuspension() {

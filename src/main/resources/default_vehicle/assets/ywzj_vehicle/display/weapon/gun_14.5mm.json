@@ -1,5 +1,6 @@
 {
     "type": "ywzj_vehicle:weapon",
+    "light_radius": 3.5,
     "sounds": {
         "fire": "ywzj_vehicle:gun_14.5mm_shot",
         "reload": "ywzj_vehicle:gun_reload"

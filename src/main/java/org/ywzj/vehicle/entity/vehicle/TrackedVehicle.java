@@ -24,6 +24,7 @@ import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.context.TrackedVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 import org.ywzj.vehicle.vehicle.part.TrackUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
@@ -57,6 +58,11 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
 
     public TrackedVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
+    }
+
+    @Override
+    public TrackedVehicleScriptContext createScriptContext() {
+        return new TrackedVehicleScriptContext(this);
     }
 
     @Override

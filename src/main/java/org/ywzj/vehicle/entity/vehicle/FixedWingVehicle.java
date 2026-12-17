@@ -34,6 +34,7 @@ import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
+import org.ywzj.vehicle.vehicle.context.FixedWingVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.*;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
@@ -100,6 +101,11 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         this.driverXYRotControl = true;
         this.renderBeyondRenderDistance = true;
         this.physicsEngine.lockCenterRot = true;
+    }
+
+    @Override
+    public FixedWingVehicleScriptContext createScriptContext() {
+        return new FixedWingVehicleScriptContext(this);
     }
 
     @Override

@@ -4,14 +4,22 @@ import com.maydaymemory.mae.basic.Keyframe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
+import org.ywzj.vehicle.vehicle.context.BaseScriptContext;
 
-public class EntityContext<T extends Entity> extends BaseAnimationContext {
+public class EntityContext<T extends Entity, S extends BaseScriptContext> extends BaseAnimationContext {
 
     protected final T entity;
+    protected final S scriptContext;
 
-    public EntityContext(T entity) {
+    public EntityContext(T entity, S scriptContext) {
         this.entity = entity;
+        this.scriptContext = scriptContext;
         this.getAnimationRunners().setSoundProcessor(this::processSounds);
+    }
+
+    @Override
+    public S getScriptContext() {
+        return scriptContext;
     }
 
     public void processSounds(Iterable<Keyframe<ResourceLocation>> sounds) {

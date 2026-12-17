@@ -15,7 +15,7 @@ public class SwitchableAnimationNode implements PoseNode {
 
     @Override
     public Pose evaluate(IAnimationInstance<?> instance) {
-        if (instance.getContext() instanceof VehicleContext<?> ctx) {
+        if (instance.getContext() instanceof VehicleContext<?, ?> ctx) {
             var runner = ctx.getSwitchableRunner(partId);
             if (runner != null) {
                 return runner.evaluate();

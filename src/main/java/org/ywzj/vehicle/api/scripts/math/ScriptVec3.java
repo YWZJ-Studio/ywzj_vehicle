@@ -6,6 +6,7 @@ import net.minecraft.world.phys.Vec3;
  * 原版Vec3的脚本接口封装
  */
 public final class ScriptVec3 {
+
     public double x;
     public double y;
     public double z;
@@ -92,4 +93,5 @@ public final class ScriptVec3 {
     public String toString() {
         return "Vec3{" + x + "," + y + "," + z + "}";
     }
+
 }

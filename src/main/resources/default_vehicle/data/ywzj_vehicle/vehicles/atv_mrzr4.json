@@ -38,6 +38,7 @@
         "energy_consumption_per_tick": 0.000138889
     },
     "structure_model": "ywzj_vehicle:vehicle/atv_mrzr4",
+    "scripts": ["ywzj_vehicle:brake_lights"],
     "parts": [
         {
             "id": "seat0",
@@ -162,6 +163,76 @@
             "structure_bone": "hook_rear",
             "is_seat": false,
             "detachable": false
+        },
+        {
+            "id": "headlight_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0.48, 1.24, 2.26],
+            "range": 21,
+            "size": 0.088,
+            "aspect": 1.5
+        },
+        {
+            "id": "headlight_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-0.48, 1.24, 2.26],
+            "range": 21,
+            "size": 0.088,
+            "aspect": 1.5
+        },
+        {
+            "id": "rear_position_light_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.rear_position_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0.65, 1.22, -2.34],
+            "default_on": true,
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "intensity": 0.28,
+            "size": 0.05,
+            "aspect": 2.4
+        },
+        {
+            "id": "rear_position_light_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.rear_position_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-0.65, 1.22, -2.34],
+            "default_on": true,
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "intensity": 0.28,
+            "size": 0.05,
+            "aspect": 2.4
+        },
+        {
+            "id": "taillight_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0.65, 1.22, -2.34],
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "size": 0.05,
+            "aspect": 2.4,
+            "group": "part.ywzj_vehicle.brake_light",
+            "manual_control": false
+        },
+        {
+            "id": "taillight_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-0.65, 1.22, -2.34],
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "size": 0.05,
+            "aspect": 2.4,
+            "group": "part.ywzj_vehicle.brake_light",
+            "manual_control": false
         }
     ]
 }

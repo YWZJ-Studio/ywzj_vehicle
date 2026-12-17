@@ -1,16 +1,13 @@
-package org.ywzj.vehicle.client.resource;
+package org.ywzj.vehicle.custom;
 
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
-import com.google.gson.JsonParseException;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.mozillaa.javascript.Context;
 import org.mozillaa.javascript.ContextFactory;
@@ -23,7 +20,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 
-@OnlyIn(Dist.CLIENT)
 public class ScriptManager extends SimplePreparableReloadListener<Map<ResourceLocation, Script>> {
 
     private final FileToIdConverter filetoidconverter = new FileToIdConverter("scripts", ".js");
@@ -41,8 +37,8 @@ public class ScriptManager extends SimplePreparableReloadListener<Map<ResourceLo
                 try (Reader reader = entry.getValue().openAsReader()) {
                     Script compiled = ctx.compileReader(reader, entry.getKey().toString(), 1, null);
                     output.put(id, compiled);
-                } catch (IllegalArgumentException | IOException | JsonParseException jsonparseexception) {
-                    YwzjVehicle.LOGGER.error("Couldn't parse data file {} from {}", id, resourcelocation, jsonparseexception);
+                } catch (IOException | RuntimeException e) {
+                    YwzjVehicle.LOGGER.error("Failed to compile script {}", resourcelocation, e);
                 }
             }
         }

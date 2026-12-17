@@ -1,9 +1,12 @@
 package org.ywzj.vehicle.client.render.animation.context;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import org.mozillaa.javascript.Scriptable;
+import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.render.animation.runner.AnimationRunnerHolder;
 import org.ywzj.vehicle.client.render.animation.runner.LoopAnimationRunner;
 import org.ywzj.vehicle.client.render.animation.runner.SwitchableRunner;
+import org.ywzj.vehicle.vehicle.context.BaseScriptContext;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -16,9 +19,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public abstract class BaseAnimationContext {
 
-    protected float partialTick;
-    // 自定义变量
-    private final Map<String, Object> parameters = new ConcurrentHashMap<>();
     // 动画播放管理器
     private final AnimationRunnerHolder animationRunnerHolder = new AnimationRunnerHolder(this::getAnimation);
     // 切换动画播放器
@@ -29,7 +29,14 @@ public abstract class BaseAnimationContext {
     private Map<String, BedrockAnimation> animations;
     protected final Set<String> events = new HashSet<>();
 
-    public BaseAnimationContext() {}
+    public abstract BaseScriptContext getScriptContext();
+
+    public Scriptable toScriptObject(Scriptable scope) {
+        // 载具字段和方法属于脚本上下文，动画方法通过原型提供。
+        Scriptable context = ScriptContextFactory.wrapContext(getScriptContext(), scope);
+        context.setPrototype(ScriptContextFactory.wrapContext(this, scope));
+        return context;
+    }
 
     public void tick() {
         animationRunnerHolder.tick();
@@ -54,11 +61,7 @@ public abstract class BaseAnimationContext {
     }
 
     public void setPartialTick(float partialTick) {
-        this.partialTick = partialTick;
-    }
-
-    public float getPartialTick() {
-        return partialTick;
+        getScriptContext().setPartialTick(partialTick);
     }
 
     public void setAnimations(Map<String, BedrockAnimation> animations) {
@@ -93,52 +96,6 @@ public abstract class BaseAnimationContext {
         return animations;
     }
 
-    // region 参数管理
-    public void setParameter(String name, Object value) {
-        parameters.put(name, value);
-    }
-
-    public void setFloat(String name, float value) {
-        parameters.put(name, value);
-    }
-
-    public void setBool(String name, boolean value) {
-        parameters.put(name, value);
-    }
-
-    public void setInt(String name, int value) {
-        parameters.put(name, value);
-    }
-
-    public Object getParameter(String name) {
-        return parameters.get(name);
-    }
-
-    public float getFloat(String name, float defaultValue) {
-        Object value = parameters.get(name);
-        if (value instanceof Number number) {
-            return number.floatValue();
-        }
-        return defaultValue;
-    }
-
-    public boolean getBool(String name, boolean defaultValue) {
-        Object value = parameters.get(name);
-        if (value instanceof Boolean bool) {
-            return bool;
-        }
-        return defaultValue;
-    }
-
-    public int getInt(String name, int defaultValue) {
-        Object value = parameters.get(name);
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        return defaultValue;
-    }
-    // endregion
-
     /**
      * Get value from a data source for special bindings.
      * Override this method in subclasses to provide custom data sources.
@@ -149,10 +106,6 @@ public abstract class BaseAnimationContext {
      */
     public float getBindingValue(String source, Float param) {
         return 0f;
-    }
-
-    public long currentTimeMillis() {
-        return System.currentTimeMillis();
     }
 
 }

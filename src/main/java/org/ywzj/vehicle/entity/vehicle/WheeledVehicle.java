@@ -22,6 +22,7 @@ import org.ywzj.vehicle.client.resource.vehicle.WheeledVehicleDisplay;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.context.WheeledVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
@@ -53,6 +54,11 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
 
     public WheeledVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
+    }
+
+    @Override
+    public WheeledVehicleScriptContext createScriptContext() {
+        return new WheeledVehicleScriptContext(this);
     }
 
     @Override

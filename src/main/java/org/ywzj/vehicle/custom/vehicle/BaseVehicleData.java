@@ -47,6 +47,7 @@ public class BaseVehicleData<T extends AbstractVehicle> {
     protected ResourceLocation structureModel;
     protected double structureLength;
     protected List<PartUnitEntry<?, ?>> parts;
+    protected List<ResourceLocation> scripts = List.of();
     protected VehicleCubeOBB mainCubeOBB;
     protected final List<VehicleCubeOBB> vehicleBodyOBBs = new ArrayList<>();
     protected final Map<BedrockBone, VehicleCubeGroup> vehiclePartGroups = new HashMap<>();
@@ -108,6 +109,7 @@ public class BaseVehicleData<T extends AbstractVehicle> {
 
         this.centerOffset = pojo.centerOffset;
         this.structureModel = pojo.structureModel;
+        this.scripts = pojo.scripts == null ? List.of() : List.copyOf(pojo.scripts);
         var model = CommonAssetsManager.structureModelManager()
                 .getStructureModel(pojo.structureModel).orElseThrow();
         // 构建OBB
@@ -332,6 +334,10 @@ public class BaseVehicleData<T extends AbstractVehicle> {
 
     public double getStructureLength() {
         return structureLength;
+    }
+
+    public List<ResourceLocation> getScripts() {
+        return scripts;
     }
 
     public float getMaxHealth() {

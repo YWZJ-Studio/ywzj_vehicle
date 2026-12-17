@@ -8,6 +8,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkEvent;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.vehicle.part.LightUnit;
 import org.ywzj.vehicle.vehicle.part.SwitchableUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
@@ -21,6 +22,7 @@ public class ClientVehicleAction {
     public boolean leaveVehicle;
     public int gearShift;
     public boolean toggleEngine;
+    public String lightGroup;
     public boolean toggleLandingGear;
     public boolean toggleAirbrake;
     public boolean toggleHoverMode;
@@ -53,6 +55,10 @@ public class ClientVehicleAction {
         }
         control.toggleEngine = buf.readBoolean();
         if (control.toggleEngine) {
+            return control;
+        }
+        if (buf.readBoolean()) {
+            control.lightGroup = buf.readUtf();
             return control;
         }
         control.toggleLandingGear = buf.readBoolean();
@@ -115,6 +121,11 @@ public class ClientVehicleAction {
         }
         buf.writeBoolean(toggleEngine);
         if (toggleEngine) {
+            return;
+        }
+        buf.writeBoolean(lightGroup != null);
+        if (lightGroup != null) {
+            buf.writeUtf(lightGroup);
             return;
         }
         buf.writeBoolean(toggleLandingGear);
@@ -187,11 +198,15 @@ public class ClientVehicleAction {
                     vehicle.shiftGear(message.gearShift == 1);
                 }
             } else if (message.togglePartUnitState) {
-                if (message.partUnitIndex < vehicle.getPartUnits().size()
-                        && vehicle.getPartUnits().get(message.partUnitIndex) instanceof SwitchableUnit<?> switchableUnit) {
+                if (vehicle.getPartUnit(message.partUnitIndex).orElse(null) instanceof SwitchableUnit<?> switchableUnit) {
+                    if (switchableUnit instanceof LightUnit light
+                            && (!light.getData().isManuallyControlled() || !vehicle.canControlLights(player))) {
+                        return;
+                    }
                     switchableUnit.setOn(!switchableUnit.isOn());
                 }
-            } else if (message.leaveVehicle || message.toggleEngine || message.toggleLandingGear || message.toggleAirbrake || message.toggleHoverMode || message.toggleAerobaticSmoke || message.lockEntity) {
+            } else if (message.leaveVehicle || message.toggleEngine || message.lightGroup != null || message.toggleLandingGear
+                    || message.toggleAirbrake || message.toggleHoverMode || message.toggleAerobaticSmoke || message.lockEntity) {
                 vehicle.onClientVehicleAction(message, player);
             } else if (message.partUnitIndex < vehicle.getPartUnits().size()) {
                 vehicle.getPartUnits().get(message.partUnitIndex).onClientMessageReceived(message, player);

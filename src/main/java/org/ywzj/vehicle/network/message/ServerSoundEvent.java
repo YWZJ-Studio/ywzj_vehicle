@@ -11,6 +11,7 @@ public class ServerSoundEvent {
     public float volume;
     public float distance;
     public float pitch;
+    public boolean loop;
     public int fadeTicks;
     public boolean fadeIn;
     public boolean fadeOut;
@@ -18,13 +19,14 @@ public class ServerSoundEvent {
 
     public ServerSoundEvent() {}
 
-    public ServerSoundEvent(int entityId, String soundName, Vec3 offset, float volume, float distance, float pitch, int fadeTicks, boolean fadeIn, boolean fadeOut, boolean on) {
+    public ServerSoundEvent(int entityId, String soundName, Vec3 offset, float volume, float distance, float pitch, boolean loop, int fadeTicks, boolean fadeIn, boolean fadeOut, boolean on) {
         this.entityId = entityId;
         this.soundName = soundName;
         this.offset = offset;
         this.volume = volume;
         this.distance = distance;
         this.pitch = pitch;
+        this.loop = loop;
         this.fadeTicks = fadeTicks;
         this.fadeIn = fadeIn;
         this.fadeOut = fadeOut;
@@ -39,6 +41,7 @@ public class ServerSoundEvent {
         data.volume = buf.readFloat();
         data.distance = buf.readFloat();
         data.pitch = buf.readFloat();
+        data.loop = buf.readBoolean();
         data.fadeTicks = buf.readVarInt();
         data.fadeIn = buf.readBoolean();
         data.fadeOut = buf.readBoolean();
@@ -55,6 +58,7 @@ public class ServerSoundEvent {
         buf.writeFloat(volume);
         buf.writeFloat(distance);
         buf.writeFloat(pitch);
+        buf.writeBoolean(loop);
         buf.writeVarInt(fadeTicks);
         buf.writeBoolean(fadeIn);
         buf.writeBoolean(fadeOut);

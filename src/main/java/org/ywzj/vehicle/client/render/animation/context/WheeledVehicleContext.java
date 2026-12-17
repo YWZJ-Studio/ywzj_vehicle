@@ -1,10 +1,10 @@
 package org.ywzj.vehicle.client.render.animation.context;
 
-import net.minecraft.util.Mth;
 import org.ywzj.vehicle.entity.vehicle.WheeledVehicle;
+import org.ywzj.vehicle.vehicle.context.WheeledVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 
-public class WheeledVehicleContext extends VehicleContext<WheeledVehicle> {
+public class WheeledVehicleContext extends VehicleContext<WheeledVehicle, WheeledVehicleScriptContext> {
 
     private static final float AIRBORNE_WHEEL_DAMPING = 2f;
     private float wheelRollingSpeed = 0f;
@@ -12,15 +12,7 @@ public class WheeledVehicleContext extends VehicleContext<WheeledVehicle> {
     private float steeringAngle = 0f;
 
     public WheeledVehicleContext(WheeledVehicle vehicle) {
-        super(vehicle);
-    }
-
-    public float getForwardSpeed() {
-        return entity.getForwardSpeed();
-    }
-
-    public float getTurnAngle() {
-        return Mth.lerp(partialTick, entity.turnAngleO, entity.turnAngle);
+        super(vehicle, vehicle.createScriptContext());
     }
 
     @Override
@@ -35,13 +27,13 @@ public class WheeledVehicleContext extends VehicleContext<WheeledVehicle> {
         if (lastTime == 0) {
             return;
         }
-        float deltaTime = Math.max(0f, Math.min((this.currentTimeMillis() - lastTime) / 1000f, 0.1f));
+        float deltaTime = Math.max(0f, Math.min((scriptContext.currentTimeMillis() - lastTime) / 1000f, 0.1f));
         boolean grounded = entity.hasSuspension()
                 ? entity.getSuspensionUnits().stream().anyMatch(SuspensionUnit::isGrounded)
                 : entity.onGround();
         float distance;
         if (grounded) {
-            wheelRollingSpeed = this.getForwardSpeed();
+            wheelRollingSpeed = scriptContext.getForwardSpeed();
             distance = wheelRollingSpeed * deltaTime * 20;
         } else {
             float previousSpeed = wheelRollingSpeed;
@@ -52,7 +44,7 @@ public class WheeledVehicleContext extends VehicleContext<WheeledVehicle> {
     }
 
     private void updateSteeringAngle() {
-        steeringAngle = -this.getTurnAngle() * 16f;
+        steeringAngle = -scriptContext.getTurnAngle() * 16f;
     }
 
     /**

@@ -1,0 +1,42 @@
+#version 150
+
+in vec3 Position;
+uniform sampler2D Sampler0;
+uniform mat4 LightToClip;
+uniform vec4 Beam; // 照射距离、水平斜率、垂直斜率、亮度
+uniform vec4 Lens;
+
+out vec2 lensCoord;
+flat out int isLens;
+flat out float lensVisibility;
+
+void main() {
+    isLens = Position.z < 0.0 ? 1 : 0;
+    lensVisibility = 1.0;
+    lensCoord = Position.xy * 5.0;
+    if (isLens == 1) {
+        vec4 center = LightToClip[3];
+        center.z = Lens.w;
+        mat3 axes = transpose(mat3(LightToClip));
+        vec2 size = Lens.x * vec2(Lens.z, 1.0) * vec2(length(axes[0]), length(axes[1]));
+        float lensDepth = center.z / center.w * 0.5 + 0.5;
+        float visible = 0.0;
+        float samples = 0.0;
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                vec2 ndc = (center.xy + vec2(x, y) * size * 0.8) / center.w;
+                if (any(greaterThan(abs(ndc), vec2(1.0)))) continue;
+                float depth = textureLod(Sampler0, ndc * 0.5 + 0.5, 0.0).r;
+                visible += step(lensDepth, depth + 0.000002);
+                samples += 1.0;
+            }
+        }
+        if (samples > 0.0) lensVisibility = smoothstep(0.0, 0.5, visible / samples);
+        gl_Position = center;
+        gl_Position.xy += lensCoord * size;
+    } else {
+        float z = Position.z * Beam.x;
+        vec2 radius = vec2(0.68, 0.90) + z * Beam.yz;
+        gl_Position = LightToClip * vec4(Position.xy * radius, z, 1.0);
+    }
+}

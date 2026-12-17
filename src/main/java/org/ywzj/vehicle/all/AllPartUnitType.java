@@ -43,6 +43,8 @@ public class AllPartUnitType {
 
     public static final RegistryObject<PartUnitType<SuspensionUnit<SuspensionUnitData>, SuspensionUnitData>> SUSPENSION = register(PartUnitTypes.SUSPENSION);
 
+    public static final RegistryObject<PartUnitType<LightUnit, LightUnitData>> LIGHT = register(PartUnitTypes.LIGHT);
+
     private static <T extends PartUnit<D>, D extends PartUnitData> RegistryObject<PartUnitType<T, D>> register(
             PartUnitType<T, D> type
     ) {

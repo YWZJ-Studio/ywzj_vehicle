@@ -29,6 +29,7 @@ public class CommonAssetsManager {
     private final StructureModelManager structureModelManager = new StructureModelManager();
     private final VehicleWeaponManager vehicleWeaponManager = new VehicleWeaponManager();
     private final VehicleDataManager vehicleDataManager = new VehicleDataManager();
+    private final ScriptManager scriptManager = new ScriptManager();
 
     @SubscribeEvent
     public static void onReload(AddReloadListenerEvent event) {
@@ -36,6 +37,7 @@ public class CommonAssetsManager {
         event.addListener(manager.structureModelManager);
         event.addListener(manager.vehicleWeaponManager);
         event.addListener(manager.vehicleDataManager);
+        event.addListener(manager.scriptManager);
         event.addListener((barrier, resourceManager, preparationProfiler,
                            reloadProfiler, backgroundExecutor, gameExecutor)
                 -> barrier.wait(Void.TYPE).thenRunAsync(() -> INSTANCE = manager, gameExecutor));
@@ -49,6 +51,7 @@ public class CommonAssetsManager {
         structureModelManager.apply(structureModelManager.prepare(resourceManager, null), null, null);
         vehicleWeaponManager.apply(vehicleWeaponManager.prepare(resourceManager, null), null, null);
         vehicleDataManager.apply(vehicleDataManager.prepare(resourceManager, null), null, null);
+        scriptManager.apply(scriptManager.prepare(resourceManager, null), null, null);
     }
 
     @SubscribeEvent
@@ -119,6 +122,10 @@ public class CommonAssetsManager {
 
     public static IVehicleDataManager vehicleDataManager() {
         return INSTANCE != null ? INSTANCE.vehicleDataManager : VehicleDataManager.ClientCache.INSTANCE;
+    }
+
+    public ScriptManager vehicleScriptManager() {
+        return scriptManager;
     }
 
 }

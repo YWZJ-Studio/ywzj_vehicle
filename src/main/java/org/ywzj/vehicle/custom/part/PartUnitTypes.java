@@ -142,4 +142,10 @@ public class PartUnitTypes {
                     .setDataSerializer(json -> new SuspensionUnitData(GsonUtil.GSON.fromJson(json, SuspensionUnitPojo.class)))
                     .build();
 
+    public static final PartUnitType<LightUnit, LightUnitData> LIGHT =
+            PartUnitType.Builder.<LightUnit, LightUnitData>of(YwzjVehicle.modLocation("light"))
+                    .setFactory(LightUnit::new)
+                    .setDataSerializer(json -> new LightUnitData(GsonUtil.GSON.fromJson(json, LightUnitPojo.class)))
+                    .build();
+
 }

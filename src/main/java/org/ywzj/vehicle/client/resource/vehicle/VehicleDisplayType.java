@@ -28,7 +28,7 @@ public record VehicleDisplayType<D extends BaseDisplay> (
     }
 
     @SuppressWarnings("unchecked")
-    private static <E extends AbstractVehicle, CTX extends VehicleContext<E>> void setContextFactory(
+    private static <E extends AbstractVehicle, CTX extends VehicleContext<E, ?>> void setContextFactory(
             VehicleDisplay<E, CTX> display,
             AnimationContextFactory<?, ?> factory
     ) {

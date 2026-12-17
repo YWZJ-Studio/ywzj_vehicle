@@ -2,12 +2,13 @@ package org.ywzj.vehicle.client.render.animation.context;
 
 import org.ywzj.vehicle.client.render.animation.util.PoseHelper;
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
+import org.ywzj.vehicle.vehicle.context.TrackedVehicleScriptContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 import org.ywzj.vehicle.vehicle.part.TrackUnit;
 
 import java.util.OptionalDouble;
 
-public class TrackedVehicleContext extends VehicleContext<TrackedVehicle> {
+public class TrackedVehicleContext extends VehicleContext<TrackedVehicle, TrackedVehicleScriptContext> {
 
     private static final float AIRBORNE_TRACK_DAMPING = 2f;
     private float rollingForwardSpeed;
@@ -21,19 +22,11 @@ public class TrackedVehicleContext extends VehicleContext<TrackedVehicle> {
     private float rightTrackDisplacement;
 
     public TrackedVehicleContext(TrackedVehicle vehicle) {
-        super(vehicle);
+        super(vehicle, vehicle.createScriptContext());
     }
 
     public void setTrackAnimationInstance(TrackAnimationInstance trackAnimationInstance) {
         this.trackAnimationInstance = trackAnimationInstance;
-    }
-
-    public float getForwardSpeed() {
-        return entity.getForwardSpeed();
-    }
-
-    public float getTurnSpeed() {
-        return entity.getTurnSpeed();
     }
 
     @Override
@@ -53,13 +46,13 @@ public class TrackedVehicleContext extends VehicleContext<TrackedVehicle> {
         if (lastTime == 0) {
             return;
         }
-        float deltaTime = Math.max(0f, Math.min((this.currentTimeMillis() - lastTime) / 1000f, 0.1f));
+        float deltaTime = Math.max(0f, Math.min((scriptContext.currentTimeMillis() - lastTime) / 1000f, 0.1f));
         boolean grounded = entity.hasSuspension()
                 ? entity.getSuspensionUnits().stream().anyMatch(SuspensionUnit::isGrounded)
                 : entity.onGround();
         if (grounded) {
-            rollingForwardSpeed = this.getForwardSpeed();
-            rollingTurnSpeed = this.getTurnSpeed();
+            rollingForwardSpeed = scriptContext.getForwardSpeed();
+            rollingTurnSpeed = scriptContext.getTurnSpeed();
         }
         float forwardSpeed = rollingForwardSpeed;
         float turnSpeed = rollingTurnSpeed;

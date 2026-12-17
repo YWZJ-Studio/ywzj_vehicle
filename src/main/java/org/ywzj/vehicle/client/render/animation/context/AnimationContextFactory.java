@@ -2,6 +2,7 @@ package org.ywzj.vehicle.client.render.animation.context;
 
 import net.minecraft.world.entity.Entity;
 import org.ywzj.vehicle.entity.vehicle.*;
+import org.ywzj.vehicle.vehicle.context.BaseScriptContext;
 
 /**
  * Factory for creating animation contexts for specific entity types.
@@ -11,7 +12,7 @@ import org.ywzj.vehicle.entity.vehicle.*;
  * @param <CTX> Context type
  */
 @FunctionalInterface
-public interface AnimationContextFactory<E extends Entity, CTX extends EntityContext<E>> {
+public interface AnimationContextFactory<E extends Entity, CTX extends EntityContext<E, ?>> {
     
     /**
      * Create a new animation context for the given entity
@@ -21,8 +22,8 @@ public interface AnimationContextFactory<E extends Entity, CTX extends EntityCon
     /**
      * Factory for vehicle contexts
      */
-    static <E extends AbstractVehicle> AnimationContextFactory<E, VehicleContext<E>> vehicle() {
-        return VehicleContext::new;
+    static <E extends AbstractVehicle> AnimationContextFactory<E, VehicleContext<E, ?>> vehicle() {
+        return vehicle -> new VehicleContext<>(vehicle, vehicle.createScriptContext());
     }
 
     static AnimationContextFactory<WheeledVehicle, WheeledVehicleContext> wheeledVehicle() {
@@ -48,7 +49,7 @@ public interface AnimationContextFactory<E extends Entity, CTX extends EntityCon
     /**
      * Factory for generic entity contexts
      */
-    static <E extends Entity> AnimationContextFactory<E, EntityContext<E>> entity() {
-        return EntityContext::new;
+    static <E extends Entity> AnimationContextFactory<E, EntityContext<E, BaseScriptContext>> entity() {
+        return entity -> new EntityContext<>(entity, new BaseScriptContext());
     }
 }

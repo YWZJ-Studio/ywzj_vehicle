@@ -9,7 +9,7 @@ import org.ywzj.vehicle.client.render.animation.context.EntityContext;
  * @param <E> Entity type
  * @param <CTX> Animation context type
  */
-public interface IAnimationEntity<E extends Entity, CTX extends EntityContext<E>> {
+public interface IAnimationEntity<E extends Entity, CTX extends EntityContext<E, ?>> {
     /**
      * Get the current animation instance.
      */

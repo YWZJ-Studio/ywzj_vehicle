@@ -48,7 +48,7 @@ public class ScriptCompiler {
         Context cx = contextFactory.enterContext();
         try {
             Scriptable scope = scriptScope != null ? scriptScope : cx.initStandardObjects();
-            Object contextArg = Context.javaToJS(context, scope);
+            Scriptable contextArg = context.toScriptObject(scope);
             return function.call(cx, scope, scope, new Object[]{contextArg});
         } finally {
             Context.exit();

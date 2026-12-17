@@ -9,7 +9,7 @@ public class EventAnimationNode implements PoseNode{
 
     @Override
     public Pose evaluate(IAnimationInstance<?> context) {
-        if (context.getContext() instanceof VehicleContext<?> vehicleContext) {
+        if (context.getContext() instanceof VehicleContext<?, ?> vehicleContext) {
             return vehicleContext.getEventPose();
         }
         return DummyPose.INSTANCE;

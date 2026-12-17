@@ -35,6 +35,7 @@
         "engine_particle_offsets": [[-1.563, 1.875, 1.375]]
     },
     "structure_model": "ywzj_vehicle:vehicle/cssa5",
+    "scripts": ["ywzj_vehicle:brake_lights", "ywzj_vehicle:reverse_lights"],
     "parts": [
         {
             "id": "turret",
@@ -274,6 +275,122 @@
             "structure_bone": "hook_rear",
             "is_seat": false,
             "detachable": false
+        },
+        {
+            "id": "headlight_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [1.165, 1.49, 3.43],
+            "range": 21,
+            "size": 0.077
+        },
+        {
+            "id": "headlight_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-1.165, 1.49, 3.43],
+            "range": 21,
+            "size": 0.077
+        },
+        {
+            "id": "high_beam_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.high_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [1.165, 1.31, 3.39],
+            "direction": [0, -0.04, 1],
+            "range": 42,
+            "intensity": 1.35,
+            "spread": 26,
+            "size": 0.076
+        },
+        {
+            "id": "high_beam_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.high_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-1.165, 1.31, 3.39],
+            "direction": [0, -0.04, 1],
+            "range": 42,
+            "intensity": 1.35,
+            "spread": 26,
+            "size": 0.076
+        },
+        {
+            "id": "rear_position_light_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.rear_position_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [1.28, 1.07, -3.78],
+            "default_on": true,
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "intensity": 0.28,
+            "size": 0.073,
+            "aspect": 1.4
+        },
+        {
+            "id": "rear_position_light_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.rear_position_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-1.28, 1.07, -3.78],
+            "default_on": true,
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "intensity": 0.28,
+            "size": 0.073,
+            "aspect": 1.4
+        },
+        {
+            "id": "taillight_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [1.28, 1.07, -3.78],
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "size": 0.073,
+            "aspect": 1.4,
+            "group": "part.ywzj_vehicle.brake_light",
+            "manual_control": false
+        },
+        {
+            "id": "taillight_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-1.28, 1.07, -3.78],
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "size": 0.073,
+            "aspect": 1.4,
+            "group": "part.ywzj_vehicle.brake_light",
+            "manual_control": false
+        },
+        {
+            "id": "reverse_light_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [1.055, 1.07, -3.78],
+            "direction": [0, -0.22, -1],
+            "color": [1, 1, 1],
+            "range": 5,
+            "size": 0.068,
+            "group": "part.ywzj_vehicle.reverse_light",
+            "manual_control": false
+        },
+        {
+            "id": "reverse_light_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [-1.055, 1.07, -3.78],
+            "direction": [0, -0.22, -1],
+            "color": [1, 1, 1],
+            "range": 5,
+            "size": 0.068,
+            "group": "part.ywzj_vehicle.reverse_light",
+            "manual_control": false
         }
     ]
 }

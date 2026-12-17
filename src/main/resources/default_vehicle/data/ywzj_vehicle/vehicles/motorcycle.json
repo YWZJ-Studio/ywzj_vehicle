@@ -37,6 +37,7 @@
         "energy_consumption_per_tick": 0.000055556
     },
     "structure_model": "ywzj_vehicle:vehicle/motorcycle",
+    "scripts": ["ywzj_vehicle:motorcycle"],
     "parts": [
         {
             "id": "passenger_seat",
@@ -97,6 +98,40 @@
             "structure_bone": "hook_rear",
             "is_seat": false,
             "detachable": false
+        },
+        {
+            "id": "headlight",
+            "name": "part.ywzj_vehicle.center_light",
+            "group": "part.ywzj_vehicle.low_beam_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0, 1, 0.78],
+            "range": 17,
+            "size": 0.104
+        },
+        {
+            "id": "rear_position_light",
+            "name": "part.ywzj_vehicle.center_light",
+            "group": "part.ywzj_vehicle.rear_position_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0, 0.83, -1.07],
+            "default_on": true,
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "intensity": 0.28,
+            "size": 0.045,
+            "aspect": 2
+        },
+        {
+            "id": "taillight",
+            "name": "part.ywzj_vehicle.center_light",
+            "type": "ywzj_vehicle:light",
+            "offset": [0, 0.83, -1.07],
+            "direction": [0, 0, -1],
+            "color": [1, 0.035, 0.02],
+            "size": 0.045,
+            "aspect": 2,
+            "group": "part.ywzj_vehicle.brake_light",
+            "manual_control": false
         }
     ]
 }

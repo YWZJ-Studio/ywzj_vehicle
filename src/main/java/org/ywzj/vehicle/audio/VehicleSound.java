@@ -15,30 +15,29 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 @OnlyIn(Dist.CLIENT)
 public class VehicleSound extends SimpleSoundInstance implements TickableSoundInstance {
 
-    private final Integer fadeTicks;
-    private final Integer entityId;
+    private final int fadeTicks;
+    private final int entityId;
     private Entity entity;
     private final Vec3 offset;
     private final double scale;
-    private boolean isPlaying;
-    private boolean isFadeOut;
-    private boolean fadeIn;
-    private boolean fadeOut;
-    private Integer fadeInTick = 0;
+    private final boolean fadeOut;
+    private boolean isPlaying = true;
+    private boolean fadingOut;
+    private float baseVolume;
+    private int fadeTick;
 
     public VehicleSound(SoundEvent event, Vec3 offset, float volume, float distance, float pitch, boolean loop, int fadeTicks, boolean fadeIn, boolean fadeOut, int entityId) {
         super(event, SoundSource.PLAYERS, volume, pitch, SoundInstance.createUnseededRandom(), 0, 0, 0);
         this.entityId = entityId;
         this.offset = offset;
-        updateRelativePos();
-        this.volume = fadeIn ? 0.0001f : volume;
-        this.fadeTicks = fadeTicks;
-        this.fadeIn = fadeIn;
-        this.fadeOut = fadeOut;
+        this.fadeTicks = Math.max(0, fadeTicks);
+        this.fadeTick = fadeIn ? 0 : this.fadeTicks;
+        this.fadeOut = fadeOut && this.fadeTicks > 0;
+        this.baseVolume = volume;
+        this.volume = fadeTick < this.fadeTicks ? Math.min(volume, 0.0001f) : volume;
         this.scale = 1 / distance;
         this.looping = loop;
-        this.isPlaying = true;
-        this.isFadeOut = false;
+        updateRelativePos();
     }
 
     public VehicleSound(SoundEvent event, float volume, float distance, float pitch, boolean loop, int fadeTicks, boolean fadeIn, boolean fadeOut, int entityId) {
@@ -50,13 +49,21 @@ public class VehicleSound extends SimpleSoundInstance implements TickableSoundIn
     }
 
     public void stop() {
-        if (!looping || !fadeOut) {
-            isPlaying = false;
+        if (!isPlaying || fadingOut) {
+            return;
         }
-        isFadeOut = true;
+        SoundManager.remove(entityId, this);
+        if (!fadeOut) {
+            isPlaying = false;
+            return;
+        }
+        fadingOut = true;
+        baseVolume = volume;
+        fadeTick = 0;
     }
 
     public void setVolume(float volume) {
+        this.baseVolume = volume;
         this.volume = volume;
     }
 
@@ -72,17 +79,18 @@ public class VehicleSound extends SimpleSoundInstance implements TickableSoundIn
     @Override
     public void tick() {
         updateRelativePos();
-        if (isFadeOut) {
-            volume = volume * (float) Math.pow(0.001f, 1 / (double) fadeTicks);
-            if (volume <= 0.001f) {
+        if (!isPlaying || fadeTick >= fadeTicks) {
+            return;
+        }
+        fadeTick++;
+        if (fadingOut) {
+            volume = baseVolume * (float) Math.pow(0.001, (double) fadeTick / fadeTicks);
+            if (fadeTick == fadeTicks) {
+                volume = 0;
                 isPlaying = false;
             }
-        } else if (fadeIn) {
-            volume = (float) Math.max(0.0001f, Math.log(fadeInTick + 1) / Math.log(fadeTicks + 1) * 1f);
-            fadeInTick += 1;
-            if (volume == 1f) {
-                fadeIn = false;
-            }
+        } else {
+            volume = baseVolume * (float) (Math.log1p(fadeTick) / Math.log1p(fadeTicks));
         }
     }
 
@@ -93,7 +101,9 @@ public class VehicleSound extends SimpleSoundInstance implements TickableSoundIn
         }
         if (entity == null) {
             entity = cameraEntity.level().getEntity(entityId);
-            return;
+            if (entity == null) {
+                return;
+            }
         }
         if (entity.isRemoved()) {
             stop();

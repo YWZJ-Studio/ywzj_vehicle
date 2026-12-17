@@ -20,6 +20,7 @@ import org.ywzj.vehicle.client.resource.animation.AnimationControllerDefinition;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
+import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -47,7 +48,7 @@ public enum ClientAssetsManager {
 
         // 具有模型、贴图、音效、动画的各类抽象实例
         vehicleDisplayManager = new DisplayManager("vehicle", scriptManager, ScriptContextFactory.get());
-        weaponDisplayManager = new DisplayManager("weapon", scriptManager, ScriptContextFactory.get());
+        weaponDisplayManager = new DisplayManager("weapon", scriptManager, ScriptContextFactory.get(), "ywzj_vehicle:weapon");
         sightDisplayManager = new DisplayManager("sight", scriptManager, ScriptContextFactory.get(), "ywzj_vehicle:sight");
         decorationDisplayManager = new DisplayManager("decoration", scriptManager, ScriptContextFactory.get());
 
@@ -156,7 +157,7 @@ public enum ClientAssetsManager {
 
     @NotNull
     public Optional<BaseDisplay> getWeaponDisplay(ResourceLocation id) {
-        if (weaponDisplayManager == null) {
+        if (id == null || weaponDisplayManager == null) {
             return Optional.empty();
         }
         return Optional.ofNullable(weaponDisplayManager.getDisplayMap().get(id));

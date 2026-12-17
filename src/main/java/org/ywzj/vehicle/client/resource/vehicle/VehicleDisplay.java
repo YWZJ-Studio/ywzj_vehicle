@@ -16,14 +16,14 @@ import org.ywzj.vehicle.client.render.animation.runner.SwitchableRunner;
 import org.ywzj.vehicle.client.render.animation.util.AnimationHandler;
 import org.ywzj.vehicle.client.render.animation.util.PoseHelper;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
-import org.ywzj.vehicle.client.resource.ScriptManager;
 import org.ywzj.vehicle.client.resource.animation.AnimationControllerDefinition;
+import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.part.SwitchableUnit;
 
 import java.util.*;
 
-public class VehicleDisplay<E extends AbstractVehicle, CTX extends VehicleContext<E>> extends BaseDisplay {
+public class VehicleDisplay<E extends AbstractVehicle, CTX extends VehicleContext<E, ?>> extends BaseDisplay {
 
     protected AnimationController<CTX> animationController;
     protected AnimationContextFactory<E, CTX> contextFactory;
