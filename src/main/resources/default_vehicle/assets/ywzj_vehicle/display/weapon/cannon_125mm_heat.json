@@ -1,6 +1,5 @@
 {
     "type": "ywzj_vehicle:weapon",
-    "light_radius": 8.25,
     "sounds": {
         "fire": "ywzj_vehicle:cannon_125mm_shot",
         "shell": "ywzj_vehicle:cannon_shell_drop",

@@ -1,7 +1,6 @@
 {
     "type": "ywzj_vehicle:weapon",
     "light_color": [0.82, 0.92, 1.0],
-    "light_radius": 12,
     "light_intensity": 0.14,
     "sounds": {
         "fire": "ywzj_vehicle:decoy_flare_launch"

@@ -104,13 +104,7 @@ public class VehicleThrower extends AbstractVehicleWeapon<VehicleThrowerWeaponDa
 
     @Override
     @OnlyIn(Dist.CLIENT)
-    public void onClientFire() {
-        playFireSounds();
-        List<AimContext> aimContexts = getFiringAimContexts();
-        if (aimContexts.isEmpty()) {
-            return;
-        }
-        weaponUnit.countFire(aimContexts.size());
+    protected void spawnMuzzleParticles(List<AimContext> aimContexts, float scale) {
         var particleType = getData().getMuzzleParticle() == null ? null
                 : ForgeRegistries.PARTICLE_TYPES.getValue(getData().getMuzzleParticle());
         if (particleType instanceof SimpleParticleType muzzleParticle) {

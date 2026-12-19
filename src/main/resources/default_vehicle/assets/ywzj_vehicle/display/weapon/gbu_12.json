@@ -1,5 +1,6 @@
 {
     "type": "ywzj_vehicle:weapon",
+    "has_light": false,
     "model": "ywzj_vehicle:entity/bomb_gbu_12",
     "texture": "ywzj_vehicle:textures/entity/rafale.png",
     "sounds": {

@@ -461,7 +461,6 @@ public class VehicleExplosion {
     @OnlyIn(Dist.CLIENT)
     private static void smallExplosionEffect(Level level, Player player, double x, double y, double z) {
         level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0f, 1.0f);
-        level.addParticle(ParticleTypes.FLASH, true, x, y, z, 0, 0, 0);
         addParticles(level, ParticleTypes.EXPLOSION, x, y, z, 2, 0, 0.02, 0, 0);
         addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y, z, 2, 0.1, 0.1, 0.1, 0.02);
         addParticles(level, ParticleTypes.LARGE_SMOKE, x, y, z, 1, 0.2, 0.2, 0.2, 0.02);
@@ -470,7 +469,6 @@ public class VehicleExplosion {
     @OnlyIn(Dist.CLIENT)
     private static void mediumExplosionEffect(Level level, Player player, double x, double y, double z) {
         level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 4.0f, 0.7f);
-        addParticles(level, ParticleTypes.FLASH, x, y + 0.5, z, 8, 2, 2, 2, 0);
         addParticles(level, ParticleTypes.LARGE_SMOKE, x, y + 1, z, 10, 16, 1, 16, 0.01);
         addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.25, z, 40, 16, 0.05, 16, 0);
         for (int i = 0; i < 40; i++) {
@@ -488,7 +486,6 @@ public class VehicleExplosion {
     @OnlyIn(Dist.CLIENT)
     private static void largeExplosionEffect(Level level, Player player, double x, double y, double z, double radius) {
         level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 8.0f, 0.5f);
-        addParticles(level, ParticleTypes.FLASH, x, y + 3, z, 60, radius / 2, 5, radius / 2, 0);
         addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.25, z, 120, radius, 0.05, radius, 0);
         for (int i = 0; i < 200; i++) {
             Vec3 v = randomHemisphereDir(level).scale(1.0 + level.random.nextDouble() * 0.5);
@@ -509,13 +506,11 @@ public class VehicleExplosion {
         double cappedRadius = Math.min(radius, 160.0);
         double stemHeight = Math.min(28.0 + cappedRadius * 0.35, 72.0);
         double capRadius = Math.min(12.0 + cappedRadius * 0.45, 60.0);
-        int flashCount = Math.min(180, 80 + (int) (cappedRadius * 1.2));
         int stemCount = Math.min(420, 180 + (int) (cappedRadius * 1.4));
         int capCount = Math.min(720, 320 + (int) (cappedRadius * 2.3));
         int falloutCount = Math.min(260, 120 + (int) cappedRadius);
 
         level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 14.0f, 0.35f);
-        addParticles(level, ParticleTypes.FLASH, x, y + 4, z, flashCount, cappedRadius * 0.45, 8, cappedRadius * 0.45, 0);
         addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.5, z, 180, cappedRadius * 1.2, 0.2, cappedRadius * 1.2, 0.01);
         addParticles(level, ParticleTypes.LARGE_SMOKE, x, y + 1.0, z, 90, cappedRadius * 0.9, 1.2, cappedRadius * 0.9, 0.02);
 
@@ -821,12 +816,18 @@ public class VehicleExplosion {
             double rayX = this.x, rayY = this.y, rayZ = this.z;
             while (energy > 0) {
                 BlockPos currentPos = BlockPos.containing(rayX, rayY, rayZ);
-                if (!this.level.isInWorldBounds(currentPos)) break;
+                if (!this.level.isInWorldBounds(currentPos)) {
+                    break;
+                }
                 double dist = Math.sqrt((rayX - x) * (rayX - x) + (rayY - y) * (rayY - y) + (rayZ - z) * (rayZ - z));
-                if (dist > radius) break;
+                if (dist > radius) {
+                    break;
+                }
                 if (dist > destroyRadius) {
                     double rem = (radius - dist) / (radius - destroyRadius);
-                    if (rem <= 0) break;
+                    if (rem <= 0) {
+                        break;
+                    }
                     energy *= (float) (rem * rem * rem * rem);
                 }
                 BlockState state = this.level.getBlockState(currentPos);
@@ -851,9 +852,13 @@ public class VehicleExplosion {
             }
             while (true) {
                 double dist = Math.sqrt((rayX - x) * (rayX - x) + (rayY - y) * (rayY - y) + (rayZ - z) * (rayZ - z));
-                if (dist > outerRadius) break;
+                if (dist > outerRadius) {
+                    break;
+                }
                 BlockPos currentPos = BlockPos.containing(rayX, rayY, rayZ);
-                if (!this.level.isInWorldBounds(currentPos)) break;
+                if (!this.level.isInWorldBounds(currentPos)) {
+                    break;
+                }
                 BlockState state = this.level.getBlockState(currentPos);
                 if (state.isAir() || !this.level.getFluidState(currentPos).isEmpty()) {
                     rayX += dirX * 0.3F; rayY += dirY * 0.3F; rayZ += dirZ * 0.3F;

@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.ywzj.vehicle.api.client.light.DynamicLight;
@@ -33,16 +32,21 @@ final class EffectLightBatch {
     }
 
     void add(DynamicLight light, float fade, float sourceRadius) {
-        if (fade <= 0 || !light.isValid()) return;
+        if (fade <= 0 || !light.isValid()) {
+            return;
+        }
         Vec3 center = light.center().subtract(camera);
         float radius = light.radius();
         float extent = radius + (float) Math.sqrt(light.halfU().lengthSqr() + light.halfV().lengthSqr());
-        float distance = (float) center.length();
-        float intensity = light.intensity() * fade * Mth.clamp((96 + extent - distance) / 24, 0, 1);
-        if (intensity < 0.001f || !worldToClip.testSphere((float) center.x, (float) center.y, (float) center.z, extent)) return;
-        double score = intensity * extent / (distance + 1);
+        float intensity = light.intensity() * fade;
+        if (intensity < 0.001f || !worldToClip.testSphere((float) center.x, (float) center.y, (float) center.z, extent)) {
+            return;
+        }
+        double score = intensity * extent / (center.length() + 1);
         if (visible.size() == LIMIT) {
-            if (score <= visible.peek().score) return;
+            if (score <= visible.peek().score) {
+                return;
+            }
             visible.remove();
         }
         visible.add(new Entry(light, center, intensity, sourceRadius, score));

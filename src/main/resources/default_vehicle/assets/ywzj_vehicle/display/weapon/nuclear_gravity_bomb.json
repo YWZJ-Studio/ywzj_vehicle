@@ -1,5 +1,6 @@
 {
     "type": "ywzj_vehicle:weapon",
+    "has_light": false,
     "model": "ywzj_vehicle:entity/nuclear_gravity_bomb",
     "texture": "ywzj_vehicle:textures/entity/nuclear_gravity_bomb.png",
     "sounds": {

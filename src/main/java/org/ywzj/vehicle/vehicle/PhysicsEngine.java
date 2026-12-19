@@ -853,14 +853,15 @@ public class PhysicsEngine {
         Vec3 bottomPosition = vehicle.relativeRotPos(physicsCube.offset()
                 .add(new Vec3(0, physicsCube.bottomPoint.obbLocalPos().y + 0.01f, 0))
                 .add(vehicle.position()), true);
-        if (vehicle.hasSuspension() && !canSuspensionClimb(touchPoints, bottomPosition.y)) {
+        boolean hasSuspension = vehicle.hasSuspension();
+        if (hasSuspension && !canSuspensionClimb(touchPoints, bottomPosition.y)) {
             return false;
         }
-        List<VehicleCubeOBB.CubePoint> climbPoints = new ArrayList<>(touchPoints.stream().filter(p ->
+        List<VehicleCubeOBB.CubePoint> climbPoints = touchPoints.stream().filter(p ->
                         p.cubeFace() == VehicleCubeOBB.CubeFace.FRONT
                                 || p.cubeFace() == VehicleCubeOBB.CubeFace.BOTTOM
                                 || p.cubeFace() == VehicleCubeOBB.CubeFace.BACK)
-                .toList());
+                .toList();
         if (climbPoints.isEmpty()) {
             return false;
         }
@@ -873,13 +874,20 @@ public class PhysicsEngine {
                 .summaryStatistics();
         double yRange = stats.getMax() - stats.getMin();
         double liftLimit = physicsCube.spaceY * 2;
-        if (yRange >= liftLimit - BODY_CONTACT_SLOP || (yRange < physicsCube.spaceY - BODY_CONTACT_SLOP
-                && !(Math.abs(vehicle.getXRot()) < 0.1 && Math.abs(vehicle.getZRot()) < 0.1))) {
+        boolean level = Math.abs(vehicle.getXRot()) < 0.1 && Math.abs(vehicle.getZRot()) < 0.1;
+        if (yRange >= liftLimit - BODY_CONTACT_SLOP || (!level && yRange < physicsCube.spaceY - BODY_CONTACT_SLOP)) {
             return false;
         }
-        climbPoints.sort(Comparator.comparingDouble(p -> -p.cubePointContext.blockPos().y));
-        VehicleCubeOBB.CubePoint liftPoint = climbPoints.get(0);
-        double liftHeight = liftPoint.cubePointContext.blockPos().y + (isHalfBlock(liftPoint.cubePointContext.blockState()) ? 0.5f : 1f);
+        double liftHeight;
+        if (hasSuspension) {
+            liftHeight = contactSurfaceHeight(climbPoints.stream().max(Comparator.comparingDouble(p -> p.cubePointContext.blockPos().y)).orElseThrow());
+        } else {
+            DoubleSummaryStatistics surfaces = climbPoints.stream().mapToDouble(PhysicsEngine::contactSurfaceHeight).summaryStatistics();
+            if (!level && surfaces.getMax() - surfaces.getMin() <= BODY_CONTACT_SLOP) {
+                return false;
+            }
+            liftHeight = surfaces.getMax();
+        }
         double toLift = Mth.clamp(liftHeight - bottomPosition.y, 0, vehicle.maxUpStep());
         if (toLift <= 0) {
             return false;
@@ -891,8 +899,7 @@ public class PhysicsEngine {
     private boolean canSuspensionClimb(List<VehicleCubeOBB.CubePoint> touchPoints, double bottomHeight) {
         List<VehicleCubeOBB.CubePoint> obstacles = touchPoints.stream()
                 .filter(point -> point.cubeFace() != VehicleCubeOBB.CubeFace.TOP)
-                .filter(point -> point.cubePointContext.blockPos().y
-                        + (isHalfBlock(point.cubePointContext.blockState()) ? 0.5 : 1) > bottomHeight + BODY_CONTACT_SLOP)
+                .filter(point -> contactSurfaceHeight(point) > bottomHeight + BODY_CONTACT_SLOP)
                 .toList();
         if (obstacles.isEmpty()) {
             // 只有离开障碍并重新接地才能开始下一次爬升，悬空时不能刷新额度。
@@ -1044,6 +1051,10 @@ public class PhysicsEngine {
             }
         }
         return supports;
+    }
+
+    private static double contactSurfaceHeight(VehicleCubeOBB.CubePoint point) {
+        return point.cubePointContext.blockPos().y + (isHalfBlock(point.cubePointContext.blockState()) ? 0.5 : 1);
     }
 
     public List<AABB> getBlockCollisionBoxes(AABB bounds) {

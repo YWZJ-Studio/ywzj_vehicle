@@ -1,5 +1,6 @@
 {
     "type": "ywzj_vehicle:weapon",
+    "has_light": false,
     "sounds": {
         "fire_loop": "minecraft:block.water.ambient",
         "reload": "minecraft:item.bucket.empty"

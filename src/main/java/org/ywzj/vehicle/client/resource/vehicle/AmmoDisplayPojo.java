@@ -5,11 +5,14 @@ import net.minecraft.world.phys.Vec3;
 
 public class AmmoDisplayPojo extends BaseDisplayPojo {
 
+    @SerializedName("has_light")
+    public boolean hasLight = true;
+
     @SerializedName("light_color")
     public Vec3 lightColor = AmmoDisplay.DEFAULT_LIGHT.color();
 
     @SerializedName("light_radius")
-    public float lightRadius = AmmoDisplay.DEFAULT_LIGHT.radius();
+    public Float lightRadius;
 
     @SerializedName("light_intensity")
     public float lightIntensity = AmmoDisplay.DEFAULT_LIGHT.intensity();

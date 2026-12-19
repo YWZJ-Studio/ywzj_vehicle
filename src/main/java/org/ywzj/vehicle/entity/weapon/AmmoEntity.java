@@ -35,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.entity.IEntityAdditionalSpawnData;
 import net.minecraftforge.network.NetworkHooks;
 import org.ywzj.vehicle.all.AllDamageTypes;
+import org.ywzj.vehicle.api.client.light.DynamicLight;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -243,6 +244,14 @@ public abstract class AmmoEntity extends Projectile implements IEntityAdditional
             this.setPos(d0, d1, d2);
             this.setRot(this.getYRot(), this.getXRot());
         }
+    }
+
+    public boolean isLightActive() {
+        return true;
+    }
+
+    public DynamicLight createLight(Vec3 position, float partialTick, Vec3 color, float radius, float intensity) {
+        return DynamicLight.point(position, color, radius, intensity);
     }
 
     public ResourceLocation getWeaponId() {

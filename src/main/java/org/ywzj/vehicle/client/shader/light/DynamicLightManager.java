@@ -12,19 +12,17 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.level.LevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.ywzj.vehicle.api.client.light.DynamicLight;
 import org.ywzj.vehicle.api.event.GatherDynamicLightsEvent;
-import org.ywzj.vehicle.client.render.entity.weapon.BulletEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
-import org.ywzj.vehicle.client.resource.vehicle.AmmoDisplay;
 import org.ywzj.vehicle.client.shader.ModShaders;
 import org.ywzj.vehicle.client.shader.ThermalHandler;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.weapon.AmmoEntity;
-import org.ywzj.vehicle.entity.weapon.BulletEntity;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -33,8 +31,6 @@ import java.util.Deque;
 public final class DynamicLightManager {
 
     private static final int MAX_FLASHES = 128;
-    // 光源半径最大为 64 格，超出半径 96 格后亮度衰减至零。
-    private static final int MAX_AMMO_DISTANCE = 96 + 64;
     static final int[] INWARD_FACES = {
             0, 1, 3, 2,   4, 6, 7, 5,
             0, 2, 6, 4,   1, 5, 7, 3,
@@ -47,7 +43,7 @@ public final class DynamicLightManager {
 
     private record Flash(DynamicLight light, long start, float duration) {}
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             // Forge 1.20.1 在 AFTER_LEVEL 阶段传入的是投影矩阵栈。
@@ -76,34 +72,38 @@ public final class DynamicLightManager {
     /** 仅在客户端线程调用，持续时间按游戏刻计算，世界暂停时停止计时。 */
     public static void emit(DynamicLight light, float duration) {
         var level = Minecraft.getInstance().level;
-        if (level == null || !light.isValid() || !(duration > 0) || !Float.isFinite(duration)) return;
+        if (level == null || !light.isValid() || !(duration > 0) || !Float.isFinite(duration)) {
+            return;
+        }
         if (FLASHES.size() == MAX_FLASHES) FLASHES.removeFirst();
         FLASHES.addLast(new Flash(light, level.getGameTime(), duration));
     }
 
-    public static void flash(Vec3 position, float scale) {
-        float strength = Mth.clamp(scale, 0.35f, 2.5f);
-        emit(DynamicLight.point(position, new Vec3(1, 0.52, 0.16), 3 + strength * 2, 0.24f * strength), 2 + strength);
-    }
-
     public static void explosionFlash(Vec3 position, float radius) {
-        if (!Float.isFinite(radius) || radius <= 0) return;
+        if (!Float.isFinite(radius) || radius <= 0) {
+            return;
+        }
         float scale = Mth.sqrt(Math.min(radius, 64));
         float range = Math.min(64, 6 + 2 * radius);
+        float duration = Math.min(200, 4 + 3 * radius + 2 * Math.max(0, radius - 8));
         // 抬高光源，让地面朝向光源。
         Vec3 center = position.add(0, Math.min(4, range * 0.1), 0);
-        emit(DynamicLight.point(center, new Vec3(1, 0.62, 0.24), range, 0.5f + 0.16f * scale), 3 + 2 * scale);
+        emit(DynamicLight.point(center, new Vec3(1, 0.62, 0.24), range, 0.5f + 0.16f * scale), duration);
     }
 
     private static void renderLights(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
         var level = mc.level;
-        if (level == null) return;
+        if (level == null) {
+            return;
+        }
         float partialTick = event.getPartialTick();
         long tick = level.getGameTime();
         FLASHES.removeIf(flash -> tick - flash.start >= flash.duration);
         RenderTarget target = mc.getMainRenderTarget();
-        if (ThermalHandler.isActive() || target.getDepthTextureId() <= 0) return;
+        if (ThermalHandler.isActive() || target.getDepthTextureId() <= 0) {
+            return;
+        }
 
         Vec3 camera = event.getCamera().getPosition();
         float sky = (level.getSkyDarken(partialTick) - 0.2f) / 0.8f;
@@ -119,9 +119,17 @@ public final class DynamicLightManager {
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof AbstractVehicle vehicle) {
                 vehicles.collect(vehicle, camera, partialTick, WORLD_TO_CLIP, sky, effects);
-            } else if (entity instanceof AmmoEntity ammo && !ammo.isInvisible() && !ammo.isRemoved()
-                    && ammo.distanceToSqr(camera) < MAX_AMMO_DISTANCE * MAX_AMMO_DISTANCE) {
-                collectAmmoLight(effects, ammo, partialTick);
+            } else if (entity instanceof AmmoEntity ammo && !ammo.isInvisible() && !ammo.isRemoved()) {
+                if (!ammo.isLightActive()) {
+                    continue;
+                }
+                var display = ClientAssetsManager.INSTANCE.getWeaponDisplay(ammo.getWeaponId()).orElse(null);
+                if (display == null || !display.hasLight()) {
+                    continue;
+                }
+                var light = display.getLight();
+                effects.add(ammo.createLight(ammo.getPosition(partialTick), partialTick,
+                        light.color(), display.getLightRadius(ammo.getCaliber()), light.intensity()), 1);
             }
         }
 
@@ -130,7 +138,9 @@ public final class DynamicLightManager {
         ShaderInstance effectShader = ModShaders.getEffectLightShader();
         boolean lampsVisible = lampShader != null && !vehicles.isEmpty();
         boolean effectsVisible = effectShader != null && !effects.isEmpty();
-        if (!lampsVisible && !effectsVisible) return;
+        if (!lampsVisible && !effectsVisible) {
+            return;
+        }
         int previousTexture = RenderSystem.getShaderTexture(0);
         ShaderInstance previousShader = RenderSystem.getShader();
         try {
@@ -151,21 +161,6 @@ public final class DynamicLightManager {
             RenderSystem.disableBlend();
             RenderSystem.defaultBlendFunc();
         }
-    }
-
-    private static void collectAmmoLight(EffectLightBatch effects, AmmoEntity ammo, float partialTick) {
-        var display = ClientAssetsManager.INSTANCE.getWeaponDisplay(ammo.getWeaponId()).orElse(null);
-        var light = display instanceof AmmoDisplay ammoDisplay ? ammoDisplay.getLight() : AmmoDisplay.DEFAULT_LIGHT;
-        if (!light.enabled()) return;
-
-        if (ammo instanceof BulletEntity bullet) {
-            var trail = BulletEntityRenderer.trail(bullet, partialTick);
-            if (trail != null) {
-                effects.add(trail.light(light), 1);
-                return;
-            }
-        }
-        effects.add(DynamicLight.point(ammo.getPosition(partialTick), light.color(), light.radius(), light.intensity()), 1);
     }
 
     private static void begin(RenderTarget target) {

@@ -22,6 +22,8 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
@@ -263,7 +265,9 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
         float xRotSpeedAcceleration = (float) (this.xRotSpeedAcceleration * scale);
         float yRotSpeedAcceleration = (float) (this.yRotSpeedAcceleration * scale);
         float zRotSpeedAcceleration = (float) (this.zRotSpeedAcceleration * scale);
-        boolean yawAimControl = !(controlUnit.leftYaw || controlUnit.rightYaw) && !controlUnit.yRotKeep && scale > 0;
+        boolean manualYaw = controlUnit.leftYaw || controlUnit.rightYaw;
+        boolean yawAimControl = !manualYaw && !controlUnit.yRotKeep && scale > 0;
+        float localYawStep = 0;
         applyYawStability();
         float yDiff = yawAimControl ? Mth.wrapDegrees(controlUnit.yRot - this.getYRot()) : 0;
         float yRotSpeedMax = this.yRotSpeedMax * yawSpeedFactor();
@@ -278,12 +282,18 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             }
             if (yRotSpeed != 0) {
                 yRotSpeed = Mth.clamp(yRotSpeed, -yRotSpeedMax, yRotSpeedMax);
-                applyYawStep(yRotSpeed);
+                if (manualYaw) {
+                    localYawStep = yRotSpeed;
+                } else {
+                    applyYawStep(yRotSpeed);
+                }
             }
             yRotSpeed = Math.signum(yRotSpeed) * (Math.max(0, Math.abs(yRotSpeed) - 0.1f));
         }
 
-        if (!(controlUnit.forward || controlUnit.backward) && !controlUnit.xRotKeep) {
+        boolean manualPitch = controlUnit.forward || controlUnit.backward;
+        float localPitchStep = 0;
+        if (!manualPitch && !controlUnit.xRotKeep) {
             float xDiff = Mth.wrapDegrees(controlUnit.xRot - this.getXRot());
             xRotSpeed = followRotationSpeed(xDiff, xRotSpeed, xRotSpeedAcceleration, xRotSpeedMax);
             this.setXRot(this.getXRot() + xRotSpeed);
@@ -294,17 +304,20 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             if (controlUnit.backward) {
                 xRotSpeed = Math.max(-xRotSpeedMax, xRotSpeed - xRotSpeedAcceleration);
             }
-            if (xRotSpeed != 0) {
+            if (manualPitch) {
+                localPitchStep = xRotSpeed;
+            } else if (xRotSpeed != 0) {
                 this.setXRot(this.getXRot() + xRotSpeed);
             }
             xRotSpeed = Math.signum(xRotSpeed) * (Math.max(0, Math.abs(xRotSpeed) - 0.1f));
         }
 
+        float rollStep;
         if (!(controlUnit.left || controlUnit.right)) {
             float targetZRot = yawAimControl ? yawAssistRoll(yDiff) : 0;
             float zDiff = Mth.wrapDegrees(targetZRot - this.getZRot());
             zRotSpeed = followRotationSpeed(zDiff, zRotSpeed, zRotSpeedAcceleration, zRotSpeedMax);
-            this.setZRot(this.getZRot() + zRotSpeed);
+            rollStep = zRotSpeed;
         } else {
             if (controlUnit.right) {
                 zRotSpeed = Math.min(zRotSpeedMax, zRotSpeed + zRotSpeedAcceleration);
@@ -312,10 +325,31 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             if (controlUnit.left) {
                 zRotSpeed = Math.max(-zRotSpeedMax, zRotSpeed - zRotSpeedAcceleration);
             }
-            if (zRotSpeed != 0) {
-                this.setZRot(this.getZRot() + zRotSpeed);
-            }
+            rollStep = zRotSpeed;
             zRotSpeed = Math.signum(zRotSpeed) * (Math.max(0, Math.abs(zRotSpeed) - 0.1f));
+        }
+
+        if (localPitchStep == 0 && localYawStep == 0) {
+            setZRot(getZRot() + rollStep);
+        } else {
+            Quaternionf rotation = rotYXZ()
+                    .rotateZ(rollStep * Mth.DEG_TO_RAD)
+                    .rotateX(localPitchStep * Mth.DEG_TO_RAD)
+                    .rotateY(-localYawStep * Mth.DEG_TO_RAD);
+            Vector3f forward = rotation.transformPositiveZ(new Vector3f());
+            double horizontal = Math.hypot(forward.x, forward.z);
+            float headingStep = horizontal < 1.0E-6 ? 0
+                    : Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-forward.x, forward.z)) - getYRot());
+            if (Math.abs(headingStep) > 90) {
+                headingStep -= Math.copySign(180f, headingStep);
+                horizontal = -horizontal;
+            }
+            float pitch = (float) Math.toDegrees(Math.atan2(-forward.y, horizontal));
+            rotation.rotateLocalY((getYRot() + headingStep) * Mth.DEG_TO_RAD).rotateLocalX(-pitch * Mth.DEG_TO_RAD);
+            float roll = (float) Math.toDegrees(2 * Math.atan2(rotation.z, rotation.w));
+            applyYawStep(headingStep);
+            setXRot(getXRot() + Mth.wrapDegrees(pitch - getXRot()));
+            setZRot(getZRot() + Mth.wrapDegrees(roll - getZRot()));
         }
 
         if (isDestroyed() && !onGround()) {

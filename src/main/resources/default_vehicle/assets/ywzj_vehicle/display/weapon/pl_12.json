@@ -1,6 +1,5 @@
 {
     "type": "ywzj_vehicle:weapon",
-    "light_radius": 10,
     "model": "ywzj_vehicle:entity/missile_pl_12",
     "texture": "ywzj_vehicle:textures/entity/j15t.png",
     "sounds": {

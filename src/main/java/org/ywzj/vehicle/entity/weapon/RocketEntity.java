@@ -189,6 +189,11 @@ public class RocketEntity extends AmmoEntity {
         return 40f;
     }
 
+    @Override
+    public boolean isLightActive() {
+        return isMotorBurning();
+    }
+
     public boolean isMotorBurning() {
         return tickCount <= motorBurnTime;
     }

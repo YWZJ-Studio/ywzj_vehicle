@@ -10,17 +10,19 @@ uniform float Visibility[9];
 in vec2 lensCoord;
 flat in int isLens;
 flat in float lensVisibility;
+flat in vec2 lensDepthRange;
 out vec4 fragColor;
 
 void main() {
     vec2 uv = gl_FragCoord.xy / vec2(textureSize(Sampler0, 0));
     float depth = texture(Sampler0, uv).r;
     if (isLens == 1) {
-        if (depth + 0.000002 < gl_FragCoord.z) discard;
+        if (depth <= lensDepthRange.x) discard;
+        float visibility = smoothstep(lensDepthRange.x, lensDepthRange.y, depth);
         float r2 = dot(lensCoord, lensCoord);
         float core = 1.20 * exp(-2.8 * r2);
         float halo = 0.30 * exp(-0.48 * r2) + 0.08 * exp(-0.14 * r2);
-        fragColor = vec4(LightColor * ((core + halo) * Lens.y * lensVisibility), 0.0);
+        fragColor = vec4(LightColor * ((core + halo) * Lens.y * lensVisibility * visibility), 0.0);
         return;
     }
 

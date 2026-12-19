@@ -492,6 +492,11 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         return caliber;
     }
 
+    @Override
+    public boolean isLightActive() {
+        return isMotorBurning();
+    }
+
     public boolean isMotorBurning() {
         int motorTick = tickCount - coldLaunchTimeTick;
         return motorTick >= 0 && motorTick <= motorBurnTime;

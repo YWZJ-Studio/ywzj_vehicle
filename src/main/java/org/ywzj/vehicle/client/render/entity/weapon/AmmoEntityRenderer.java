@@ -16,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
-import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
+import org.ywzj.vehicle.client.resource.vehicle.AmmoDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.resource.BedrockModelLoader;
@@ -56,9 +56,9 @@ public class AmmoEntityRenderer<T extends AmmoEntity> extends EntityRenderer<T> 
             pPoseStack.rotateAround(Axis.XP.rotationDegrees(Mth.lerp(pPartialTick, ammoEntity.xRotO, ammoEntity.getXRot())), (float) root.x, (float) root.y, (float) root.z);
             VehicleBedrockModel ammoModel = null;
             ResourceLocation ammoTexture = null;
-            Optional<BaseDisplay> weaponDisplayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(weaponIdGetter.apply(ammoEntity));
+            Optional<AmmoDisplay> weaponDisplayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(weaponIdGetter.apply(ammoEntity));
             if (weaponDisplayOptional.isPresent()) {
-                BaseDisplay weaponDisplay = weaponDisplayOptional.get();
+                AmmoDisplay weaponDisplay = weaponDisplayOptional.get();
                 if (weaponDisplay.getModel() != null) {
                     ammoModel = weaponDisplay.getModel();
                 }

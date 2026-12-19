@@ -23,25 +23,23 @@ import java.util.PriorityQueue;
 final class VehicleLightRenderer {
 
     private static final int MAX_LAMPS = 128;
-    private static final int MAX_VEHICLE_DISTANCE = LightUnitData.MAX_RANGE + 64;
     private final PriorityQueue<Lamp> lamps = new PriorityQueue<>(Comparator.comparingDouble(Lamp::distance).reversed());
 
     private record Lamp(LightUnit unit, Matrix4f transform, Matrix4f toClip,
-                        float distance, float daylight, float lensZ, boolean lens, float beamFade) {}
+                        float distance, float daylight, float lensZ, boolean lens, boolean beam) {}
 
     void collect(AbstractVehicle vehicle, Vec3 camera, float partialTick, Matrix4f worldToClip, float sky, EffectLightBatch effects) {
-        double distanceSqr = vehicle.distanceToSqr(camera);
-        if (vehicle.isDestroyed() || vehicle.isInvisible() || distanceSqr > MAX_VEHICLE_DISTANCE * MAX_VEHICLE_DISTANCE) {
+        if (vehicle.isDestroyed() || vehicle.isInvisible()) {
             return;
         }
         float daylight = 0;
         Matrix4f transform = null;
         for (PartUnit<?> partUnit : vehicle.getPartUnits()) {
-            if (!(partUnit instanceof LightUnit unit) || !unit.isActive()) continue;
+            if (!(partUnit instanceof LightUnit unit) || !unit.isActive()) {
+                continue;
+            }
             LightUnitData light = unit.getData();
             float range = light.getRange();
-            float renderDistance = Math.max(128, range + 64);
-            if (distanceSqr > renderDistance * renderDistance) continue;
             if (transform == null) {
                 daylight = sky * vehicle.level().getBrightness(LightLayer.SKY, vehicle.blockPosition()) / 15f;
                 Vec3 origin = vehicle.getPosition(partialTick).subtract(camera);
@@ -70,16 +68,19 @@ final class VehicleLightRenderer {
             Matrix4f lightToClip = new Matrix4f(worldToClip).mul(lamp);
             float radius = light.getSize() * 5;
             float width = radius * light.getAspect();
-            boolean lens = distance < renderDistance && lightToClip.m33() > 0 && worldToClip.testSphere(
+            boolean lens = lightToClip.m33() > 0 && worldToClip.testSphere(
                     position.x, position.y, position.z, Mth.sqrt(width * width + radius * radius));
-            float beamDistance = Math.min(LightUnitData.MAX_RANGE, Math.max(80, range + 32));
             float beamWidth = 0.68f + unit.getSlope() * range;
             float beamHeight = 0.90f + unit.getSlope() * 0.53f * range;
-            boolean beam = range > 0 && distance < beamDistance && lightToClip.testAab(
+            boolean beam = range > 0 && lightToClip.testAab(
                     -beamWidth, -beamHeight, 0, beamWidth, beamHeight, range);
-            if (!lens && !beam) continue;
+            if (!lens && !beam) {
+                continue;
+            }
             if (lamps.size() == MAX_LAMPS) {
-                if (distance >= lamps.peek().distance) continue;
+                if (distance >= lamps.peek().distance) {
+                    continue;
+                }
                 lamps.poll();
             }
             float lensZ = lightToClip.m32();
@@ -87,8 +88,7 @@ final class VehicleLightRenderer {
                 position.mul(1 - light.getLensRadius() / distance);
                 lensZ = worldToClip.transformProject(position).z * lightToClip.m33();
             }
-            float beamFade = beam ? Mth.clamp((beamDistance - distance) / 20, 0, 1) : 0;
-            lamps.add(new Lamp(unit, lamp, lightToClip, distance, daylight, lensZ, lens, beamFade));
+            lamps.add(new Lamp(unit, lamp, lightToClip, distance, daylight, lensZ, lens, beam));
         }
     }
 
@@ -100,19 +100,18 @@ final class VehicleLightRenderer {
         while (!lamps.isEmpty()) {
             Lamp lamp = lamps.remove();
             LightUnitData light = lamp.unit.getData();
-            float renderDistance = Math.max(128, light.getRange() + 64);
-            float intensity = light.getIntensity() * Mth.clamp((renderDistance - lamp.distance) / 24, 0, 1);
+            float intensity = light.getIntensity();
             shader.safeGetUniform("LightToClip").set(lamp.toClip);
             shader.safeGetUniform("LightColor").set(lamp.unit.getColor().toVector3f());
             shader.safeGetUniform("Lens").set(light.getSize(), intensity * (1 - 0.65f * lamp.daylight), light.getAspect(), lamp.lensZ);
-            if (lamp.beamFade > 0) {
+            if (lamp.beam) {
                 float slope = lamp.unit.getSlope();
-                float strength = intensity * (0.12f - 0.11f * lamp.daylight) * lamp.beamFade;
+                float strength = intensity * (0.12f - 0.11f * lamp.daylight);
                 shader.safeGetUniform("ClipToLight").set(lamp.toClip.invert());
                 shader.safeGetUniform("Beam").set(light.getRange(), slope, slope * 0.53f, strength);
                 shader.safeGetUniform("Visibility").set(visibility(lamp.unit.getVehicle(), camera, lamp.transform, light.getRange(), slope));
             }
-            drawLight(lamp.lens, lamp.beamFade > 0);
+            drawLight(lamp.lens, lamp.beam);
         }
     }
 

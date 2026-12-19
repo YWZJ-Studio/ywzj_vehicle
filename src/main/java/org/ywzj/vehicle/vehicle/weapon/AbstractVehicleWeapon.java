@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -17,12 +18,13 @@ import net.minecraftforge.common.util.INBTSerializable;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.api.YwzjVehicleAPI;
+import org.ywzj.vehicle.api.client.light.DynamicLight;
 import org.ywzj.vehicle.api.custom.sync.SyncDataSerializers;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.audio.VehicleWeaponLoopSound;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
-import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
+import org.ywzj.vehicle.client.resource.vehicle.AmmoDisplay;
 import org.ywzj.vehicle.client.screen.CoordinateInputScreen;
 import org.ywzj.vehicle.client.shader.light.DynamicLightManager;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
@@ -253,18 +255,31 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     @OnlyIn(Dist.CLIENT)
     public void onClientFire() {
         playFireSounds();
-        Level level = vehicle.level();
         List<AimContext> aimContexts = getFiringAimContexts();
         if (aimContexts.isEmpty()) {
             return;
         }
         weaponUnit.countFire(aimContexts.size());
-        float recoil = data.getRecoil();
         float caliber = data.getCaliber();
         float scaleDivisor = 20f + 30f * caliber / 1000f;
         float scale = caliber / scaleDivisor;
-        for (Vec3 muzzlePos : aimContexts.stream().map(aimContext -> aimContext.from).toList()) {
-            DynamicLightManager.flash(muzzlePos, scale);
+        var display = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId()).orElse(null);
+        if (display != null && display.hasLight()) {
+            Vec3 color = display.getLight().color();
+            float strength = Mth.clamp(scale, 0.35f, 2.5f);
+            for (AimContext aim : aimContexts) {
+                DynamicLightManager.emit(DynamicLight.point(aim.from, color, 3 + strength * 2, 0.24f * strength), 2 + strength);
+            }
+        }
+        spawnMuzzleParticles(aimContexts, scale);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    protected void spawnMuzzleParticles(List<AimContext> aimContexts, float scale) {
+        Level level = vehicle.level();
+        float recoil = data.getRecoil();
+        for (AimContext aim : aimContexts) {
+            Vec3 muzzlePos = aim.from;
             for (int i = 0; i < 3 * recoil + 1; i++) {
                 double dx = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
                 double dy = (level.random.nextDouble() - 0.5) * 0.2 * recoil;
@@ -493,22 +508,22 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     }
 
     public SoundEvent getFireSound() {
-        Optional<BaseDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
+        Optional<AmmoDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
         return displayOptional.map(display -> display.getSoundEvents().get("fire")).orElse(null);
     }
 
     public SoundEvent getFireLoopSound() {
-        Optional<BaseDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
+        Optional<AmmoDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
         return displayOptional.map(display -> display.getSoundEvents().get("fire_loop")).orElse(null);
     }
 
     public SoundEvent getShellSound() {
-        Optional<BaseDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
+        Optional<AmmoDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
         return displayOptional.map(display -> display.getSoundEvents().get("shell")).orElse(null);
     }
 
     public SoundEvent getReloadSound() {
-        Optional<BaseDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
+        Optional<AmmoDisplay> displayOptional = ClientAssetsManager.INSTANCE.getWeaponDisplay(data.getWeaponId());
         return displayOptional.map(display -> display.getSoundEvents().get("reload")).orElse(null);
     }
 

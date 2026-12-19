@@ -1,6 +1,6 @@
 {
     "type": "ywzj_vehicle:weapon",
-    "light_radius": 0,
+    "has_light": false,
     "sounds": {
         "fire": "ywzj_vehicle:smoke_grenade_launch",
         "reload": "ywzj_vehicle:common_reload"

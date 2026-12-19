@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,6 +19,7 @@ import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.network.PlayMessages;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.all.AllEntities;
+import org.ywzj.vehicle.api.client.light.DynamicLight;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleCannonWeaponData;
@@ -163,6 +165,36 @@ public class BulletEntity extends AmmoEntity {
         // 重力与阻力更新速度状态
         this.setDeltaMovement(this.getDeltaMovement().scale(1 - friction));
         this.setDeltaMovement(this.getDeltaMovement().add(0, -gravity, 0));
+    }
+
+    public record Trail(Vec3 position, float pitch, float yaw, float length, float width) {}
+
+    @Nullable
+    public Trail getTrail(Vec3 position, float partialTick) {
+        if (getStartPos() == null) {
+            return null;
+        }
+        double distance = position.distanceTo(getStartPos());
+        if (distance <= 1) {
+            return null;
+        }
+        float length = (float) Math.min(0.3 * getDeltaMovement().length(), distance * 0.8);
+        float width = Math.min(0.04f * getCaliber() / 7.62f, 0.2f);
+        if (length <= 0 || width <= 0) {
+            return null;
+        }
+        return new Trail(position, Mth.lerp(partialTick, xRotO, getXRot()),
+                Mth.rotLerp(partialTick, yRotO, getYRot()), length, width);
+    }
+
+    @Override
+    public DynamicLight createLight(Vec3 position, float partialTick, Vec3 color, float radius, float intensity) {
+        Trail trail = getTrail(position, partialTick);
+        if (trail == null) {
+            return super.createLight(position, partialTick, color, radius, intensity);
+        }
+        Vec3 end = trail.position.add(VectorUtil.rotToVec(trail.pitch, trail.yaw).scale(trail.length));
+        return DynamicLight.line(trail.position, end, color, radius, intensity);
     }
 
     public Vec3 getStartPos() {

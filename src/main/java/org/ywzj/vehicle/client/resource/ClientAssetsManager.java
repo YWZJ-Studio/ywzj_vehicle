@@ -17,6 +17,7 @@ import org.jetbrains.annotations.UnmodifiableView;
 import org.mozillaa.javascript.Script;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.resource.animation.AnimationControllerDefinition;
+import org.ywzj.vehicle.client.resource.vehicle.AmmoDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
@@ -156,11 +157,14 @@ public enum ClientAssetsManager {
     }
 
     @NotNull
-    public Optional<BaseDisplay> getWeaponDisplay(ResourceLocation id) {
+    public Optional<AmmoDisplay> getWeaponDisplay(ResourceLocation id) {
         if (id == null || weaponDisplayManager == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(weaponDisplayManager.getDisplayMap().get(id));
+        var display = weaponDisplayManager.getDisplayMap().get(id);
+        return display instanceof AmmoDisplay ammoDisplay
+                ? Optional.of(ammoDisplay)
+                : Optional.empty();
     }
 
     public Optional<SightDisplay> getSightDisplay(ResourceLocation id) {
