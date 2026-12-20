@@ -111,7 +111,7 @@ public class PhysicsEngine {
                 contacts = collectContacts(axes, true);
             }
             walls = collectWallContacts(contacts.touchPoints, axes);
-            // 高速撞墙时按最深的接触点退回墙外，避免底盘把墙顶当成地面
+            // 高速撞击时按最深的接触点沿法线退回
             Vec3 correction = Vec3.ZERO;
             for (var entry : walls.entrySet()) {
                 if (vehicle.deltaMovementO.dot(entry.getKey()) < -HARD_IMPACT_SPEED) {
@@ -215,6 +215,10 @@ public class PhysicsEngine {
         double velocityO = this.velocity.length();
         // 把法线相同的采样点合并，在平均位置施加一次冲量，避免重复计算同一次撞击
         for (var entry : walls.entrySet()) {
+            // 撞地只修正穿透和下落速度，不参与撞墙冲量和破墙判定
+            if (entry.getKey().y > 0) {
+                continue;
+            }
             List<WallContact> contacts = entry.getValue();
             Vec3 point = contacts.stream().map(WallContact::point).reduce(Vec3.ZERO, Vec3::add).scale(1.0 / contacts.size());
             if (physicsInfo.mass > 0 && resolveImpact(point, entry.getKey(), null)) {
@@ -269,7 +273,7 @@ public class PhysicsEngine {
             }
         }
         velocity = motionBySuspensionImpact(velocity, bottomContacts, axes);
-        // 高速撞墙或无法越障时，去掉底盘受力后仍然朝墙的速度，保留沿墙的分量
+        // 高速撞击或无法越障时，去掉朝向接触面的速度，保留切向分量
         for (Vec3 normal : walls.keySet()) {
             double outwardSpeed = velocity.dot(normal);
             if (outwardSpeed < 0 && (climbBlocked || vehicle.deltaMovementO.dot(normal) < -HARD_IMPACT_SPEED)) {
@@ -1051,14 +1055,12 @@ public class PhysicsEngine {
     private Map<Vec3, List<WallContact>> collectWallContacts(List<VehicleCubeOBB.CubePoint> touchPoints, Vector3f[] axes) {
         Map<Vec3, List<WallContact>> walls = new LinkedHashMap<>();
         VehicleCubeOBB cube = physicsCube();
+        boolean fastFall = !vehicle.hasSuspension() && vehicle.deltaMovementO.y < -HARD_IMPACT_SPEED;
         for (VehicleCubeOBB.CubePoint point : touchPoints) {
             VehicleCubeOBB.CubeFace face = point.cubeFace();
-            if (vehicleContactPoints.contains(point) || face == VehicleCubeOBB.CubeFace.BOTTOM
-                    || face == VehicleCubeOBB.CubeFace.TOP) {
-                continue;
-            }
-            // 底部一排采样点留给越障，只有悬挂确认爬不上去时才参与撞墙
-            if (!climbBlocked && point.obbLocalPos().y < -cube.height * 0.5 + cube.spaceY) {
+            boolean groundOnly = face == VehicleCubeOBB.CubeFace.BOTTOM || face == VehicleCubeOBB.CubeFace.TOP
+                    || (!climbBlocked && point.obbLocalPos().y < -cube.height * 0.5 + cube.spaceY);
+            if (vehicleContactPoints.contains(point) || (groundOnly && !fastFall)) {
                 continue;
             }
             Vec3 position = new Vec3(point.cachedWorldPos());
@@ -1070,8 +1072,8 @@ public class PhysicsEngine {
                 AABB box = new AABB(0, 0, 0, 1, isHalfBlock(point.cubePointContext.blockState()) ? 0.5 : 1, 1);
                 BlockHitResult hit = AABB.clip(List.of(box), position.subtract(vehicle.deltaMovementO), position, pos);
                 if (hit != null) {
-                    // 上下面交给竖直接触处理，相邻方块之间的接缝也不能挡车
-                    if (hit.getDirection().getAxis() == Direction.Axis.Y) {
+                    // 高速下落时保留方块顶面的接触，沿法线修正穿透和下落速度
+                    if (hit.getDirection().getAxis() == Direction.Axis.Y && !(fastFall && hit.getDirection() == Direction.UP)) {
                         continue;
                     }
                     BlockState adjacent = vehicle.level().getBlockState(pos.relative(hit.getDirection()));
@@ -1081,6 +1083,9 @@ public class PhysicsEngine {
                     normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
                     depth = hit.getLocation().subtract(position).dot(normal);
                 }
+            }
+            if (groundOnly && normal.y == 0) {
+                continue;
             }
             if (normal == Vec3.ZERO) {
                 boolean lateral = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.RIGHT;

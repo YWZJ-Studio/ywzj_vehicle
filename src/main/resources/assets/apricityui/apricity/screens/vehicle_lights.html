@@ -18,8 +18,9 @@
         .light-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
         .light-row + .light-row { border-top: 2px solid var(--ore-surface-deep); }
         .group-name { flex: 0 0 24%; font-size: 16px; color: var(--ore-gold); overflow-wrap: anywhere; }
-        .light-switches { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: 1 1 0; min-width: 0; }
-        .light-switches .switch { flex: 1 0 auto; justify-content: space-between; padding: 6px 10px; background: var(--ore-surface-deep); font-size: 15px; }
+        .light-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 1 1 0; min-width: 0; }
+        .light-switches .switch { min-width: 0; justify-content: space-between; padding: 6px 10px; background: var(--ore-surface-deep); font-size: 15px; }
+        .light-name { min-width: 0; overflow-wrap: anywhere; }
         .light-switches .switch:hover { background: #56585b; }
         @media (max-width: 550px) {
             .lights-screen .card-header { gap: 6px; padding: 8px; }
@@ -27,6 +28,9 @@
             .light-row { gap: 6px; }
             .lights-screen .toggle-group { flex-basis: 68px; padding: 3px 4px 6px; font-size: 14px; }
             .light-switches .switch { flex-direction: column; gap: 4px; padding: 6px; }
+        }
+        @media (max-width: 380px) {
+            .light-switches { grid-template-columns: minmax(0, 1fr); }
         }
     </style>
 </head>
