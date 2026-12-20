@@ -216,6 +216,8 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
                     }
                 }
                 float f = (float) (Math.min(1, 10 * k4 * (loseTraction ? 0.5 : 1)) * turnLength);
+                // 侧撞后逐步恢复轮胎抓地力，保留车身偏转时的横滑
+                f *= 1 - physicsEngine.getImpactSlip();
                 if (f != 0) {
                     velocity = velocity.add(turnVector.normalize().scale(f));
                     velocity = velocity.normalize().scale(Math.max(0, motion - 0.001 * angle / 90));

@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.vehicle;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.SlabBlock;
@@ -9,6 +10,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import org.joml.Math;
@@ -38,6 +40,8 @@ public class PhysicsEngine {
     private static final double BODY_CONTACT_SLOP = 0.002;
     private static final int SUSPENSION_SUBSTEPS = 8;
     private static final double SPEED_EPSILON = 1.0E-6;
+    private static final double IMPACT_FRICTION = 0.25;
+    private static final double HARD_IMPACT_SPEED = 0.5;
     public final AbstractVehicle vehicle;
     public PhysicsInfo physicsInfo;
     public float bounce = 0.05f;
@@ -64,6 +68,8 @@ public class PhysicsEngine {
     private boolean suspensionGrounded;
     private float suspensionPitchVelocity;
     private float suspensionRollVelocity;
+    private float impactYawVelocity;
+    private float impactSlip;
     private float submergedRatio;
     private double climbStartHeight = Double.NaN;
     private boolean climbBlocked;
@@ -72,6 +78,8 @@ public class PhysicsEngine {
     private record BodyContacts(List<VehicleCubeOBB.CubePoint> touchPoints, Map<VehicleCubeOBB.CubePoint, Double> supports) {}
     private record BodySupportContact(double pitchArm, double rollArm, double gap) {}
     private record SuspensionImpactContact(double pitchArm, double rollArm, double inverseEffectiveMass) {}
+    private record ImpactAxis(Vec3 angularResponse, double inverseEffectiveMass, double speed) {}
+    private record WallContact(Vec3 point, VehicleCubeOBB.CubeFace face, double depth) {}
     private record TowContact(double pitchArm, double rollArm, double inversePitchInertia, double inverseRollInertia) {}
     private record SuspensionContact(SuspensionUnit<?> unit, double compression, double minCompression, double maxCompression, double weight, double verticalArm, double pitchArm, double rollArm) {}
     private record SupportCorrection(double verticalArm, double pitchArm, double rollArm, double gap, double maxSpeed) {}
@@ -87,6 +95,7 @@ public class PhysicsEngine {
         List<SuspensionUnit<?>> suspensions = vehicle.getSuspensionUnits();
         boolean hasSuspension = vehicle.hasSuspension();
         if (hasSuspension) {
+            // 实体移动时已经走过一次竖直位移，先撤回这部分，交给悬挂分步计算
             double movedY = Math.abs(vehicle.deltaMovementO.y) < 0.001 ? 0 : vehicle.deltaMovementO.y;
             vehicle.setPos(vehicle.getX(), vehicle.getY() - movedY, vehicle.getZ());
         }
@@ -94,9 +103,29 @@ public class PhysicsEngine {
         Vector3f[] axes = cube.obb().getAxes();
         climbBlocked = false;
         BodyContacts contacts = collectContacts(axes, hasSuspension && vehicle.collision);
-        if (hasSuspension && vehicle.collision && climb(contacts.touchPoints)) {
-            cube.update(vehicle);
-            contacts = collectContacts(axes, true);
+        Map<Vec3, List<WallContact>> walls = Map.of();
+        if (vehicle.collision) {
+            // 先尝试爬坡，抬升后重新采样，避免把能越过的台阶当成墙
+            if (hasSuspension && climb(contacts.touchPoints)) {
+                cube.update(vehicle);
+                contacts = collectContacts(axes, true);
+            }
+            walls = collectWallContacts(contacts.touchPoints, axes);
+            // 高速撞墙时按最深的接触点退回墙外，避免底盘把墙顶当成地面
+            Vec3 correction = Vec3.ZERO;
+            for (var entry : walls.entrySet()) {
+                if (vehicle.deltaMovementO.dot(entry.getKey()) < -HARD_IMPACT_SPEED) {
+                    double depth = entry.getValue().stream().mapToDouble(WallContact::depth).max().orElse(0);
+                    if (depth > 0) {
+                        correction = correction.add(entry.getKey().scale(depth + BODY_CONTACT_SKIN));
+                    }
+                }
+            }
+            if (correction.lengthSqr() > 0) {
+                vehicle.setPos(vehicle.position().add(correction));
+                cube.update(vehicle);
+                contacts = collectContacts(axes, hasSuspension);
+            }
         }
         suspensionGrounded = false;
         velocityO.set(this.velocity);
@@ -107,7 +136,7 @@ public class PhysicsEngine {
             suspensionGrounded |= suspension.isGrounded();
         }
         if (vehicle.collision) {
-            motionByImpact(contacts.touchPoints, axes);
+            motionByImpact(contacts.touchPoints, axes, walls);
         }
         decelerationByFriction(contacts.touchPoints);
         force = force.add(motionByBuoyancy());
@@ -120,9 +149,162 @@ public class PhysicsEngine {
         } finally {
             rightInLiquid();
         }
+        rotateByImpact(hasSuspension);
         vehicle.setDeltaMovement(new Vec3(this.velocity));
     }
 
+    /**
+     * 根据车头、车尾和底盘碰到的地形尝试抬升车身，抬升后需要重新采样
+     */
+    public boolean climb(List<VehicleCubeOBB.CubePoint> touchPoints) {
+        touchPoints = touchPoints.stream().filter(point -> !vehicleContactPoints.contains(point)).toList();
+        VehicleCubeOBB physicsCube = physicsCube();
+        Vec3 bottomPosition = vehicle.relativeRotPos(physicsCube.offset()
+                .add(new Vec3(0, physicsCube.bottomPoint.obbLocalPos().y + 0.01f, 0))
+                .add(vehicle.position()), true);
+        boolean hasSuspension = vehicle.hasSuspension();
+        if (hasSuspension && !canSuspensionClimb(touchPoints, bottomPosition.y)) {
+            return false;
+        }
+        List<VehicleCubeOBB.CubePoint> climbPoints = touchPoints.stream().filter(p ->
+                        p.cubeFace() == VehicleCubeOBB.CubeFace.FRONT
+                                || p.cubeFace() == VehicleCubeOBB.CubeFace.BOTTOM
+                                || p.cubeFace() == VehicleCubeOBB.CubeFace.BACK)
+                .toList();
+        if (climbPoints.isEmpty()) {
+            return false;
+        }
+        if (vehicle.getXRot() < -15) {
+            return false;
+        }
+        // 接触点的高度差达到两个采样间距时不爬坡，车身倾斜时还要排除只有一排点接触的情况
+        DoubleSummaryStatistics stats = climbPoints.stream()
+                .mapToDouble(p -> p.obbLocalPos().y)
+                .summaryStatistics();
+        double yRange = stats.getMax() - stats.getMin();
+        double liftLimit = physicsCube.spaceY * 2;
+        boolean level = Math.abs(vehicle.getXRot()) < 0.1 && Math.abs(vehicle.getZRot()) < 0.1;
+        if (yRange >= liftLimit - BODY_CONTACT_SLOP || (!level && yRange < physicsCube.spaceY - BODY_CONTACT_SLOP)) {
+            return false;
+        }
+        double liftHeight;
+        if (hasSuspension) {
+            liftHeight = contactSurfaceHeight(climbPoints.stream().max(Comparator.comparingDouble(p -> p.cubePointContext.blockPos().y)).orElseThrow());
+        } else {
+            DoubleSummaryStatistics surfaces = climbPoints.stream().mapToDouble(PhysicsEngine::contactSurfaceHeight).summaryStatistics();
+            if (!level && surfaces.getMax() - surfaces.getMin() <= BODY_CONTACT_SLOP) {
+                return false;
+            }
+            liftHeight = surfaces.getMax();
+        }
+        // 单次抬升不超过实体的最大跨步高度，避免一步跳到障碍顶部
+        double toLift = Mth.clamp(liftHeight - bottomPosition.y, 0, vehicle.maxUpStep());
+        if (toLift <= 0) {
+            return false;
+        }
+        vehicle.setPos(vehicle.position().x, vehicle.position().y + toLift, vehicle.position().z);
+        return true;
+    }
+
+    private void motionByImpact(List<VehicleCubeOBB.CubePoint> touchPoints, Vector3f[] axes,
+                                Map<Vec3, List<WallContact>> walls) {
+        VehicleCubeOBB physicsCube = vehicle.getMainCubeOBB();
+        boolean hasSuspension = vehicle.hasSuspension();
+        WallContact stuckContact = null;
+        Vec3 stuckNormal = Vec3.ZERO;
+        double velocityO = this.velocity.length();
+        // 把法线相同的采样点合并，在平均位置施加一次冲量，避免重复计算同一次撞击
+        for (var entry : walls.entrySet()) {
+            List<WallContact> contacts = entry.getValue();
+            Vec3 point = contacts.stream().map(WallContact::point).reduce(Vec3.ZERO, Vec3::add).scale(1.0 / contacts.size());
+            if (physicsInfo.mass > 0 && resolveImpact(point, entry.getKey(), null)) {
+                stuckContact = contacts.get(0);
+                stuckNormal = entry.getKey();
+            }
+        }
+        Vec3 velocity = new Vec3(this.velocity);
+        List<VehicleCubeOBB.CubePoint> bottomContacts = new ArrayList<>();
+        for (VehicleCubeOBB.CubePoint touchPoint : touchPoints) {
+            VehicleCubeOBB.CubeFace face = touchPoint.cubeFace();
+            if (face == VehicleCubeOBB.CubeFace.TOP || face == VehicleCubeOBB.CubeFace.BOTTOM) {
+                if (velocity.y > -0.1 && touchPoint.obbLocalPos().y < -physicsCube.obb().extents().y - 0.01) {
+                    continue;
+                }
+                // 有悬挂时把底盘接触点放在一起求解，让单侧触地也能带动车身倾斜
+                if (hasSuspension && face == VehicleCubeOBB.CubeFace.BOTTOM) {
+                    bottomContacts.add(touchPoint);
+                    continue;
+                }
+                Vec3 axesY = new Vec3(axes[1]).normalize();
+                double d = velocity.dot(axesY);
+                if (touchPoint.cubeFace() == VehicleCubeOBB.CubeFace.TOP) {
+                    if (d > 0) {
+                        velocity = VectorUtil.projectToPlane(velocity, axes, 0, 2);
+                    } else {
+                        velocity = velocity.subtract(axesY.scale(d)).add(axesY.scale(-bounce));
+                    }
+                } else {
+                    if (d < 0) {
+                        velocity = VectorUtil.projectToPlane(velocity, axes, 0, 2);
+                    }
+                    if (!hasSuspension && velocity.dot(axesY) < 0.1f) {
+                        float offsetY = (float) (physicsCube().offset().y - physicsCube.height / 2);
+                        Vec3 testPos = new Vec3(touchPoint.cachedWorldPos().add(0, 0.1f + offsetY, 0));
+                        BlockPos testBlockPos = BlockPos.containing(testPos);
+                        BlockState blockState = vehicle.level().getBlockState(testBlockPos);
+                        if (blockState.isSolid()) {
+                            if (!isHalfBlock(touchPoint.cubePointContext.blockState()) || testPos.y < testBlockPos.getY() + 0.55) {
+                                double tilt = Math.acos(Mth.clamp(axesY.y, -1, 1));
+                                double peakTilt = Math.toRadians(15);
+                                double zeroTilt = Math.toRadians(30);
+                                double tiltRatio = tilt <= peakTilt
+                                        ? tilt / peakTilt
+                                        : Math.max(0, (zeroTilt - tilt) / (zeroTilt - peakTilt));
+                                double supportVelocity = Mth.lerp(tiltRatio, 0, 0.01);
+                                velocity = velocity.add(axesY.scale(supportVelocity));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        velocity = motionBySuspensionImpact(velocity, bottomContacts, axes);
+        // 高速撞墙或无法越障时，去掉底盘受力后仍然朝墙的速度，保留沿墙的分量
+        for (Vec3 normal : walls.keySet()) {
+            double outwardSpeed = velocity.dot(normal);
+            if (outwardSpeed < 0 && (climbBlocked || vehicle.deltaMovementO.dot(normal) < -HARD_IMPACT_SPEED)) {
+                velocity = velocity.subtract(normal.scale(outwardSpeed));
+            }
+        }
+        Vec3 testPos = new Vec3(physicsCube.obb().center());
+        BlockPos testBlockPos = BlockPos.containing(testPos);
+        BlockState blockState = vehicle.level().getBlockState(testBlockPos);
+        if (!hasSuspension && blockState.isSolid()
+                && blockState.getCollisionShape(vehicle.level(), testBlockPos).toAabbs().stream().anyMatch(box -> box.move(testBlockPos).contains(testPos))) {
+            velocity = velocity.add(0, 0.1, 0);
+        }
+        if (stuckContact == null) {
+            stuckTick = Math.max(stuckTick - 1, 0);
+        } else {
+            if (++stuckTick == 10) {
+                if (physicsInfo.canDestroyBlock && AllConfigs.common.canDestroyBlock.get()) {
+                    destroyWall(stuckContact.face, stuckNormal);
+                }
+                stuckTick -= 2;
+            }
+            // 碰撞造成的姿态变化已经算过，调整上帧速度的参考值，避免悬挂再把撞墙当成刹车
+            this.velocityO.add(velocity.subtract(vehicle.getDeltaMovement()).toVector3f());
+        }
+        this.velocity.set((float) velocity.x, (float) velocity.y, (float) velocity.z);
+        double velocityDiff = velocityO - velocity.length();
+        if (velocityDiff > 0.5) {
+            DamageSystem.impactHurt(velocityDiff, vehicle);
+        }
+    }
+
+    /**
+     * 处理载具之间的水平碰撞，载具上下叠放时的支撑另行计算
+     */
     public void push(PhysicsEngine other) {
         if (!vehicle.collision || !other.vehicle.collision || vehicle.noPhysics || other.vehicle.noPhysics
                 || vehicle.isPassengerOfSameVehicle(other.vehicle)) {
@@ -134,28 +316,59 @@ public class PhysicsEngine {
             return;
         }
         vehicle.impact(other.vehicle);
+        // 两车都可能收到碰撞回调，只由实体 ID 较小的一方给双方施加冲量
         if (vehicle.getId() > other.vehicle.getId() || !other.vehicle.isPushable()) {
             return;
         }
-        Vec3 separation = other.vehicle.position().subtract(vehicle.position()).multiply(1, 0, 1);
-        if (separation.horizontalDistanceSqr() < 1.0E-4) {
+        Optional<OBB.HorizontalContact> contact = physicsCube().obb().horizontalContact(other.physicsCube().obb());
+        if (contact.isEmpty() || physicsInfo.mass <= 0 || other.physicsInfo.mass <= 0) {
             return;
         }
-        Vec3 normal = separation.normalize();
-        double speed = other.vehicle.getDeltaMovement().subtract(vehicle.getDeltaMovement()).dot(normal);
-        double separationSpeed = 0.01;
-        if (speed < separationSpeed) {
-            double mass = Math.max(physicsInfo.mass, 1.0E-3);
-            double otherMass = Math.max(other.physicsInfo.mass, 1.0E-3);
-            double velocityChange = separationSpeed - speed;
-            setVelocity(vehicle.getDeltaMovement().subtract(normal.scale(velocityChange * otherMass / (mass + otherMass))));
-            other.setVelocity(other.vehicle.getDeltaMovement().add(normal.scale(velocityChange * mass / (mass + otherMass))));
+        OBB.HorizontalContact hit = contact.get();
+        velocity.set(vehicle.getDeltaMovement().toVector3f());
+        other.velocity.set(other.vehicle.getDeltaMovement().toVector3f());
+        if (resolveImpact(hit.point(), hit.normal().scale(-1), other)) {
+            setVelocity(new Vec3(velocity));
+            other.setVelocity(new Vec3(other.velocity));
+        }
+        // 把重叠的车体分开，较轻的车移动更多，这一步不改变车速
+        double correction = Math.min(0.1, (hit.depth() - BODY_CONTACT_SLOP) * 0.25);
+        if (correction > 0) {
+            double ratio = physicsInfo.mass / (physicsInfo.mass + other.physicsInfo.mass);
+            applyPositionCorrection(hit.normal().scale(-correction * (1 - ratio)));
+            other.applyPositionCorrection(hit.normal().scale(correction * ratio));
         }
     }
 
+    private void rotateByImpact(boolean hasSuspension) {
+        impactSlip = Math.max(0, impactSlip - 0.06f);
+        if (lockCenterRot) {
+            impactYawVelocity = 0;
+            return;
+        }
+        // 有悬挂时，弹簧已经算过车头起伏和左右倾斜，这里只追加偏航
+        float pitch = hasSuspension ? 0 : Mth.clamp(suspensionPitchVelocity, -0.08f, 0.08f);
+        float roll = hasSuspension || lockZRot ? 0 : Mth.clamp(suspensionRollVelocity, -0.08f, 0.08f);
+        float yaw = Mth.clamp(impactYawVelocity, -maxRotV, maxRotV);
+        float damping = vehicle.onGround() ? angularDampingGround : angularDampingAir;
+        impactYawVelocity = Math.abs(yaw) < 0.0001f ? 0 : yaw * damping;
+        if (!hasSuspension) {
+            suspensionPitchVelocity = Math.abs(pitch) < 0.0001f ? 0 : pitch * damping;
+            suspensionRollVelocity = Math.abs(roll) < 0.0001f ? 0 : roll * damping;
+        }
+        if (pitch == 0 && yaw == 0 && roll == 0) {
+            return;
+        }
+        Vec3 center = getCenterOfMass();
+        vehicle.setYRot(vehicle.getYRot() - (float) Math.toDegrees(yaw));
+        vehicle.setXRot(vehicle.getXRot() + (float) Math.toDegrees(pitch));
+        vehicle.setZRot(vehicle.getZRot() + (float) Math.toDegrees(roll));
+        vehicle.setPos(vehicle.position().add(center.subtract(getCenterOfMass())));
+    }
+
     /**
-     * 以 tick 为时间单位分步积分升沉、俯仰和侧倾，降低隐式弹簧的数值耗散。
-     * 每个子步更新预测压缩量及接触间隙，再耦合求解弹簧、行程限位和车体支撑。
+     * 把一个 tick 拆成多个小步，每步根据轮子和底盘的接触情况计算车身升降、俯仰和侧倾
+     * 车身一动，各轮的压缩量也会跟着变，下一步再据此计算弹力
      */
     private void motionBySuspension(List<SuspensionUnit<?>> suspensions,
                                     Map<VehicleCubeOBB.CubePoint, Double> bodySupports) {
@@ -169,11 +382,9 @@ public class PhysicsEngine {
         Vector3f centerOffset = bodyRotation.transform(centerLocal.subtract(vehicle.centerOffset).toVector3f());
         Vec3 centerWorld = vehicle.position().add(vehicle.centerOffset).add(new Vec3(centerOffset));
         double inverseMass = 1.0 / mass;
-        Vec3 center = physicsInfo.center;
-        double inversePitchInertia = lockCenterRot ? 0 : 12.0 / (mass * Math.max(0.01,
-                cube.height * cube.height + cube.depth * cube.depth + 12 * (center.y * center.y + center.z * center.z)));
-        double inverseRollInertia = lockCenterRot || lockZRot ? 0 : 12.0 / (mass * Math.max(0.01,
-                cube.width * cube.width + cube.height * cube.height + 12 * (center.x * center.x + center.y * center.y)));
+        Vec3 inertia = inverseInertia();
+        double inversePitchInertia = inertia.x;
+        double inverseRollInertia = inertia.z;
         List<SuspensionContact> contacts = new ArrayList<>();
         double supportHeight = 0;
         double supportWeight = 0;
@@ -181,6 +392,7 @@ public class PhysicsEngine {
             if (!suspension.isGrounded()) {
                 continue;
             }
+            // 悬挂轴倾斜时，车身竖直移动一格，轮子沿悬挂轴移动的距离会更长
             double travelPerVertical = 1 / -suspension.getSuspensionDirection().y;
             for (SuspensionUnit.SupportContact point : suspension.getSupportContacts()) {
                 Vec3 support = point.position();
@@ -192,7 +404,7 @@ public class PhysicsEngine {
                 supportWeight += point.weight();
             }
         }
-        // 接地后的衰减由悬挂阻尼控制，只有悬空时使用空气角阻尼。
+        // 车轮接地时由减震器抑制摇晃，所有车轮悬空时才使用空气阻尼
         double angularRetention = contacts.isEmpty() ? angularDampingAir : 1;
         double pitchVelocity = inversePitchInertia == 0 ? 0 : suspensionPitchVelocity * angularRetention;
         double rollVelocity = inverseRollInertia == 0 ? 0 : suspensionRollVelocity * angularRetention;
@@ -201,7 +413,7 @@ public class PhysicsEngine {
         if (!contacts.isEmpty()) {
             Vector3f acceleration = inverseYaw.transform(new Vector3f(velocity.x - velocityO.x, 0, velocity.z - velocityO.z));
             double leverY = supportHeight / supportWeight;
-            // 簧载力臂设下限，避免低重心使行驶姿态响应反向。
+            // 给力臂留出最小高度，避免重心过低时出现加速低头、刹车抬头
             double responseLever = Math.max(-leverY, cube.height * 0.35);
             double rollStiffness = 0;
             double pitchStiffness = 0;
@@ -210,7 +422,7 @@ public class PhysicsEngine {
                 rollStiffness += stiffness * contact.rollArm * contact.rollArm;
                 pitchStiffness += stiffness * contact.pitchArm * contact.pitchArm;
             }
-            // 行驶力矩按静态偏角限幅，坡面支撑和碰撞不受此限。
+            // 按弹簧刚度限制加速、刹车和转向造成的倾斜，坡面和碰撞产生的力矩单独计算
             double maxDrivePitchTorque = pitchStiffness * Math.toRadians(6);
             double drivePitchTorque = Mth.clamp(-mass * acceleration.z * responseLever * physicsInfo.suspensionResponse,
                     -maxDrivePitchTorque, maxDrivePitchTorque);
@@ -247,12 +459,13 @@ public class PhysicsEngine {
         boolean bodyGrounded = false;
         for (int substep = 0; substep < SUSPENSION_SUBSTEPS; substep++) {
             verticalVelocity -= G * dt;
-            // 仅在求解前限速，避免破坏求解后的不穿透约束。
+            // 只在计算支撑力之前限制转速，避免事后限速让接触点重新陷入地面
             pitchVelocity = Mth.clamp(pitchVelocity + pitchAcceleration * dt, -0.08, 0.08);
             rollVelocity = Mth.clamp(rollVelocity + rollAcceleration * dt, -0.08, 0.08);
             Arrays.fill(impulses, 0);
             Arrays.fill(stopImpulses, 0);
             Arrays.fill(bodyImpulses, 0);
+            // 一个轮子受力会改变其他轮子的速度，反复计算让各接触点相互协调
             for (int iteration = 0; iteration < 16; iteration++) {
                 for (int i = 0; i < contacts.size(); i++) {
                     SuspensionContact contact = contacts.get(i);
@@ -268,7 +481,7 @@ public class PhysicsEngine {
                             - verticalArm * verticalDisplacement - pitchArm * pitchDisplacement - rollArm * rollDisplacement;
                     double compression = Mth.clamp(contactCompression,
                             contact.minCompression, contact.maxCompression);
-                    // J = dt * (k * (compression - dt * v) - damping * v)。
+                    // 用预计的压缩量计算弹力，扣除阻尼和这个子步已经施加的冲量
                     double velocityResponse = dt * (damping + dt * stiffness);
                     double residual = dt * stiffness * compression - velocityResponse * pointVelocity - impulses[i];
                     double nextImpulse = contactCompression < contact.minCompression ? 0
@@ -279,7 +492,7 @@ public class PhysicsEngine {
                     pitchVelocity += deltaImpulse * pitchArm * inversePitchInertia;
                     rollVelocity += deltaImpulse * rollArm * inverseRollInertia;
 
-                    // 行程限位
+                    // 弹簧压到底后，限制接触点继续向下的速度
                     double minimumVelocity = Math.min(0,
                             (contactCompression - contact.maxCompression) / dt);
                     pointVelocity = verticalArm * verticalVelocity + pitchArm * pitchVelocity + rollArm * rollVelocity;
@@ -291,6 +504,7 @@ public class PhysicsEngine {
                     pitchVelocity += deltaStopImpulse * pitchArm * inversePitchInertia;
                     rollVelocity += deltaStopImpulse * rollArm * inverseRollInertia;
                 }
+                // 车底也能承重，允许它在剩余间隙内下落，贴地后就要托住
                 for (int i = 0; i < bodyContacts.size(); i++) {
                     BodySupportContact contact = bodyContacts.get(i);
                     double pointVelocity = verticalVelocity + contact.pitchArm * pitchVelocity + contact.rollArm * rollVelocity;
@@ -308,7 +522,7 @@ public class PhysicsEngine {
                     rollVelocity += deltaImpulse * contact.rollArm * inverseRollInertia;
                 }
             }
-            // 穿透修正
+            // 已经陷入地面的部分逐步抬起，修正量只改变位置和姿态，不计入回弹速度
             double verticalCorrection = 0;
             double pitchCorrection = 0;
             double rollCorrection = 0;
@@ -358,7 +572,7 @@ public class PhysicsEngine {
             suspensionPitchVelocity = 0;
             suspensionRollVelocity = 0;
         }
-        // 补偿实体枢轴偏移，使角运动保持物理重心的位置。
+        // 实体原点和重心可能不重合，补偿旋转带来的偏移，让重心只按算出的高度升降
         Vector3f rotatedCenter = vehicle.rotYXZ().transform(centerLocal.subtract(vehicle.centerOffset).toVector3f());
         vehicle.setPos(vehicle.position().add(new Vec3(centerOffset.sub(rotatedCenter)))
                 .add(0, verticalDisplacement, 0));
@@ -366,7 +580,7 @@ public class PhysicsEngine {
     }
 
     /**
-     * 受重力影响下的自由落体与三轴滚动
+     * 无悬挂载具靠车体接触点保持平衡，失去支撑时下落，重心偏出支撑范围时绕边缘倾倒
      */
     private void rotAndFallByGravity(List<VehicleCubeOBB.CubePoint> touchPoints, Vector3f[] axes, Vector3f force) {
         var physicsCube = vehicle.getMainCubeOBB();
@@ -456,6 +670,7 @@ public class PhysicsEngine {
                     }
                     return;
                 }
+                // 重心已经偏出支撑范围，选离重心投影最近的边作为倾倒时的转轴
                 float minDist = Float.MAX_VALUE;
                 int minIdx = -1;
                 for (int i = 0; i < polygon.size(); i++) {
@@ -515,212 +730,12 @@ public class PhysicsEngine {
     }
 
     /**
-     * 载具的正朝向约定为自身Z轴正方向
-     * 车体视作理想刚体，采样点受方块的力垂直于OBB面向内
-     * 方块作用力将完全抵消载具速度在力反方向上的分速度
-     * 追加一个模拟撞击力导致的力方向上的微小速度
-     * 为助于攀爬方块，一定车体高度下的方块碰撞会被忽略
-     * 车体底面若有陷地则会施加较大的向上速度
-     */
-    private void motionByImpact(List<VehicleCubeOBB.CubePoint> touchPoints, Vector3f[] axes) {
-        VehicleCubeOBB physicsCube = vehicle.getMainCubeOBB();
-        boolean hasSuspension = vehicle.hasSuspension();
-        boolean isStuck = false;
-        Vec3 velocity = new Vec3(this.velocity);
-        List<VehicleCubeOBB.CubePoint> bottomContacts = new ArrayList<>();
-
-        double velocityO = velocity.length();
-        for (VehicleCubeOBB.CubePoint touchPoint : touchPoints) {
-            VehicleCubeOBB.CubeFace face = touchPoint.cubeFace();
-            if (face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.RIGHT
-                    || face == VehicleCubeOBB.CubeFace.FRONT || face == VehicleCubeOBB.CubeFace.BACK) {
-                if (vehicleContactPoints.contains(touchPoint)) {
-                    continue;
-                }
-                if (!climbBlocked && touchPoint.obbLocalPos().y < -physicsCube.getHeight() / 2 + physicsCube.spaceY) {
-                    continue;
-                }
-                boolean lateral = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.RIGHT;
-                Vec3 normal = new Vec3(axes[lateral ? 0 : 2]).normalize();
-                if (climbBlocked) {
-                    normal = new Vec3(normal.x, 0, normal.z).normalize();
-                }
-                double normalVelocity = velocity.dot(normal);
-                int direction = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.FRONT ? -1 : 1;
-                if (normalVelocity * direction < 0) {
-                    velocity = climbBlocked ? velocity.subtract(normal.scale(normalVelocity))
-                            : lateral ? VectorUtil.projectToPlane(velocity, axes, 1, 2)
-                            : VectorUtil.projectToPlane(velocity, axes, 0, 1);
-                    isStuck = true;
-                    stuckTick += 1;
-                    // 方块破坏
-                    if (stuckTick == 10) {
-                        if (physicsInfo.canDestroyBlock && AllConfigs.common.canDestroyBlock.get()) {
-                            Level level = vehicle.level();
-                            Vector3f faceNormal = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.RIGHT ? axes[0] : axes[2];
-                            boolean normalAlongX = Math.abs(faceNormal.x) >= Math.abs(faceNormal.z);
-                            Set<BlockPos> blocksToDestroy = new HashSet<>();
-                            for (VehicleCubeOBB.CubePoint cubePoint : vehicle.getMainCubeOBB().cubePointsByFace.get(face)) {
-                                if (cubePoint.obbLocalPos().y > -physicsCube.getHeight() / 2 + vehicle.getMainCubeOBB().spaceY) {
-                                    Vec3 pos = new Vec3(cubePoint.cachedWorldPos());
-                                    BlockPos blockPos = BlockPos.containing(pos);
-                                    for (int vertical = -1; vertical <= 1; vertical++) {
-                                        for (int horizontal = -1; horizontal <= 1; horizontal++) {
-                                            blocksToDestroy.add(blockPos.offset(normalAlongX ? 0 : horizontal, vertical, normalAlongX ? horizontal : 0));
-                                        }
-                                    }
-                                }
-                            }
-                            for (BlockPos blockPos : blocksToDestroy) {
-                                BlockState blockState = level.getBlockState(blockPos);
-                                float hardness = blockState.getDestroySpeed(level, blockPos);
-                                if (!blockState.isAir() && hardness >= 0 && hardness < 50.0F) {
-                                    level.destroyBlock(blockPos, false, vehicle);
-                                }
-                            }
-                        }
-                        stuckTick -= 2;
-                    }
-                } else if (!climbBlocked) {
-                    velocity = velocity.subtract(normal.scale(normalVelocity)).add(normal.scale(direction * bounce));
-                }
-            } else if (touchPoint.cubeFace() == VehicleCubeOBB.CubeFace.TOP || touchPoint.cubeFace() == VehicleCubeOBB.CubeFace.BOTTOM) {
-                if (velocity.y > -0.1 && touchPoint.obbLocalPos().y < -physicsCube.obb().extents().y - 0.01) {
-                    continue;
-                }
-                if (hasSuspension && face == VehicleCubeOBB.CubeFace.BOTTOM) {
-                    bottomContacts.add(touchPoint);
-                    continue;
-                }
-                Vec3 axesY = new Vec3(axes[1]).normalize();
-                double d = velocity.dot(axesY);
-                if (touchPoint.cubeFace() == VehicleCubeOBB.CubeFace.TOP) {
-                    if (d > 0) {
-                        velocity = VectorUtil.projectToPlane(velocity, axes, 0, 2);
-                    } else {
-                        velocity = velocity.subtract(axesY.scale(d)).add(axesY.scale(-bounce));
-                    }
-                } else {
-                    if (d < 0) {
-                        velocity = VectorUtil.projectToPlane(velocity, axes, 0, 2);
-                    }
-                    if (!hasSuspension && velocity.dot(axesY) < 0.1f) {
-                        float offsetY = (float) (physicsCube().offset().y - physicsCube.height / 2);
-                        Vec3 testPos = new Vec3(touchPoint.cachedWorldPos().add(0, 0.1f + offsetY, 0));
-                        BlockPos testBlockPos = BlockPos.containing(testPos);
-                        BlockState blockState = vehicle.level().getBlockState(testBlockPos);
-                        if (blockState.isSolid()) {
-                            if (!isHalfBlock(touchPoint.cubePointContext.blockState()) || testPos.y < testBlockPos.getY() + 0.55) {
-                                double tilt = Math.acos(Mth.clamp(axesY.y, -1, 1));
-                                double peakTilt = Math.toRadians(15);
-                                double zeroTilt = Math.toRadians(30);
-                                double tiltRatio = tilt <= peakTilt
-                                        ? tilt / peakTilt
-                                        : Math.max(0, (zeroTilt - tilt) / (zeroTilt - peakTilt));
-                                double supportVelocity = Mth.lerp(tiltRatio, 0, 0.01);
-                                velocity = velocity.add(axesY.scale(supportVelocity));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        velocity = motionBySuspensionImpact(velocity, bottomContacts, axes);
-        if (climbBlocked) {
-            // 底面冲量可能带有水平分量，重新满足已接触墙面的速度约束。
-            for (VehicleCubeOBB.CubePoint point : touchPoints) {
-                if (vehicleContactPoints.contains(point)) {
-                    continue;
-                }
-                Vec3 normal = switch (point.cubeFace()) {
-                    case FRONT -> new Vec3(axes[2]).scale(-1);
-                    case BACK -> new Vec3(axes[2]);
-                    case LEFT -> new Vec3(axes[0]).scale(-1);
-                    case RIGHT -> new Vec3(axes[0]);
-                    default -> Vec3.ZERO;
-                };
-                normal = new Vec3(normal.x, 0, normal.z).normalize();
-                double outwardSpeed = velocity.dot(normal);
-                if (outwardSpeed < 0) {
-                    velocity = velocity.subtract(normal.scale(outwardSpeed));
-                }
-            }
-        }
-        Vec3 testPos = new Vec3(physicsCube.obb().center());
-        BlockPos testBlockPos = BlockPos.containing(testPos);
-        BlockState blockState = vehicle.level().getBlockState(testBlockPos);
-        if (!hasSuspension && blockState.isSolid()
-                && blockState.getCollisionShape(vehicle.level(), testBlockPos).toAabbs().stream().anyMatch(box -> box.move(testBlockPos).contains(testPos))) {
-            velocity = velocity.add(0, 0.1, 0);
-        }
-        if (!isStuck) {
-            stuckTick = Math.max(stuckTick - 1, 0);
-        }
-        this.velocity.set((float) velocity.x, (float) velocity.y, (float) velocity.z);
-        double velocityDiff = velocityO - velocity.length();
-        if (velocityDiff > 0.5) {
-            DamageSystem.impactHurt(velocityDiff, vehicle);
-        }
-    }
-
-    private Vec3 motionBySuspensionImpact(Vec3 velocity, List<VehicleCubeOBB.CubePoint> contacts, Vector3f[] axes) {
-        if (contacts.isEmpty() || physicsInfo.mass <= 0) {
-            return velocity;
-        }
-        VehicleCubeOBB cube = physicsCube();
-        double mass = physicsInfo.mass;
-        double inverseMass = 1 / mass;
-        Vec3 center = physicsInfo.center;
-        double inversePitchInertia = lockCenterRot ? 0 : 12.0 / (mass * Math.max(0.01,
-                cube.height * cube.height + cube.depth * cube.depth + 12 * (center.y * center.y + center.z * center.z)));
-        double inverseRollInertia = lockCenterRot || lockZRot ? 0 : 12.0 / (mass * Math.max(0.01,
-                cube.width * cube.width + cube.height * cube.height + 12 * (center.x * center.x + center.y * center.y)));
-        Quaternionf yaw = new Quaternionf().rotateY((float) Math.toRadians(-vehicle.getYRot()));
-        Quaternionf inverseYaw = new Quaternionf(yaw).invert();
-        Vec3 centerWorld = getCenterOfMass();
-        Vec3 normal = new Vec3(axes[1]).normalize();
-        List<SuspensionImpactContact> constraints = new ArrayList<>();
-        for (VehicleCubeOBB.CubePoint contact : new LinkedHashSet<>(contacts)) {
-            Vec3 arm = new Vec3(contact.cachedWorldPos()).subtract(centerWorld);
-            Vector3f torque = inverseYaw.transform(arm.cross(normal).toVector3f());
-            double inverseEffectiveMass = inverseMass + torque.x * torque.x * inversePitchInertia
-                    + torque.z * torque.z * inverseRollInertia;
-            constraints.add(new SuspensionImpactContact(torque.x, torque.z, inverseEffectiveMass));
-        }
-        double pitchVelocity = inversePitchInertia == 0 ? 0 : suspensionPitchVelocity;
-        double rollVelocity = inverseRollInertia == 0 ? 0 : suspensionRollVelocity;
-        double[] impulses = new double[constraints.size()];
-        // 约束接触点速度，允许重心随车身绕支点回落。
-        for (int iteration = 0; iteration < 32; iteration++) {
-            double maxChange = 0;
-            for (int i = 0; i < constraints.size(); i++) {
-                SuspensionImpactContact contact = constraints.get(i);
-                double pointVelocity = velocity.dot(normal)
-                        + contact.pitchArm * pitchVelocity + contact.rollArm * rollVelocity;
-                double nextImpulse = Math.max(0, impulses[i] - pointVelocity / contact.inverseEffectiveMass);
-                double deltaImpulse = nextImpulse - impulses[i];
-                impulses[i] = nextImpulse;
-                velocity = velocity.add(normal.scale(deltaImpulse * inverseMass));
-                pitchVelocity += deltaImpulse * contact.pitchArm * inversePitchInertia;
-                rollVelocity += deltaImpulse * contact.rollArm * inverseRollInertia;
-                maxChange = Math.max(maxChange, Math.abs(deltaImpulse) * contact.inverseEffectiveMass);
-            }
-            if (maxChange < 1.0E-7) {
-                break;
-            }
-        }
-        suspensionPitchVelocity = (float) pitchVelocity;
-        suspensionRollVelocity = (float) rollVelocity;
-        return velocity;
-    }
-
-    /**
      * 摩擦力影响
      */
     private void decelerationByFriction(List<VehicleCubeOBB.CubePoint> touchPoints) {
         Vec3 velocity = new Vec3(this.velocity);
         if (!touchPoints.isEmpty() || suspensionGrounded) {
-            // 悬挂接地摩擦只作用于水平运动，竖直回弹由弹簧和接触约束处理。
+            // 车轮接地时只减水平速度，让悬挂自行处理竖直回弹
             Vec3 frictionVelocity = suspensionGrounded ? new Vec3(velocity.x, 0, velocity.z) : velocity;
             Vec3 slowed = frictionVelocity.normalize()
                     .scale(Math.max(0, frictionVelocity.length() - PhysicsHelper.accelerationPerTick(physicsInfo.friction, physicsInfo.mass)));
@@ -790,7 +805,7 @@ public class PhysicsEngine {
         if (submergedRatio <= 0) {
             return;
         }
-        // 浅吃水时仍保留足够的回正能力，同时在离水时连续衰减到零。
+        // 浸入液体的体积越小，扶正作用越弱，离开液面时平滑减到零
         float liquidInfluence = Mth.sqrt(Mth.clamp(submergedRatio, 0, 1));
         rotV *= 1 - liquidInfluence * 0.2f;
         if (rotV < 0.001f) {
@@ -825,7 +840,7 @@ public class PhysicsEngine {
             Vector3f[] axes = obb.getAxes();
             Vector3f forceStartLocal = obb.worldToLocal(weaponUnit.worldPivotPosition().add(fireDirection.scale(5)).toVector3f(), axes);
             Vector3f forcePointLocal = obb.worldToLocal(weaponUnit.worldPivotPosition().toVector3f(), axes);
-            // 后坐力方向在局部坐标系下的矢量
+            // 从射击方向的前方指回炮口，得到车体坐标系下的后坐力方向
             Vector3f force = new Vector3f(forcePointLocal).sub(forceStartLocal);
             getPlaneXY(force, forcePointLocal);
             Optional<Vector3f> forceEdge = obb.clip(new Vector3f(obb.center()).add(fireDirection.normalize().scale(16).toVector3f().negate()), obb.center());
@@ -839,7 +854,7 @@ public class PhysicsEngine {
                 Vec3 lastPosition = vehicle.position();
                 rot(axes);
                 vehicle.setPos(lastPosition);
-                // 后坐力产生推移
+                // 只保留后坐力沿车身前后方向的分量
                 force = force.normalize();
                 double motion = force.dot(new Vector3f(0, 0, 1)) * 0.03 * recoil;
                 vehicle.setDeltaMovement(vehicle.getDeltaMovement().add(new Vec3(axes[2]).scale(motion)));
@@ -847,109 +862,86 @@ public class PhysicsEngine {
         }
     }
 
-    public boolean climb(List<VehicleCubeOBB.CubePoint> touchPoints) {
-        touchPoints = touchPoints.stream().filter(point -> !vehicleContactPoints.contains(point)).toList();
-        VehicleCubeOBB physicsCube = physicsCube();
-        Vec3 bottomPosition = vehicle.relativeRotPos(physicsCube.offset()
-                .add(new Vec3(0, physicsCube.bottomPoint.obbLocalPos().y + 0.01f, 0))
-                .add(vehicle.position()), true);
-        boolean hasSuspension = vehicle.hasSuspension();
-        if (hasSuspension && !canSuspensionClimb(touchPoints, bottomPosition.y)) {
-            return false;
+    /**
+     * 两个牵引点相互远离时，给两车施加大小相等、方向相反的拉力冲量
+     * 牵引点靠近时不施力，避免牵引绳反过来推车
+     */
+    public void applyTowImpulse(PhysicsEngine follower, Vec3 anchor, Vec3 otherAnchor) {
+        double leaderMass = physicsInfo.mass;
+        double followerMass = follower.physicsInfo.mass;
+        if (!(leaderMass > 0) || !(followerMass > 0)
+                || !Double.isFinite(leaderMass) || !Double.isFinite(followerMass)) {
+            return;
         }
-        List<VehicleCubeOBB.CubePoint> climbPoints = touchPoints.stream().filter(p ->
-                        p.cubeFace() == VehicleCubeOBB.CubeFace.FRONT
-                                || p.cubeFace() == VehicleCubeOBB.CubeFace.BOTTOM
-                                || p.cubeFace() == VehicleCubeOBB.CubeFace.BACK)
-                .toList();
-        if (climbPoints.isEmpty()) {
-            return false;
+        Vec3 leaderVelocity = vehicle.getDeltaMovement();
+        Vec3 followerVelocity = follower.vehicle.getDeltaMovement();
+        Vec3 direction = anchor.subtract(otherAnchor).normalize();
+        TowContact contact = towContact(anchor, direction);
+        TowContact otherContact = follower.towContact(otherAnchor, direction);
+        double separatingSpeed = leaderVelocity.subtract(followerVelocity).dot(direction)
+                + contact.pitchArm * suspensionPitchVelocity + contact.rollArm * suspensionRollVelocity
+                - otherContact.pitchArm * follower.suspensionPitchVelocity
+                - otherContact.rollArm * follower.suspensionRollVelocity;
+        if (separatingSpeed <= SPEED_EPSILON) {
+            return;
         }
-        if (vehicle.getXRot() < -15) {
-            return false;
-        }
-        // 自动爬高
-        DoubleSummaryStatistics stats = climbPoints.stream()
-                .mapToDouble(p -> p.obbLocalPos().y)
-                .summaryStatistics();
-        double yRange = stats.getMax() - stats.getMin();
-        double liftLimit = physicsCube.spaceY * 2;
-        boolean level = Math.abs(vehicle.getXRot()) < 0.1 && Math.abs(vehicle.getZRot()) < 0.1;
-        if (yRange >= liftLimit - BODY_CONTACT_SLOP || (!level && yRange < physicsCube.spaceY - BODY_CONTACT_SLOP)) {
-            return false;
-        }
-        double liftHeight;
-        if (hasSuspension) {
-            liftHeight = contactSurfaceHeight(climbPoints.stream().max(Comparator.comparingDouble(p -> p.cubePointContext.blockPos().y)).orElseThrow());
-        } else {
-            DoubleSummaryStatistics surfaces = climbPoints.stream().mapToDouble(PhysicsEngine::contactSurfaceHeight).summaryStatistics();
-            if (!level && surfaces.getMax() - surfaces.getMin() <= BODY_CONTACT_SLOP) {
-                return false;
-            }
-            liftHeight = surfaces.getMax();
-        }
-        double toLift = Mth.clamp(liftHeight - bottomPosition.y, 0, vehicle.maxUpStep());
-        if (toLift <= 0) {
-            return false;
-        }
-        vehicle.setPos(vehicle.position().x, vehicle.position().y + toLift, vehicle.position().z);
-        return true;
+        double inverseEffectiveMass = 1 / leaderMass + 1 / followerMass
+                + contact.pitchArm * contact.pitchArm * contact.inversePitchInertia
+                + contact.rollArm * contact.rollArm * contact.inverseRollInertia
+                + otherContact.pitchArm * otherContact.pitchArm * otherContact.inversePitchInertia
+                + otherContact.rollArm * otherContact.rollArm * otherContact.inverseRollInertia;
+        double impulse = separatingSpeed / inverseEffectiveMass;
+        setVelocity(leaderVelocity.subtract(direction.scale(impulse / leaderMass)));
+        follower.setVelocity(followerVelocity.add(direction.scale(impulse / followerMass)));
+        suspensionPitchVelocity -= (float) (contact.pitchArm * contact.inversePitchInertia * impulse);
+        suspensionRollVelocity -= (float) (contact.rollArm * contact.inverseRollInertia * impulse);
+        follower.suspensionPitchVelocity += (float) (otherContact.pitchArm * otherContact.inversePitchInertia * impulse);
+        follower.suspensionRollVelocity += (float) (otherContact.rollArm * otherContact.inverseRollInertia * impulse);
     }
 
-    private boolean canSuspensionClimb(List<VehicleCubeOBB.CubePoint> touchPoints, double bottomHeight) {
-        List<VehicleCubeOBB.CubePoint> obstacles = touchPoints.stream()
-                .filter(point -> point.cubeFace() != VehicleCubeOBB.CubeFace.TOP)
-                .filter(point -> contactSurfaceHeight(point) > bottomHeight + BODY_CONTACT_SLOP)
-                .toList();
-        if (obstacles.isEmpty()) {
-            // 只有离开障碍并重新接地才能开始下一次爬升，悬空时不能刷新额度。
-            if (suspensionGrounded) {
-                climbStartHeight = Double.NaN;
-            }
-            return true;
+    /**
+     * 两个牵引点超出允许距离时把两车拉近，质量较小的一方移动得更多
+     */
+    public void limitDistance(PhysicsEngine other, Vec3 anchor, Vec3 otherAnchor, double maxDistance) {
+        Vec3 separation = otherAnchor.subtract(anchor);
+        double distance = separation.length();
+        if (distance <= maxDistance || distance <= SPEED_EPSILON) {
+            return;
         }
-        if (Double.isNaN(climbStartHeight)) {
-            climbStartHeight = vehicle.getSuspensionUnits().stream()
-                    .filter(SuspensionUnit::isGrounded)
-                    .flatMap(unit -> unit.getSupportContacts().stream())
-                    .mapToDouble(contact -> contact.position().y)
-                    .min().orElse(Double.NaN);
-            // 尚未接地时不能以悬空的底盘高度作为新的起跳平面。
-            if (Double.isNaN(climbStartHeight)) {
-                return false;
+        double mass = physicsInfo.mass;
+        double otherMass = other.physicsInfo.mass;
+        if (!(mass > 0) || !(otherMass > 0) || !Double.isFinite(mass) || !Double.isFinite(otherMass)) {
+            return;
+        }
+        Vec3 correction = separation.scale((distance - maxDistance) / distance);
+        // 两车都在地面时，尽量只调整水平距离，避免把车拉离地面
+        if (vehicle.onGround() && other.vehicle.onGround() && Math.abs(separation.y) < maxDistance) {
+            double horizontalDistance = separation.horizontalDistance();
+            double horizontalLimit = Math.sqrt(maxDistance * maxDistance - separation.y * separation.y);
+            if (horizontalDistance > SPEED_EPSILON) {
+                correction = separation.multiply(1, 0, 1)
+                        .scale((horizontalDistance - horizontalLimit) / horizontalDistance);
             }
         }
-        double ceiling = climbStartHeight + Math.max(1, vehicle.getStructureLength() * 0.6);
-        Map<BlockPos, Boolean> climbable = new HashMap<>();
-        for (VehicleCubeOBB.CubePoint point : obstacles) {
-            BlockPos pos = BlockPos.containing(point.cubePointContext.blockPos());
-            if (climbable.computeIfAbsent(pos, block -> hasReachableClimbSurface(block, ceiling))) {
-                continue;
-            }
-            climbBlocked = true;
-            return false;
-        }
-        return true;
+        applyPositionCorrection(correction.scale(otherMass / (mass + otherMass)));
+        other.applyPositionCorrection(correction.scale(-mass / (mass + otherMass)));
     }
 
-    private boolean hasReachableClimbSurface(BlockPos pos, double ceiling) {
-        double surface = pos.getY();
-        // 沿同一列合并相连的实体块；墙体中间每一层的顶面都不是开放高平面。
-        double clearance = Math.max(BODY_CONTACT_SKIN, physicsCube().height);
-        AABB column = new AABB(pos.getX(), surface, pos.getZ(), pos.getX() + 1,
-                Math.max(surface + 1, ceiling + clearance), pos.getZ() + 1);
-        List<AABB> boxes = getBlockCollisionBoxes(column);
-        boxes.sort(Comparator.comparingDouble(box -> box.minY));
-        for (AABB box : boxes) {
-            if (box.minY > surface + BODY_CONTACT_SLOP) {
-                return box.minY >= surface + clearance - BODY_CONTACT_SLOP;
-            }
-            surface = Math.max(surface, box.maxY);
-            if (surface > ceiling + BODY_CONTACT_SLOP) {
-                return false;
-            }
+    /**
+     * 绕支点逐步转向目标方向，每次转动不超过 maxStep 弧度
+     */
+    public void alignDirection(Vec3 pivot, Vec3 direction, Vec3 targetDirection, double response, double maxStep) {
+        if (direction.lengthSqr() < 1.0E-4 || targetDirection.lengthSqr() < 1.0E-4) {
+            return;
         }
-        return surface > pos.getY();
+        Vec3 from = direction.normalize();
+        Vec3 to = targetDirection.normalize();
+        double angle = Math.acos(Mth.clamp(from.dot(to), -1, 1));
+        if (angle <= SPEED_EPSILON) {
+            return;
+        }
+        Quaternionf target = new Quaternionf().rotationTo(from.toVector3f(), to.toVector3f());
+        rotateAround(pivot, new Quaternionf().slerp(target, (float) Math.min(response, maxStep / angle)));
     }
 
     private BodyContacts collectContacts(Vector3f[] axes, boolean withBodySupports) {
@@ -1023,6 +1015,9 @@ public class PhysicsEngine {
         return new BodyContacts(touchPoints, supports);
     }
 
+    /**
+     * 查找能托住车体的方块顶面，同一采样点有多个候选时取最高处
+     */
     private Map<VehicleCubeOBB.CubePoint, Double> collectBodySupports(Vector3f[] axes) {
         Map<VehicleCubeOBB.CubePoint, Double> supports = new LinkedHashMap<>();
         Map<BlockPos, List<AABB>> shapes = new HashMap<>();
@@ -1053,8 +1048,173 @@ public class PhysicsEngine {
         return supports;
     }
 
+    private Map<Vec3, List<WallContact>> collectWallContacts(List<VehicleCubeOBB.CubePoint> touchPoints, Vector3f[] axes) {
+        Map<Vec3, List<WallContact>> walls = new LinkedHashMap<>();
+        VehicleCubeOBB cube = physicsCube();
+        for (VehicleCubeOBB.CubePoint point : touchPoints) {
+            VehicleCubeOBB.CubeFace face = point.cubeFace();
+            if (vehicleContactPoints.contains(point) || face == VehicleCubeOBB.CubeFace.BOTTOM
+                    || face == VehicleCubeOBB.CubeFace.TOP) {
+                continue;
+            }
+            // 底部一排采样点留给越障，只有悬挂确认爬不上去时才参与撞墙
+            if (!climbBlocked && point.obbLocalPos().y < -cube.height * 0.5 + cube.spaceY) {
+                continue;
+            }
+            Vec3 position = new Vec3(point.cachedWorldPos());
+            Vec3 normal = Vec3.ZERO;
+            double depth = 0;
+            // 从上个位置沿本次位移找出撞到的方块面，斜撞时才能保留沿墙滑动的速度
+            if (point.cubePointContext.blockState() != null) {
+                BlockPos pos = BlockPos.containing(point.cubePointContext.blockPos());
+                AABB box = new AABB(0, 0, 0, 1, isHalfBlock(point.cubePointContext.blockState()) ? 0.5 : 1, 1);
+                BlockHitResult hit = AABB.clip(List.of(box), position.subtract(vehicle.deltaMovementO), position, pos);
+                if (hit != null) {
+                    // 上下面交给竖直接触处理，相邻方块之间的接缝也不能挡车
+                    if (hit.getDirection().getAxis() == Direction.Axis.Y) {
+                        continue;
+                    }
+                    BlockState adjacent = vehicle.level().getBlockState(pos.relative(hit.getDirection()));
+                    if (adjacent.isSolid() && (!isHalfBlock(adjacent) || hit.getLocation().y < pos.getY() + 0.5)) {
+                        continue;
+                    }
+                    normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+                    depth = hit.getLocation().subtract(position).dot(normal);
+                }
+            }
+            if (normal == Vec3.ZERO) {
+                boolean lateral = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.RIGHT;
+                int sign = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.FRONT ? -1 : 1;
+                normal = new Vec3(axes[lateral ? 0 : 2]).multiply(sign, 0, sign).normalize();
+            }
+            if (normal != Vec3.ZERO) {
+                walls.computeIfAbsent(normal, key -> new ArrayList<>()).add(new WallContact(position, face, depth));
+            }
+        }
+        return walls;
+    }
+
+    /**
+     * 判断采样点所在的面是否朝下，返回值越接近 1，朝向越接近竖直向下
+     */
+    private static double bodySupportAlignment(VehicleCubeOBB.CubePoint point, Vector3f[] axes) {
+        return switch (point.cubeFace()) {
+            case LEFT -> -axes[0].y;
+            case RIGHT -> axes[0].y;
+            case FRONT -> -axes[2].y;
+            case BACK -> axes[2].y;
+            case TOP -> -axes[1].y;
+            case BOTTOM -> axes[1].y;
+        };
+    }
+
+    private boolean canSuspensionClimb(List<VehicleCubeOBB.CubePoint> touchPoints, double bottomHeight) {
+        List<VehicleCubeOBB.CubePoint> obstacles = touchPoints.stream()
+                .filter(point -> point.cubeFace() != VehicleCubeOBB.CubeFace.TOP)
+                .filter(point -> contactSurfaceHeight(point) > bottomHeight + BODY_CONTACT_SLOP)
+                .toList();
+        if (obstacles.isEmpty()) {
+            // 离开障碍且车轮接地后，下一次爬坡才重新计算起点
+            if (suspensionGrounded) {
+                climbStartHeight = Double.NaN;
+            }
+            return true;
+        }
+        if (Double.isNaN(climbStartHeight)) {
+            climbStartHeight = vehicle.getSuspensionUnits().stream()
+                    .filter(SuspensionUnit::isGrounded)
+                    .flatMap(unit -> unit.getSupportContacts().stream())
+                    .mapToDouble(contact -> contact.position().y)
+                    .min().orElse(Double.NaN);
+            // 找不到车轮支撑点时，不能从空中开始爬坡
+            if (Double.isNaN(climbStartHeight)) {
+                return false;
+            }
+        }
+        // 整次爬坡的高度上限以起步时最低的轮下支撑点为准，避免沿墙反复抬升
+        double ceiling = climbStartHeight + Math.max(1, vehicle.getStructureLength() * 0.6);
+        Map<BlockPos, Boolean> climbable = new HashMap<>();
+        for (VehicleCubeOBB.CubePoint point : obstacles) {
+            BlockPos pos = BlockPos.containing(point.cubePointContext.blockPos());
+            if (climbable.computeIfAbsent(pos, block -> hasReachableClimbSurface(block, ceiling))) {
+                continue;
+            }
+            climbBlocked = true;
+            return false;
+        }
+        return true;
+    }
+
+    private boolean hasReachableClimbSurface(BlockPos pos, double ceiling) {
+        double surface = pos.getY();
+        // 沿同一列向上找连续方块的顶面，顶面上方还要留得下整个车身
+        double clearance = Math.max(BODY_CONTACT_SKIN, physicsCube().height);
+        AABB column = new AABB(pos.getX(), surface, pos.getZ(), pos.getX() + 1,
+                Math.max(surface + 1, ceiling + clearance), pos.getZ() + 1);
+        List<AABB> boxes = getBlockCollisionBoxes(column);
+        boxes.sort(Comparator.comparingDouble(box -> box.minY));
+        for (AABB box : boxes) {
+            if (box.minY > surface + BODY_CONTACT_SLOP) {
+                return box.minY >= surface + clearance - BODY_CONTACT_SLOP;
+            }
+            surface = Math.max(surface, box.maxY);
+            if (surface > ceiling + BODY_CONTACT_SLOP) {
+                return false;
+            }
+        }
+        return surface > pos.getY();
+    }
+
     private static double contactSurfaceHeight(VehicleCubeOBB.CubePoint point) {
         return point.cubePointContext.blockPos().y + (isHalfBlock(point.cubePointContext.blockState()) ? 0.5 : 1);
+    }
+
+    /**
+     * 检查支撑点正上方的一小段空间是否为空，排除相邻方块之间的内部接触面
+     */
+    public boolean isOpenSupportSurface(Vec3 position) {
+        return getBlockCollisionBoxes(new AABB(position.x - BODY_CONTACT_SLOP,
+                position.y + BODY_CONTACT_SLOP, position.z - BODY_CONTACT_SLOP,
+                position.x + BODY_CONTACT_SLOP, position.y + BODY_CONTACT_SKIN,
+                position.z + BODY_CONTACT_SLOP)).isEmpty();
+    }
+
+    public static boolean isHalfBlock(BlockState blockState) {
+        if (blockState == null) {
+            return false;
+        }
+        if (blockState.getBlock() instanceof SlabBlock) {
+            return blockState.getValue(SlabBlock.TYPE) != SlabType.DOUBLE;
+        }
+        return blockState.hasProperty(BlockStateProperties.HALF);
+    }
+
+    /**
+     * 持续顶住障碍时，在受撞面附近寻找可以撞碎的方块
+     */
+    private void destroyWall(VehicleCubeOBB.CubeFace face, Vec3 normal) {
+        VehicleCubeOBB physicsCube = physicsCube();
+        Level level = vehicle.level();
+        boolean normalAlongX = Math.abs(normal.x) >= Math.abs(normal.z);
+        Set<BlockPos> blocksToDestroy = new HashSet<>();
+        for (VehicleCubeOBB.CubePoint cubePoint : physicsCube.cubePointsByFace.get(face)) {
+            if (cubePoint.obbLocalPos().y > -physicsCube.getHeight() / 2 + physicsCube.spaceY) {
+                Vec3 pos = new Vec3(cubePoint.cachedWorldPos());
+                BlockPos blockPos = BlockPos.containing(pos);
+                for (int vertical = -1; vertical <= 1; vertical++) {
+                    for (int horizontal = -1; horizontal <= 1; horizontal++) {
+                        blocksToDestroy.add(blockPos.offset(normalAlongX ? 0 : horizontal, vertical, normalAlongX ? horizontal : 0));
+                    }
+                }
+            }
+        }
+        for (BlockPos blockPos : blocksToDestroy) {
+            BlockState blockState = level.getBlockState(blockPos);
+            float hardness = blockState.getDestroySpeed(level, blockPos);
+            if (!blockState.isAir() && hardness >= 0 && hardness < 50.0F) {
+                level.destroyBlock(blockPos, false, vehicle);
+            }
+        }
     }
 
     public List<AABB> getBlockCollisionBoxes(AABB bounds) {
@@ -1068,6 +1228,16 @@ public class PhysicsEngine {
             }
         }
         return boxes;
+    }
+
+    private List<AABB> blockCollisionBoxes(BlockPos pos) {
+        BlockState state = vehicle.level().getBlockState(pos);
+        if (!state.isSolid()) {
+            return List.of();
+        }
+        double height = isHalfBlock(state) ? 0.5 : 1;
+        return List.of(new AABB(pos.getX(), pos.getY(), pos.getZ(),
+                pos.getX() + 1, pos.getY() + height, pos.getZ() + 1));
     }
 
     private List<OBB> getVehicleCollisionBoxes(AABB bounds) {
@@ -1084,6 +1254,9 @@ public class PhysicsEngine {
         return boxes;
     }
 
+    /**
+     * 从起点沿探测线寻找其他载具上最近的支撑点，跳过侧壁和被方块挡住的表面
+     */
     public Optional<Vec3> findVehicleSupport(Vec3 start, Vec3 end) {
         return findVehicleSupport(getVehicleCollisionBoxes(new AABB(start, end).inflate(BODY_CONTACT_SKIN)), start, end);
     }
@@ -1111,116 +1284,182 @@ public class PhysicsEngine {
         return Optional.ofNullable(nearest);
     }
 
-    public void applyTowImpulse(PhysicsEngine follower, Vec3 anchor, Vec3 otherAnchor) {
-        double leaderMass = physicsInfo.mass;
-        double followerMass = follower.physicsInfo.mass;
-        if (!(leaderMass > 0) || !(followerMass > 0)
-                || !Double.isFinite(leaderMass) || !Double.isFinite(followerMass)) {
-            return;
+    /**
+     * 法线从碰撞面指向本车，other 为空时表示撞上固定墙面
+     * 先阻止双方继续靠近，再用摩擦减小沿接触面的滑动速度
+     */
+    private boolean resolveImpact(Vec3 point, Vec3 normal, PhysicsEngine other) {
+        ImpactAxis contact = impactAxis(point, normal);
+        ImpactAxis opposite = other == null ? null : other.impactAxis(point, normal);
+        double speed = contact.speed - (opposite == null ? 0 : opposite.speed);
+        // 两个接触点正在远离或相对静止时，不再施加冲量
+        if (speed >= -SPEED_EPSILON) {
+            return false;
         }
-        Vec3 leaderVelocity = vehicle.getDeltaMovement();
-        Vec3 followerVelocity = follower.vehicle.getDeltaMovement();
-        Vec3 direction = anchor.subtract(otherAnchor).normalize();
-        TowContact contact = towContact(anchor, direction);
-        TowContact otherContact = follower.towContact(otherAnchor, direction);
-        double separatingSpeed = leaderVelocity.subtract(followerVelocity).dot(direction)
-                + contact.pitchArm * suspensionPitchVelocity + contact.rollArm * suspensionRollVelocity
-                - otherContact.pitchArm * follower.suspensionPitchVelocity
-                - otherContact.rollArm * follower.suspensionRollVelocity;
-        if (separatingSpeed <= SPEED_EPSILON) {
-            return;
+        double restitution = speed < -HARD_IMPACT_SPEED ? (other == null ? bounce : Math.min(bounce, other.bounce)) : 0;
+        double impulse = -(1 + restitution) * speed
+                / (contact.inverseEffectiveMass + (opposite == null ? 0 : opposite.inverseEffectiveMass));
+        applyImpact(normal, contact, impulse);
+        if (other != null) {
+            other.applyImpact(normal, opposite, -impulse);
         }
-        double inverseEffectiveMass = 1 / leaderMass + 1 / followerMass
-                + contact.pitchArm * contact.pitchArm * contact.inversePitchInertia
-                + contact.rollArm * contact.rollArm * contact.inverseRollInertia
-                + otherContact.pitchArm * otherContact.pitchArm * otherContact.inversePitchInertia
-                + otherContact.rollArm * otherContact.rollArm * otherContact.inverseRollInertia;
-        double impulse = separatingSpeed / inverseEffectiveMass;
-        setVelocity(leaderVelocity.subtract(direction.scale(impulse / leaderMass)));
-        follower.setVelocity(followerVelocity.add(direction.scale(impulse / followerMass)));
-        suspensionPitchVelocity -= (float) (contact.pitchArm * contact.inversePitchInertia * impulse);
-        suspensionRollVelocity -= (float) (contact.rollArm * contact.inverseRollInertia * impulse);
-        follower.suspensionPitchVelocity += (float) (otherContact.pitchArm * otherContact.inversePitchInertia * impulse);
-        follower.suspensionRollVelocity += (float) (otherContact.rollArm * otherContact.inverseRollInertia * impulse);
+        // 法向冲量会改变车身转速，算摩擦前要重新求接触点沿切线的速度
+        Vec3 tangent = new Vec3(-normal.z, 0, normal.x);
+        contact = impactAxis(point, tangent);
+        opposite = other == null ? null : other.impactAxis(point, tangent);
+        double slip = contact.speed - (opposite == null ? 0 : opposite.speed);
+        double limit = IMPACT_FRICTION * impulse;
+        double friction = Mth.clamp(-slip / (contact.inverseEffectiveMass
+                + (opposite == null ? 0 : opposite.inverseEffectiveMass)), -limit, limit);
+        applyImpact(tangent, contact, friction);
+        if (other != null) {
+            other.applyImpact(tangent, opposite, -friction);
+        }
+        return true;
+    }
+
+    private ImpactAxis impactAxis(Vec3 point, Vec3 direction) {
+        VehicleCubeOBB cube = physicsCube();
+        Vec3 center = getCenterOfMass();
+        // 重心设在底盘下方时，用车体中心的高度计算力臂，避免撞低墙时车头反而上扬
+        if (physicsInfo.center.y < -cube.height * 0.5) {
+            center = new Vec3(center.x, cube.obb().center().y, center.z);
+        }
+        // 先算出冲量绕重心的力臂，再按车头朝向分解为俯仰、偏航和侧倾三个分量
+        Vec3 arm = point.subtract(center).cross(direction).yRot((float) Math.toRadians(vehicle.getYRot()));
+        Vec3 response = arm.multiply(inverseInertia());
+        // 接触点的速度包括整车平移的速度和车身转动带来的速度
+        double speed = velocity.dot(direction.toVector3f()) + arm.x * suspensionPitchVelocity
+                + arm.y * impactYawVelocity + arm.z * suspensionRollVelocity;
+        return new ImpactAxis(response, 1.0 / physicsInfo.mass + arm.dot(response), speed);
+    }
+
+    private void applyImpact(Vec3 direction, ImpactAxis contact, double impulse) {
+        double change = impulse / physicsInfo.mass;
+        velocity.add(direction.scale(change).toVector3f());
+        suspensionPitchVelocity += (float) (contact.angularResponse.x * impulse);
+        impactYawVelocity += (float) (contact.angularResponse.y * impulse);
+        suspensionRollVelocity += (float) (contact.angularResponse.z * impulse);
+        // 横向速度变化越大，轮胎越难立即把行驶方向拉回车头朝向
+        double lateral = direction.yRot((float) Math.toRadians(vehicle.getYRot())).x * change;
+        impactSlip = Math.min(1, impactSlip + (float) Math.abs(lateral) * 4);
+    }
+
+    private Vec3 motionBySuspensionImpact(Vec3 velocity, List<VehicleCubeOBB.CubePoint> contacts, Vector3f[] axes) {
+        if (contacts.isEmpty() || physicsInfo.mass <= 0) {
+            return velocity;
+        }
+        double mass = physicsInfo.mass;
+        double inverseMass = 1 / mass;
+        Vec3 inertia = inverseInertia();
+        double inversePitchInertia = inertia.x;
+        double inverseRollInertia = inertia.z;
+        Quaternionf yaw = new Quaternionf().rotateY((float) Math.toRadians(-vehicle.getYRot()));
+        Quaternionf inverseYaw = new Quaternionf(yaw).invert();
+        Vec3 centerWorld = getCenterOfMass();
+        Vec3 normal = new Vec3(axes[1]).normalize();
+        List<SuspensionImpactContact> constraints = new ArrayList<>();
+        for (VehicleCubeOBB.CubePoint contact : new LinkedHashSet<>(contacts)) {
+            Vec3 arm = new Vec3(contact.cachedWorldPos()).subtract(centerWorld);
+            Vector3f torque = inverseYaw.transform(arm.cross(normal).toVector3f());
+            double inverseEffectiveMass = inverseMass + torque.x * torque.x * inversePitchInertia
+                    + torque.z * torque.z * inverseRollInertia;
+            constraints.add(new SuspensionImpactContact(torque.x, torque.z, inverseEffectiveMass));
+        }
+        double pitchVelocity = inversePitchInertia == 0 ? 0 : suspensionPitchVelocity;
+        double rollVelocity = inverseRollInertia == 0 ? 0 : suspensionRollVelocity;
+        double[] impulses = new double[constraints.size()];
+        // 只阻止接触点继续向地面运动，允许车身绕支点转动、重心继续下落
+        for (int iteration = 0; iteration < 32; iteration++) {
+            double maxChange = 0;
+            for (int i = 0; i < constraints.size(); i++) {
+                SuspensionImpactContact contact = constraints.get(i);
+                double pointVelocity = velocity.dot(normal)
+                        + contact.pitchArm * pitchVelocity + contact.rollArm * rollVelocity;
+                double nextImpulse = Math.max(0, impulses[i] - pointVelocity / contact.inverseEffectiveMass);
+                double deltaImpulse = nextImpulse - impulses[i];
+                impulses[i] = nextImpulse;
+                velocity = velocity.add(normal.scale(deltaImpulse * inverseMass));
+                pitchVelocity += deltaImpulse * contact.pitchArm * inversePitchInertia;
+                rollVelocity += deltaImpulse * contact.rollArm * inverseRollInertia;
+                maxChange = Math.max(maxChange, Math.abs(deltaImpulse) * contact.inverseEffectiveMass);
+            }
+            if (maxChange < 1.0E-7) {
+                break;
+            }
+        }
+        suspensionPitchVelocity = (float) pitchVelocity;
+        suspensionRollVelocity = (float) rollVelocity;
+        return velocity;
     }
 
     private TowContact towContact(Vec3 anchor, Vec3 direction) {
         if (!vehicle.hasSuspension() || lockCenterRot) {
             return new TowContact(0, 0, 0, 0);
         }
-        VehicleCubeOBB cube = physicsCube();
-        Vec3 center = physicsInfo.center;
-        double mass = physicsInfo.mass;
-        double inversePitchInertia = 12.0 / (mass * Math.max(0.01,
-                cube.height * cube.height + cube.depth * cube.depth + 12 * (center.y * center.y + center.z * center.z)));
-        double inverseRollInertia = lockZRot ? 0 : 12.0 / (mass * Math.max(0.01,
-                cube.width * cube.width + cube.height * cube.height + 12 * (center.x * center.x + center.y * center.y)));
+        Vec3 inertia = inverseInertia();
         Vector3f torque = new Quaternionf().rotateY((float) Math.toRadians(vehicle.getYRot()))
                 .transform(anchor.subtract(getCenterOfMass()).cross(direction).toVector3f());
-        return new TowContact(torque.x, torque.z, inversePitchInertia, inverseRollInertia);
+        return new TowContact(torque.x, torque.z, inertia.x, inertia.z);
+    }
+
+    private Vec3 getLocalCenterOfMass() {
+        VehicleCubeOBB cube = physicsCube();
+        return cube.offset().add(new Vec3(cube.selfRot().transform(physicsInfo.center.toVector3f())));
+    }
+
+    public Vec3 getCenterOfMass() {
+        return vehicle.position().add(vehicle.centerOffset).add(new Vec3(vehicle.rotYXZ()
+                .transform(getLocalCenterOfMass().subtract(vehicle.centerOffset).toVector3f())));
     }
 
     /**
-     * 按逆质量分摊两刚体之间的超长位置修正。
+     * 按长方体估算车身绕三个轴的转动惯量，重心偏移也计入其中
+     * 返回倒数，锁定的轴取零，冲量就不会改变该轴的角速度
      */
-    public void limitDistance(PhysicsEngine other, Vec3 anchor, Vec3 otherAnchor, double maxDistance) {
-        Vec3 separation = otherAnchor.subtract(anchor);
-        double distance = separation.length();
-        if (distance <= maxDistance || distance <= SPEED_EPSILON) {
-            return;
+    private Vec3 inverseInertia() {
+        if (lockCenterRot) {
+            return Vec3.ZERO;
         }
-        double mass = physicsInfo.mass;
-        double otherMass = other.physicsInfo.mass;
-        if (!(mass > 0) || !(otherMass > 0) || !Double.isFinite(mass) || !Double.isFinite(otherMass)) {
-            return;
-        }
-        Vec3 correction = separation.scale((distance - maxDistance) / distance);
-        if (vehicle.onGround() && other.vehicle.onGround() && Math.abs(separation.y) < maxDistance) {
-            double horizontalDistance = separation.horizontalDistance();
-            double horizontalLimit = Math.sqrt(maxDistance * maxDistance - separation.y * separation.y);
-            if (horizontalDistance > SPEED_EPSILON) {
-                correction = separation.multiply(1, 0, 1)
-                        .scale((horizontalDistance - horizontalLimit) / horizontalDistance);
-            }
-        }
-        applyPositionCorrection(correction.scale(otherMass / (mass + otherMass)));
-        other.applyPositionCorrection(correction.scale(-mass / (mass + otherMass)));
+        VehicleCubeOBB cube = physicsCube();
+        Vec3 center = physicsInfo.center;
+        double x = cube.width * cube.width + 12 * center.x * center.x;
+        double y = cube.height * cube.height + 12 * center.y * center.y;
+        double z = cube.depth * cube.depth + 12 * center.z * center.z;
+        double scale = 12.0 / physicsInfo.mass;
+        return new Vec3(scale / Math.max(0.01, y + z), scale / Math.max(0.01, x + z),
+                lockZRot ? 0 : scale / Math.max(0.01, x + y));
     }
 
     /**
-     * 有限速率地将刚体方向转向目标方向。
+     * 将车体视为长方体，先计算转轴穿过重心时的转动惯量
+     * 再按实际转轴到重心的距离补上偏移带来的惯量
      */
-    public void alignDirection(Vec3 pivot, Vec3 direction, Vec3 targetDirection, double response, double maxStep) {
-        if (direction.lengthSqr() < 1.0E-4 || targetDirection.lengthSqr() < 1.0E-4) {
-            return;
-        }
-        Vec3 from = direction.normalize();
-        Vec3 to = targetDirection.normalize();
-        double angle = Math.acos(Mth.clamp(from.dot(to), -1, 1));
-        if (angle <= SPEED_EPSILON) {
-            return;
-        }
-        Quaternionf target = new Quaternionf().rotationTo(from.toVector3f(), to.toVector3f());
-        rotateAround(pivot, new Quaternionf().slerp(target, (float) Math.min(response, maxStep / angle)));
+    private float computeMomentOfInertia(Vector3f axisStart, Vector3f axisEnd, VehicleCubeOBB cube, float mass, Vector3f com) {
+        float w = (float) cube.getWidth();
+        float h = (float) cube.getHeight();
+        float d = (float) cube.getDepth();
+        float Ix = mass / 12f * (h * h + d * d);
+        float Iy = mass / 12f * (w * w + d * d);
+        float Iz = mass / 12f * (w * w + h * h);
+        Vector3f axis = new Vector3f(axisEnd).sub(axisStart).normalize();
+        float I_center = Ix * axis.x * axis.x + Iy * axis.y * axis.y + Iz * axis.z * axis.z;
+        Vector3f r = new Vector3f(com).sub(axisStart);
+        Vector3f projOnAxis = new Vector3f(axis).mul(r.dot(axis));
+        Vector3f perp = new Vector3f(r).sub(projOnAxis);
+        float distSq = perp.lengthSquared();
+        return I_center + mass * distSq;
     }
 
     /**
-     * 绕刚体上的世界坐标支点旋转，补偿实体原点偏移。
+     * 取合力产生的力矩沿转轴的分量，只返回大小，转动方向由转轴两端的顺序决定
+     * 计算式为 |(r × F) · axis|
      */
-    public void rotateAround(Vec3 pivot, Quaternionf step) {
-        Quaternionf rotation = vehicle.rotYXZ();
-        Vec3 origin = vehicle.position().add(vehicle.centerOffset);
-        Vector3f localPivot = new Quaternionf(rotation).invert().transform(pivot.subtract(origin).toVector3f());
-        float oldXRot = vehicle.getXRot();
-        float oldYRot = vehicle.getYRot();
-        float oldZRot = vehicle.getZRot();
-        if (!setRotation(new Quaternionf(step).mul(rotation))) {
-            return;
-        }
-        vehicle.afterVehicleRot(Mth.wrapDegrees(vehicle.getXRot() - oldXRot),
-                Mth.wrapDegrees(vehicle.getYRot() - oldYRot), Mth.wrapDegrees(vehicle.getZRot() - oldZRot));
-        Vec3 rotatedPivot = origin.add(new Vec3(vehicle.rotYXZ().transform(localPivot)));
-        applyPositionCorrection(pivot.subtract(rotatedPivot));
+    private float computeTorque(Vector3f axisStart, Vector3f axisEnd, Vector3f com, Vector3f netForceLocal) {
+        Vector3f r = new Vector3f(com).sub(axisStart);
+        Vector3f torqueVec = r.cross(netForceLocal);
+        Vector3f axis = new Vector3f(axisEnd).sub(axisStart).normalize();
+        return Math.abs(torqueVec.dot(axis));
     }
 
     private void centerRot(Vector3f center, Vector3f[] axes) {
@@ -1228,11 +1467,11 @@ public class PhysicsEngine {
             return;
         }
         if (localRotAxisVec != null) {
+            // 离地后把原来的转轴移到重心，沿用先前的转速
             localRotAxisStart = new Vector3f(center).sub(localRotAxisVec);
             localRotAxisEnd = new Vector3f(center).add(localRotAxisVec);
-            // 目前仅考虑重力
+            // 用重力方向判断车身向哪边转
             Vector3f g = new Vector3f(0, -1, 0);
-            // 重力方向在局部坐标系下的矢量
             float gx = g.dot(axes[0]);
             float gy = g.dot(axes[1]);
             float gz = g.dot(axes[2]);
@@ -1267,6 +1506,7 @@ public class PhysicsEngine {
         float cosTheta = perp1.dot(perp2) / (perp1.length() * perp2.length());
         cosTheta = Math.max(-1.0f, Math.min(1.0f, cosTheta));
         float angleRad = Math.acos(cosTheta);
+        // 支撑边变化后，若倾倒方向改变超过 90 度，就把转速减半
         if (angleRad > Math.PI / 2) {
             rotV *= 0.5f;
         }
@@ -1289,35 +1529,34 @@ public class PhysicsEngine {
         vehicle.setPos(pRot);
     }
 
-    /**
-     * 计算长方体绕任意空间轴（过枢轴点）的转动惯量
-     * 使用主轴转动惯量 + 平行轴定理
-     */
-    private float computeMomentOfInertia(Vector3f axisStart, Vector3f axisEnd, VehicleCubeOBB cube, float mass, Vector3f com) {
-        float w = (float) cube.getWidth();
-        float h = (float) cube.getHeight();
-        float d = (float) cube.getDepth();
-        float Ix = mass / 12f * (h * h + d * d);
-        float Iy = mass / 12f * (w * w + d * d);
-        float Iz = mass / 12f * (w * w + h * h);
-        Vector3f axis = new Vector3f(axisEnd).sub(axisStart).normalize();
-        float I_center = Ix * axis.x * axis.x + Iy * axis.y * axis.y + Iz * axis.z * axis.z;
-        Vector3f r = new Vector3f(com).sub(axisStart);
-        Vector3f projOnAxis = new Vector3f(axis).mul(r.dot(axis));
-        Vector3f perp = new Vector3f(r).sub(projOnAxis);
-        float distSq = perp.lengthSquared();
-        return I_center + mass * distSq;
+    private void checkDirection(Vector3f localRotToPoint) {
+        // 调整转轴两端的顺序，让正角速度对应车身自然倾倒的方向
+        Vector3f v1 = new Vector3f(localRotAxisStart).sub(localRotToPoint);
+        Vector3f v2 = new Vector3f(localRotAxisEnd).sub(localRotToPoint);
+        if (v1.cross(v2).dot(planeSupport) < 0) {
+            Vector3f tmp = localRotAxisEnd;
+            localRotAxisEnd = localRotAxisStart;
+            localRotAxisStart = tmp;
+        }
     }
 
     /**
-     * 计算合力绕旋转轴的力矩标量
-     * τ = (r × F) · axis
+     * 绕世界坐标中的支点转动车身，再平移实体，让支点留在原处
      */
-    private float computeTorque(Vector3f axisStart, Vector3f axisEnd, Vector3f com, Vector3f netForceLocal) {
-        Vector3f r = new Vector3f(com).sub(axisStart);
-        Vector3f torqueVec = r.cross(netForceLocal);
-        Vector3f axis = new Vector3f(axisEnd).sub(axisStart).normalize();
-        return Math.abs(torqueVec.dot(axis));
+    public void rotateAround(Vec3 pivot, Quaternionf step) {
+        Quaternionf rotation = vehicle.rotYXZ();
+        Vec3 origin = vehicle.position().add(vehicle.centerOffset);
+        Vector3f localPivot = new Quaternionf(rotation).invert().transform(pivot.subtract(origin).toVector3f());
+        float oldXRot = vehicle.getXRot();
+        float oldYRot = vehicle.getYRot();
+        float oldZRot = vehicle.getZRot();
+        if (!setRotation(new Quaternionf(step).mul(rotation))) {
+            return;
+        }
+        vehicle.afterVehicleRot(Mth.wrapDegrees(vehicle.getXRot() - oldXRot),
+                Mth.wrapDegrees(vehicle.getYRot() - oldYRot), Mth.wrapDegrees(vehicle.getZRot() - oldZRot));
+        Vec3 rotatedPivot = origin.add(new Vec3(vehicle.rotYXZ().transform(localPivot)));
+        applyPositionCorrection(pivot.subtract(rotatedPivot));
     }
 
     private Vector3f rotateAroundAxis(Vector3f point, Vector3f a, Vector3f b, float radians) {
@@ -1330,81 +1569,15 @@ public class PhysicsEngine {
 
     private Vector2f getPlaneXY(Vector3f support, Vector3f point) {
         if (support != null) {
-            // 以planeSupport为法向量的平面有planeU, planeV两轴
+            // 用给定的法线建立投影平面，后续传入空值时沿用这组坐标轴
             planeSupport = new Vector3f(support).normalize();
             Vector3f tmp = new Vector3f(1, 0, 0);
             planeU = tmp.cross(planeSupport).normalize();
             planeV = new Vector3f(planeSupport).cross(planeU).normalize();
         }
-        // 求point在平面上的投影点x, y
+        // 分别求出点在平面两条坐标轴上的投影
         Vector3f projected = new Vector3f(point).sub(new Vector3f(planeSupport).mul(point.dot(planeSupport)));
         return new Vector2f(projected.dot(planeU), projected.dot(planeV));
-    }
-
-    /**
-     * 应用位置约束，并立即刷新碰撞盒和乘员位置。
-     */
-    public void applyPositionCorrection(Vec3 movement) {
-        vehicle.setPos(vehicle.position().add(movement));
-        vehicle.updateOBBs();
-        vehicle.setBoundingBox(vehicle.makeBoundingBox());
-        vehicle.getPassengers().forEach(vehicle::positionRider);
-        vehicle.hasImpulse = true;
-    }
-
-    private List<AABB> blockCollisionBoxes(BlockPos pos) {
-        BlockState state = vehicle.level().getBlockState(pos);
-        if (!state.isSolid()) {
-            return List.of();
-        }
-        double height = isHalfBlock(state) ? 0.5 : 1;
-        return List.of(new AABB(pos.getX(), pos.getY(), pos.getZ(),
-                pos.getX() + 1, pos.getY() + height, pos.getZ() + 1));
-    }
-
-    private static double bodySupportAlignment(VehicleCubeOBB.CubePoint point, Vector3f[] axes) {
-        return switch (point.cubeFace()) {
-            case LEFT -> -axes[0].y;
-            case RIGHT -> axes[0].y;
-            case FRONT -> -axes[2].y;
-            case BACK -> axes[2].y;
-            case TOP -> -axes[1].y;
-            case BOTTOM -> axes[1].y;
-        };
-    }
-
-    private void checkDirection(Vector3f localRotToPoint) {
-        // 左手系下，拇指为rotAxisStart -> rotAxisEnd方向，四指为重力旋转方向
-        Vector3f v1 = new Vector3f(localRotAxisStart).sub(localRotToPoint);
-        Vector3f v2 = new Vector3f(localRotAxisEnd).sub(localRotToPoint);
-        if (v1.cross(v2).dot(planeSupport) < 0) {
-            Vector3f tmp = localRotAxisEnd;
-            localRotAxisEnd = localRotAxisStart;
-            localRotAxisStart = tmp;
-        }
-    }
-
-    private static float rightInLiquid(float angle, float liquidInfluence) {
-        // 大倾角快速回正，接近水平时减速；最小步长避免回正末段拖尾。
-        float rightingStep = Mth.clamp(Math.abs(Mth.wrapDegrees(angle)) * 0.2f, 1.5f, 6.0f) * liquidInfluence;
-        return Mth.approachDegrees(angle, 0, rightingStep);
-    }
-
-    public boolean isOpenSupportSurface(Vec3 position) {
-        return getBlockCollisionBoxes(new AABB(position.x - BODY_CONTACT_SLOP,
-                position.y + BODY_CONTACT_SLOP, position.z - BODY_CONTACT_SLOP,
-                position.x + BODY_CONTACT_SLOP, position.y + BODY_CONTACT_SKIN,
-                position.z + BODY_CONTACT_SLOP)).isEmpty();
-    }
-
-    public static boolean isHalfBlock(BlockState blockState) {
-        if (blockState == null) {
-            return false;
-        }
-        if (blockState.getBlock() instanceof SlabBlock) {
-            return blockState.getValue(SlabBlock.TYPE) != SlabType.DOUBLE;
-        }
-        return blockState.hasProperty(BlockStateProperties.HALF);
     }
 
     private static int buoyancySamples(float size) {
@@ -1415,22 +1588,33 @@ public class PhysicsEngine {
         return -extent + extent * 2 * (sample + 0.5f) / sampleCount;
     }
 
+    private static float rightInLiquid(float angle, float liquidInfluence) {
+        // 倾角大时快速回正，接近水平时放慢，同时保留最小转角以免迟迟无法回正
+        float rightingStep = Mth.clamp(Math.abs(Mth.wrapDegrees(angle)) * 0.2f, 1.5f, 6.0f) * liquidInfluence;
+        return Mth.approachDegrees(angle, 0, rightingStep);
+    }
+
     public VehicleCubeOBB physicsCube() {
         return vehicle.getMainCubeOBB();
     }
 
-    private Vec3 getLocalCenterOfMass() {
-        VehicleCubeOBB cube = physicsCube();
-        return cube.offset().add(new Vec3(cube.selfRot().transform(physicsInfo.center.toVector3f())));
-    }
-
-    public Vec3 getCenterOfMass() {
-        return vehicle.position().add(vehicle.centerOffset).add(new Vec3(vehicle.rotYXZ()
-                .transform(getLocalCenterOfMass().subtract(vehicle.centerOffset).toVector3f())));
+    public float getImpactSlip() {
+        return impactSlip;
     }
 
     /**
-     * 同步外部约束修改后的实体速度和物理速度。
+     * 修正车身位置后立即更新碰撞盒和乘员位置，防止两者落后一帧
+     */
+    public void applyPositionCorrection(Vec3 movement) {
+        vehicle.setPos(vehicle.position().add(movement));
+        vehicle.updateOBBs();
+        vehicle.setBoundingBox(vehicle.makeBoundingBox());
+        vehicle.getPassengers().forEach(vehicle::positionRider);
+        vehicle.hasImpulse = true;
+    }
+
+    /**
+     * 外部约束改变车速时，同时更新实体和物理引擎记录的速度
      */
     public void setVelocity(Vec3 velocity) {
         vehicle.setDeltaMovement(velocity);

@@ -91,6 +91,73 @@ public record OBB(Vector3f center, Vector3f extents, Quaternionf rotation) {
                 other.center(), axes2[0], axes2[1], axes2[2], other.extents());
     }
 
+    public record HorizontalContact(Vec3 point, Vec3 normal, double depth) {}
+
+    /**
+     * 已相交的车体沿水平最小穿透轴分离，取接触截面的中点作为冲量作用点。
+     * 上下叠放由底盘和悬挂支撑处理。
+     */
+    public Optional<HorizontalContact> horizontalContact(OBB other) {
+        Vector3f[] axes = getAxes();
+        Vector3f[] otherAxes = other.getAxes();
+        Vec3 delta = new Vec3(other.center).subtract(new Vec3(center));
+        Vec3 up = new Vec3(0, 1, 0);
+        double height = projectionRadius(up, axes);
+        double otherHeight = other.projectionRadius(up, otherAxes);
+        double depth = height + otherHeight - Math.abs(delta.y);
+        Vec3 normal = null;
+        double offset = 0;
+        Vec3[] directions = {new Vec3(axes[0]), new Vec3(axes[2]), new Vec3(otherAxes[0]), new Vec3(otherAxes[2])};
+        for (Vec3 direction : directions) {
+            Vec3 axis = direction.multiply(1, 0, 1).normalize();
+            if (axis == Vec3.ZERO) {
+                continue;
+            }
+            double radius = projectionRadius(axis, axes);
+            double distance = delta.dot(axis);
+            double overlap = radius + other.projectionRadius(axis, otherAxes) - Math.abs(distance);
+            if (overlap < depth) {
+                depth = overlap;
+                normal = distance < 0 ? axis.scale(-1) : axis;
+                offset = radius - overlap * 0.5;
+            }
+        }
+        if (normal == null || depth <= 0) {
+            return Optional.empty();
+        }
+        // 用两车的投影区间裁剪接触线，斜撞时接触点会落在车角附近。
+        Vec3 tangent = new Vec3(-normal.z, 0, normal.x);
+        Vec3 origin = normal.scale(offset);
+        double min = -projectionRadius(tangent, axes);
+        double max = -min;
+        for (Vec3 direction : directions) {
+            Vec3 axis = direction.multiply(1, 0, 1);
+            double slope = tangent.dot(axis);
+            if (Math.abs(slope) < 1.0E-6) {
+                continue;
+            }
+            double radius = projectionRadius(axis, axes);
+            double otherRadius = other.projectionRadius(axis, otherAxes);
+            double distance = delta.dot(axis);
+            double from = (Math.max(-radius, distance - otherRadius) - origin.dot(axis)) / slope;
+            double to = (Math.min(radius, distance + otherRadius) - origin.dot(axis)) / slope;
+            min = Math.max(min, Math.min(from, to));
+            max = Math.min(max, Math.max(from, to));
+        }
+        if (min > max) {
+            return Optional.empty();
+        }
+        double y = (Math.max(-height, delta.y - otherHeight) + Math.min(height, delta.y + otherHeight)) * 0.5;
+        Vec3 point = new Vec3(center).add(origin).add(tangent.scale((min + max) * 0.5)).add(0, y, 0);
+        return Optional.of(new HorizontalContact(point, normal, depth));
+    }
+
+    private double projectionRadius(Vec3 axis, Vector3f[] axes) {
+        Vector3f direction = axis.toVector3f();
+        return Math.abs(direction.dot(axes[0])) * extents.x + Math.abs(direction.dot(axes[1])) * extents.y
+                + Math.abs(direction.dot(axes[2])) * extents.z;
+    }
+
     /**
      * 判断OBB和AABB是否相撞
      */

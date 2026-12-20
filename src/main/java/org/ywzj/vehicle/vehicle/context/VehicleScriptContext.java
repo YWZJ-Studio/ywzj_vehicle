@@ -2,6 +2,7 @@ package org.ywzj.vehicle.vehicle.context;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.api.scripts.math.ScriptVec3;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -39,6 +40,14 @@ public class VehicleScriptContext<E extends AbstractVehicle> extends BaseScriptC
 
     public boolean hasSuspension() {
         return entity.hasSuspension();
+    }
+
+    public double getSuspensionOffset(String id) {
+        if (!(entity.getPartUnit(id).orElse(null) instanceof SuspensionUnit<?> suspension)) {
+            return 0;
+        }
+        var group = suspension.getStructureGroup();
+        return group == null ? 0 : Mth.lerp(getPartialTick(), group.offsetO.y, group.offset.y);
     }
 
     public int passengerCapacity() {
