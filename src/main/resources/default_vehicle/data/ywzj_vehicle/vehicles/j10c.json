@@ -235,7 +235,7 @@
             "offset": [4.8085, 1.7786, -4.599],
             "direction": [0.85, 0.45, 0.45],
             "color": [1, 0.022, 0.012],
-            "size": 0.05,
+            "size": 0,
             "lens_radius": 0.21,
             "glow_radius": 2,
             "intensity": 1.5
@@ -249,7 +249,7 @@
             "offset": [-4.8085, 1.7786, -4.599],
             "direction": [-0.85, 0.45, 0.45],
             "color": [0.018, 1, 0.055],
-            "size": 0.05,
+            "size": 0,
             "lens_radius": 0.21,
             "glow_radius": 2,
             "intensity": 1.5

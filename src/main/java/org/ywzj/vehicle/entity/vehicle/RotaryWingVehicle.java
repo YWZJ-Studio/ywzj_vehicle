@@ -253,7 +253,6 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
 
         if (hoverMode) {
             controlUnit.xRot = 0;
-            controlUnit.yRot = getYRot();
             double vy = airSpeed.y - physicsEngine.G;
             if (vy > 0.01) {
                 setCollectivePitch(Mth.clamp(getCollectivePitch() - 1f, 0f, 100f));
@@ -266,7 +265,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
         float yRotSpeedAcceleration = (float) (this.yRotSpeedAcceleration * scale);
         float zRotSpeedAcceleration = (float) (this.zRotSpeedAcceleration * scale);
         boolean manualYaw = controlUnit.leftYaw || controlUnit.rightYaw;
-        boolean yawAimControl = !manualYaw && !controlUnit.yRotKeep && scale > 0;
+        boolean yawAimControl = !hoverMode && !manualYaw && !controlUnit.yRotKeep && scale > 0;
         float localYawStep = 0;
         applyYawStability();
         float yDiff = yawAimControl ? Mth.wrapDegrees(controlUnit.yRot - this.getYRot()) : 0;
@@ -288,7 +287,8 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
                     applyYawStep(yRotSpeed);
                 }
             }
-            yRotSpeed = Math.signum(yRotSpeed) * (Math.max(0, Math.abs(yRotSpeed) - 0.1f));
+            float yawDeceleration = hoverMode && !manualYaw ? Math.max(0.1f, yRotSpeedAcceleration) : 0.1f;
+            yRotSpeed = Mth.approach(yRotSpeed, 0, yawDeceleration);
         }
 
         boolean manualPitch = controlUnit.forward || controlUnit.backward;

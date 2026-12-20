@@ -40,7 +40,8 @@ public class LightUnitData extends PartUnitData {
         return offset != null && Double.isFinite(offset.lengthSqr())
                 && direction != null && direction.lengthSqr() > 1e-6 && Double.isFinite(direction.lengthSqr())
                 && color != null && color.x >= 0 && color.x <= 1 && color.y >= 0 && color.y <= 1 && color.z >= 0 && color.z <= 1
-                && range >= 0 && range <= MAX_RANGE && size > 0 && size <= 2
+                && range >= 0 && range <= MAX_RANGE && size >= 0 && size <= 2
+                && (size > 0 || glowRadius > 0 || range > 0)
                 && lensRadius >= 0 && lensRadius <= 2 && glowRadius >= 0 && glowRadius <= 64
                 && aspect >= 0.1f && aspect <= 10
                 && intensity > 0 && intensity <= 8 && spread > 0 && spread < 80;

@@ -68,7 +68,7 @@ final class VehicleLightRenderer {
             Matrix4f lightToClip = new Matrix4f(worldToClip).mul(lamp);
             float radius = light.getSize() * 5;
             float width = radius * light.getAspect();
-            boolean lens = lightToClip.m33() > 0 && worldToClip.testSphere(
+            boolean lens = radius > 0 && lightToClip.m33() > 0 && worldToClip.testSphere(
                     position.x, position.y, position.z, Mth.sqrt(width * width + radius * radius));
             float beamWidth = 0.68f + unit.getSlope() * range;
             float beamHeight = 0.90f + unit.getSlope() * 0.53f * range;
