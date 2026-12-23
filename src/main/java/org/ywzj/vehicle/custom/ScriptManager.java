@@ -16,9 +16,7 @@ import org.ywzj.vehicle.YwzjVehicle;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.util.Collections;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 public class ScriptManager extends SimplePreparableReloadListener<Map<ResourceLocation, Script>> {
 
@@ -56,6 +54,24 @@ public class ScriptManager extends SimplePreparableReloadListener<Map<ResourceLo
 
     public Optional<Script> getScript(ResourceLocation resourcelocation) {
         return Optional.ofNullable(scripts.get(resourcelocation));
+    }
+
+    public Optional<Script> getScript(ResourceLocation id, List<ResourceLocation> scriptLibraries) {
+        Script main = scripts.get(id);
+        if (main == null || scriptLibraries == null || scriptLibraries.isEmpty()) {
+            return Optional.ofNullable(main);
+        }
+        List<Script> libraries = new ArrayList<>();
+        for (ResourceLocation libraryId : scriptLibraries) {
+            getScript(libraryId).ifPresentOrElse(libraries::add,
+                    () -> YwzjVehicle.LOGGER.warn("Script library not found: {}", libraryId));
+        }
+        return Optional.of((context, scope, thisObj) -> {
+            for (Script library : libraries) {
+                library.exec(context, scope, thisObj);
+            }
+            return main.exec(context, scope, thisObj);
+        });
     }
 
 }

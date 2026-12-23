@@ -2,6 +2,7 @@ package org.ywzj.vehicle.client.render.entity.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
+import com.maydaymemory.mae.basic.Pose;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -21,10 +22,11 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Quaternionf;
 import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
+import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
 import org.ywzj.vehicle.client.particle.BulletHoleParticle;
 import org.ywzj.vehicle.client.render.animation.VehicleAnimationInstance;
-import org.ywzj.vehicle.client.render.animation.context.EntityContext;
+import org.ywzj.vehicle.client.render.animation.context.BaseAnimationContext.RenderContext;
 import org.ywzj.vehicle.client.render.util.OBBRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
@@ -33,6 +35,7 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.DecorationUnit;
+import org.ywzj.vehicle.vehicle.part.HookUnit;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
@@ -82,7 +85,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
             super.render(vehicle, pEntityYaw, pPartialTick, pPoseStack, bufferSource, pPackedLight);
             List<BoneState> invisibleBones = applyDetachedPart(vehicle, modelInstance);
             applyVehicleRotation(vehicle, pPartialTick, pPoseStack);
-            applyAnimationPose(vehicle, pPartialTick, modelInstance, isCabinView);
+            applyAnimationPose(getAnimationInstance(vehicle, isCabinView), pPartialTick, modelInstance, modelInstance.getBindPose(), new RenderContext(pPoseStack, bufferSource, modelLight));
             // 载具
             model.renderToBuffer(modelInstance, pPoseStack, bufferSource, texture, modelLight);
             model.renderSpecialBones(modelInstance, pPoseStack, bufferSource, texture, modelLight, OverlayTexture.NO_OVERLAY, invisibleBones, vehicle == LocalVehiclePlayer.instance.vehicle);
@@ -184,17 +187,14 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
         poseStack.rotateAround(rot, (float) root.x, (float) root.y, (float) root.z);
     }
 
-    public static void applyAnimationPose(AbstractVehicle vehicle, float partialTick, BakedModelInstance modelInstance, boolean isCabinView) {
-        if (vehicle instanceof IAnimationEntity<?, ?> animationEntity) {
-            var animationInstance = animationEntity.getAnimationInstance();
-            if (animationInstance instanceof VehicleAnimationInstance<? extends EntityContext<?, ?>> vehicleAnimationInstance) {
-                if (isCabinView) {
-                    animationInstance = vehicleAnimationInstance.getCabinAnimationInstance();
-                }
-                animationInstance.getContext().setPartialTick(partialTick);
-                animationInstance.tick();
-                modelInstance.applyPose(BLENDER.blend(modelInstance.getBindPose(), animationInstance.getCurrentPose()));
-            }
+    static void applyAnimationPose(IAnimationInstance<?> instance, float partialTick, BakedModelInstance modelInstance,
+                                   Pose basePose, RenderContext renderContext) {
+        if (instance == null) {
+            return;
+        }
+        try (var ignored = instance.getContext().pushRenderContext(renderContext, partialTick)) {
+            instance.tick();
+            modelInstance.applyPose(BLENDER.blend(basePose, instance.getCurrentPose()));
         }
     }
 
@@ -208,22 +208,35 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
         if (display == null) {
             return;
         }
-        if (vehicle instanceof IAnimationEntity<?, ?> animationEntity) {
-            if (animationEntity.getAnimationInstance() instanceof VehicleAnimationInstance<? extends EntityContext<?, ?>> vehicleAnimationInstance) {
-                String partId = event.getWeapon().getWeaponUnit().getId();
-                boolean isCabinView = LocalVehiclePlayer.instance.vehicle == vehicle
-                        && LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR
-                        && display.getCabinDisplay() != null;
-                if (isCabinView) {
-                    var cabinAnimationInstance = vehicleAnimationInstance.getCabinAnimationInstance();
-                    if (cabinAnimationInstance != null) {
-                        cabinAnimationInstance.getContext().offerEvent(partId + "_fire");
-                    }
-                } else {
-                    vehicleAnimationInstance.getContext().offerEvent(partId + "_fire");
+        boolean isCabinView = LocalVehiclePlayer.instance.vehicle == vehicle
+                && LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR
+                && display.getCabinDisplay() != null;
+        var instance = getAnimationInstance(vehicle, isCabinView);
+        if (instance != null) {
+            String partId = event.getWeapon().getWeaponUnit().getId();
+            instance.getContext().offerEvent(partId + "_fire");
+        }
+    }
+
+    private static VehicleAnimationInstance<?> getAnimationInstance(AbstractVehicle vehicle, boolean isCabinView) {
+        if (vehicle instanceof IAnimationEntity<?, ?> animationEntity
+                && animationEntity.getAnimationInstance() instanceof VehicleAnimationInstance<?> instance) {
+            return isCabinView ? instance.getCabinAnimationInstance() : instance;
+        }
+        return null;
+    }
+
+    @Override
+    public Vec3 getRenderOffset(T vehicle, float partialTick) {
+        for (PartUnit<?> partUnit : vehicle.getPartUnits()) {
+            if (partUnit instanceof HookUnit hookUnit) {
+                Vec3 offset = hookUnit.getPivotRenderOffset(partialTick);
+                if (offset != Vec3.ZERO) {
+                    return offset;
                 }
             }
         }
+        return super.getRenderOffset(vehicle, partialTick);
     }
 
     @Override

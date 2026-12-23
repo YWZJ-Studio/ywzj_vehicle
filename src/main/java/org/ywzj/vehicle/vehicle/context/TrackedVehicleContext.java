@@ -2,9 +2,9 @@ package org.ywzj.vehicle.vehicle.context;
 
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
 
-public class TrackedVehicleScriptContext extends VehicleScriptContext<TrackedVehicle> {
+public class TrackedVehicleContext extends VehicleContext<TrackedVehicle> {
 
-    public TrackedVehicleScriptContext(TrackedVehicle entity) {
+    public TrackedVehicleContext(TrackedVehicle entity) {
         super(entity);
     }
 

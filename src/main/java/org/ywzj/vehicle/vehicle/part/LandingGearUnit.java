@@ -19,9 +19,12 @@ import java.util.Map;
 public class LandingGearUnit extends SwitchableUnit<LandingGearUnitData> {
 
     private boolean changing;
+    private boolean supporting;
+    private int retractionTicks;
+    private double retractionHeight;
     private final List<GearCube> gearCubes = new ArrayList<>();
 
-    private record GearCube(VehicleCubeOBB gearCubeOBB, VehicleCubeOBB.CubePoint gearCubePoint) {}
+    private record GearCube(VehicleCubeOBB.CubePoint point, float downY) {}
 
     public LandingGearUnit(int index, AbstractVehicle vehicle, LandingGearUnitData data) {
         super(index, vehicle, data);
@@ -30,24 +33,29 @@ public class LandingGearUnit extends SwitchableUnit<LandingGearUnitData> {
     @Override
     public void combineAndInit(@UnmodifiableView Map<String, PartUnit<?>> partUnitsView, AbstractVehicle vehicle) {
         super.combineAndInit(partUnitsView, vehicle);
-        double maxHeight = this.getOBBs().stream()
-                .mapToDouble(obb -> obb.extents().y * 2)
-                .max()
-                .orElse(1);
-        VehicleCubeOBB mainCubeOBB = vehicle.getMainCubeOBB();
-        mainCubeOBB.height -= maxHeight;
-        mainCubeOBB.y += maxHeight;
-        mainCubeOBB.rebuild();
-        partCubeOBBs.forEach(partCubeOBB -> {
-            Vec3 offset = partCubeOBB.offset().subtract(mainCubeOBB.offset());
-            Vector3f obbLocalPos = new Vector3f((float) offset.x, gearDownPointY(partCubeOBB), (float) offset.z);
-            VehicleCubeOBB.CubePoint cubePoint = new VehicleCubeOBB.CubePoint(mainCubeOBB, obbLocalPos, VehicleCubeOBB.CubeFace.BOTTOM);
-            gearCubes.add(new GearCube(partCubeOBB, cubePoint));
-        });
-        List<VehicleCubeOBB.CubePoint> cubePoints = gearCubes.stream().map(gearCube -> gearCube.gearCubePoint).toList();
-        mainCubeOBB.cubePoints().addAll(cubePoints);
-        mainCubeOBB.cubePointsByFace.get(VehicleCubeOBB.CubeFace.BOTTOM).addAll(cubePoints);
-        mainCubeOBB.initBottomPoint();
+        VehicleCubeOBB body = vehicle.getMainCubeOBB();
+        double top = Double.NEGATIVE_INFINITY;
+        double bottom = Double.POSITIVE_INFINITY;
+        for (VehicleCubeOBB cube : partCubeOBBs) {
+            Vec3 offset = cube.offset().subtract(body.offset());
+            float downY = (float) (offset.y - cube.height / 2 - 0.1);
+            Vector3f point = new Vector3f((float) offset.x, downY, (float) offset.z);
+            gearCubes.add(new GearCube(new VehicleCubeOBB.CubePoint(body, point, VehicleCubeOBB.CubeFace.BOTTOM), downY));
+            top = Math.max(top, cube.offset().y + cube.height / 2);
+            bottom = Math.min(bottom, cube.offset().y - cube.height / 2 - 0.1);
+        }
+        // 收起时连同下垂的轮子一起抬升
+        for (PartUnit<?> part : attPartUnits) {
+            if (part instanceof SuspensionUnit<?> suspension) {
+                double droop = Math.min(suspension.getData().getMaxDroop(),
+                        suspension.getData().getRestLength() + suspension.getData().getMaxExtension());
+                for (VehicleCubeOBB wheel : suspension.getPartCubeOBBs()) {
+                    bottom = Math.min(bottom, wheel.offset().y - wheel.height / 2 - droop);
+                }
+            }
+        }
+        retractionHeight = Math.max(0, top - bottom);
+        updateRetraction();
     }
 
     @Override
@@ -67,33 +75,51 @@ public class LandingGearUnit extends SwitchableUnit<LandingGearUnitData> {
     @Override
     public void tick() {
         super.tick();
-        if (!changing) {
-            return;
+        if (changing) {
+            retractionTicks += on ? 1 : -1;
+            changing = retractionTicks != (on ? data.getDeploymentTicks() : 0);
+            updateRetraction();
+        } else if (supporting != isDeployed()) {
+            updateRetraction();
         }
-        boolean reached = true;
-        for (GearCube gearCube : gearCubes) {
-            float targetY = gearPointY(gearCube.gearCubeOBB);
-            float step = gearCube.gearCubeOBB.obb().extents().y / 20;
-            Vector3f obbLocalPos = gearCube.gearCubePoint.obbLocalPos();
-            if (obbLocalPos.y < targetY) {
-                obbLocalPos.y = Math.min(targetY, obbLocalPos.y + step);
-            } else if (obbLocalPos.y > targetY) {
-                obbLocalPos.y = Math.max(targetY, obbLocalPos.y - step);
-            }
-            if (Math.abs(obbLocalPos.y - targetY) > 1.0E-4f) {
-                reached = false;
-            }
-        }
-        changing = !reached;
     }
 
     @Override
     public void deserializeNBT(CompoundTag nbt) {
         super.deserializeNBT(nbt);
-        for (GearCube gearCube : gearCubes) {
-            gearCube.gearCubePoint.obbLocalPos().y = gearPointY(gearCube.gearCubeOBB);
-        }
+        retractionTicks = on ? data.getDeploymentTicks() : 0;
         changing = false;
+        updateRetraction();
+        if (structureGroup != null) {
+            structureGroup.offsetO = structureGroup.offset;
+        }
+    }
+
+    private void updateRetraction() {
+        double lift = retractionHeight * (1 - level());
+        if (structureGroup != null) {
+            structureGroup.offsetO = structureGroup.offset;
+            setOffset(new Vec3(0, lift, 0));
+        }
+        // 机腹尺寸由结构模型决定，只有刚性支点随起落架移动
+        VehicleCubeOBB body = vehicle.getMainCubeOBB();
+        boolean active = retractionTicks < data.getDeploymentTicks() && !isDestroyed() && !isDetached();
+        for (GearCube gear : gearCubes) {
+            gear.point.obbLocalPos().y = (float) (gear.downY + lift);
+            if (active && !supporting) {
+                body.cubePoints().add(gear.point);
+                body.cubePointsByFace.get(VehicleCubeOBB.CubeFace.BOTTOM).add(gear.point);
+            } else if (!active && supporting) {
+                body.cubePoints().remove(gear.point);
+                body.cubePointsByFace.get(VehicleCubeOBB.CubeFace.BOTTOM).remove(gear.point);
+            }
+        }
+        supporting = active;
+        body.initBottomPoint();
+    }
+
+    public boolean isDeployed() {
+        return !on && !changing && !isDestroyed() && !isDetached();
     }
 
     public boolean update(boolean newState) {
@@ -108,24 +134,7 @@ public class LandingGearUnit extends SwitchableUnit<LandingGearUnitData> {
     }
 
     public double level() {
-        if (gearCubes.isEmpty()) {
-            return on ? 0 : 1;
-        }
-        GearCube gearCube = gearCubes.get(0);
-        double upY = gearUpPointY(gearCube.gearCubeOBB);
-        return Math.min(1, Math.max(0, (upY - gearCube.gearCubePoint.obbLocalPos().y) / gearCube.gearCubeOBB.obb().extents().y * 2));
-    }
-
-    private float gearPointY(VehicleCubeOBB cubeOBB) {
-        return on ? gearUpPointY(cubeOBB) : gearDownPointY(cubeOBB);
-    }
-
-    private float gearUpPointY(VehicleCubeOBB cubeOBB) {
-        return (float) (cubeOBB.offset().y - vehicle.getMainCubeOBB().offset().y + cubeOBB.obb().extents().y);
-    }
-
-    private float gearDownPointY(VehicleCubeOBB cubeOBB) {
-        return gearUpPointY(cubeOBB) - cubeOBB.obb().extents().y * 2 - 0.1f;
+        return 1 - (double) retractionTicks / data.getDeploymentTicks();
     }
 
     public float getDragK() {

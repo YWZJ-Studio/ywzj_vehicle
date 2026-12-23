@@ -1,11 +1,11 @@
 package org.ywzj.vehicle.client.render.animation.context;
 
 import org.ywzj.vehicle.entity.vehicle.VesselVehicle;
-import org.ywzj.vehicle.vehicle.context.VesselVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.VesselVehicleContext;
 
-public class VesselVehicleContext extends VehicleContext<VesselVehicle, VesselVehicleScriptContext> {
+public class ClientVesselVehicleContext extends ClientVehicleContext<VesselVehicle, VesselVehicleContext> {
 
-    public VesselVehicleContext(VesselVehicle vehicle) {
+    public ClientVesselVehicleContext(VesselVehicle vehicle) {
         super(vehicle, vehicle.createScriptContext());
     }
 

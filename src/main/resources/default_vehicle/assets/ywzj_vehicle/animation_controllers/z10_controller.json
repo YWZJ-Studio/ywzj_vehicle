@@ -1,5 +1,6 @@
 {
     "name": "z10_controller",
+    "script_libraries": ["ywzj_vehicle:landing_wheels"],
     "script": "ywzj_vehicle:z10",
     "parameters": {},
     "graph": {

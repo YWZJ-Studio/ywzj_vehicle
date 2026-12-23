@@ -24,6 +24,7 @@ import org.ywzj.vehicle.compat.SuperbWarfareCompat;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleHurtEntity;
+import org.ywzj.vehicle.vehicle.VehicleManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,17 +70,7 @@ public class EntityUtil {
         boolean headshot = false;
         // 获取子弹 tick 路径上所有的实体
         AABB searchBox = bulletEntity.getBoundingBox().expandTowards(bulletEntity.getDeltaMovement()).inflate(1.0);
-        Level level = bulletEntity.level();
-        List<Entity> entities = level.getEntities(bulletEntity, searchBox, PROJECTILE_TARGETS);
-        if (level instanceof ServerLevel serverLevel) {
-            for (Entity entity : serverLevel.getAllEntities()) {
-                if (entity instanceof AbstractVehicle
-                        && entity.getBoundingBox().intersects(searchBox)
-                        && !entities.contains(entity)) {
-                    entities.add(entity);
-                }
-            }
-        }
+        List<Entity> entities = VehicleManager.getEntities(bulletEntity, searchBox, PROJECTILE_TARGETS);
         double closestDistance = Double.MAX_VALUE;
         Entity owner = bulletEntity.getOwner();
         for (Entity entity : entities) {
@@ -110,7 +101,8 @@ public class EntityUtil {
     @NotNull
     public static List<BulletHitResult> findEntitiesOnPath(Projectile bulletEntity, Vec3 startVec, Vec3 endVec) {
         List<BulletHitResult> hitEntities = new ArrayList<>();
-        List<Entity> entities = bulletEntity.level().getEntities(bulletEntity, bulletEntity.getBoundingBox().expandTowards(bulletEntity.getDeltaMovement()).inflate(1.0), PROJECTILE_TARGETS);
+        AABB searchBox = bulletEntity.getBoundingBox().expandTowards(bulletEntity.getDeltaMovement()).inflate(1.0);
+        List<Entity> entities = VehicleManager.getEntities(bulletEntity, searchBox, PROJECTILE_TARGETS);
         Entity owner = bulletEntity.getOwner();
         for (Entity entity : entities) {
             if (!entity.equals(owner)) {

@@ -42,5 +42,14 @@ function updateBones(context) {
             builder.hideBone(gbu12[i])
         }
     }
+
+    // 保留悬挂父骨骼，位移由悬挂组件处理
+    builder.setTranslation("front_lander2", 0, 0, 0)
+    builder.setTranslation("strut_left", 0, 0, 0)
+    builder.setTranslation("strut_right", 0, 0, 0)
+
+    rollWheel(context, builder, "suspension_nose", "wheel", 2.875, 1)
+    rollWheel(context, builder, "suspension_left", "wheel_left", 6.25, 1)
+    rollWheel(context, builder, "suspension_right", "wheel_right", 6.25, 1)
     return builder
 }

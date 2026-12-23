@@ -1,7 +1,7 @@
 package org.ywzj.vehicle.api.scripts;
 
 import org.mozillaa.javascript.*;
-import org.ywzj.vehicle.vehicle.context.VehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.VehicleContext;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,7 +39,7 @@ public final class ScriptContextFactory extends ContextFactory {
         if (Context.getCurrentContext().getFactory() instanceof ScriptContextFactory factory
                 && factory.classShutter instanceof ScriptClassShutter shutter) {
             shutter.contextClasses.add(context.getClass().getName());
-            if (context instanceof VehicleScriptContext<?> vehicleContext) {
+            if (context instanceof VehicleContext<?> vehicleContext) {
                 shutter.contextClasses.add(vehicleContext.getEntity().getClass().getName());
             }
         }

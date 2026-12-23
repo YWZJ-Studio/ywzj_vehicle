@@ -65,8 +65,7 @@ class ValkyrienSkiesCompatImplementation {
         AABB box = AABB.ofSize(vehicle.position().add(0, 0.49, 0), 1, 1, 1);
         Vec3 movement = EntityShipCollisionUtils.INSTANCE
                 .adjustEntityMovementForShipCollisions(vehicle, vehicle.getDeltaMovement(), box, vehicle.level());
-        vehicle.setDeltaMovement(movement);
-        vehicle.physicsEngine.velocity = movement.toVector3f();
+        vehicle.physicsEngine.commitVelocity(movement);
     }
 
     protected static void collideVehicle(VehicleCollectCollisionEvent event) {

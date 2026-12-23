@@ -22,28 +22,28 @@ public interface AnimationContextFactory<E extends Entity, CTX extends EntityCon
     /**
      * Factory for vehicle contexts
      */
-    static <E extends AbstractVehicle> AnimationContextFactory<E, VehicleContext<E, ?>> vehicle() {
-        return vehicle -> new VehicleContext<>(vehicle, vehicle.createScriptContext());
+    static <E extends AbstractVehicle> AnimationContextFactory<E, ClientVehicleContext<E, ?>> vehicle() {
+        return vehicle -> new ClientVehicleContext<>(vehicle, vehicle.createScriptContext());
     }
 
-    static AnimationContextFactory<WheeledVehicle, WheeledVehicleContext> wheeledVehicle() {
-        return WheeledVehicleContext::new;
+    static AnimationContextFactory<WheeledVehicle, ClientWheeledVehicleContext> wheeledVehicle() {
+        return ClientWheeledVehicleContext::new;
     }
 
-    static AnimationContextFactory<TrackedVehicle, TrackedVehicleContext> trackedVehicle() {
-        return TrackedVehicleContext::new;
+    static AnimationContextFactory<TrackedVehicle, ClientTrackedVehicleContext> trackedVehicle() {
+        return ClientTrackedVehicleContext::new;
     }
 
-    static AnimationContextFactory<VesselVehicle, VesselVehicleContext> vesselVehicle() {
-        return VesselVehicleContext::new;
+    static AnimationContextFactory<VesselVehicle, ClientVesselVehicleContext> vesselVehicle() {
+        return ClientVesselVehicleContext::new;
     }
 
-    static AnimationContextFactory<RotaryWingVehicle, RotaryWingVehicleContext> rotaryWingVehicle() {
-        return RotaryWingVehicleContext::new;
+    static AnimationContextFactory<RotaryWingVehicle, ClientRotaryWingVehicleContext> rotaryWingVehicle() {
+        return ClientRotaryWingVehicleContext::new;
     }
 
-    static AnimationContextFactory<FixedWingVehicle, FixedWingVehicleContext> fixedWingVehicle() {
-        return FixedWingVehicleContext::new;
+    static AnimationContextFactory<FixedWingVehicle, ClientFixedWingVehicleContext> fixedWingVehicle() {
+        return ClientFixedWingVehicleContext::new;
     }
 
     /**

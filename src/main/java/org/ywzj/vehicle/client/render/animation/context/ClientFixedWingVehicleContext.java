@@ -1,12 +1,12 @@
 package org.ywzj.vehicle.client.render.animation.context;
 
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
-import org.ywzj.vehicle.vehicle.context.FixedWingVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.FixedWingVehicleContext;
 import org.ywzj.vehicle.vehicle.part.AfterburnerUnit;
 
-public class FixedWingVehicleContext extends VehicleContext<FixedWingVehicle, FixedWingVehicleScriptContext> {
+public class ClientFixedWingVehicleContext extends ClientVehicleContext<FixedWingVehicle, FixedWingVehicleContext> {
 
-    public FixedWingVehicleContext(FixedWingVehicle vehicle) {
+    public ClientFixedWingVehicleContext(FixedWingVehicle vehicle) {
         super(vehicle, vehicle.createScriptContext());
     }
 

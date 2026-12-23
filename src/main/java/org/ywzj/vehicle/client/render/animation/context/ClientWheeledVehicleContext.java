@@ -1,17 +1,17 @@
 package org.ywzj.vehicle.client.render.animation.context;
 
 import org.ywzj.vehicle.entity.vehicle.WheeledVehicle;
-import org.ywzj.vehicle.vehicle.context.WheeledVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.WheeledVehicleContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 
-public class WheeledVehicleContext extends VehicleContext<WheeledVehicle, WheeledVehicleScriptContext> {
+public class ClientWheeledVehicleContext extends ClientVehicleContext<WheeledVehicle, WheeledVehicleContext> {
 
     private static final float AIRBORNE_WHEEL_DAMPING = 2f;
     private float wheelRollingSpeed = 0f;
     private float wheelRotation = 0f;
     private float steeringAngle = 0f;
 
-    public WheeledVehicleContext(WheeledVehicle vehicle) {
+    public ClientWheeledVehicleContext(WheeledVehicle vehicle) {
         super(vehicle, vehicle.createScriptContext());
     }
 

@@ -37,7 +37,7 @@
         "engine_particle_offsets": [[1.6, 3, 2]]
     },
     "structure_model": "ywzj_vehicle:vehicle/dump_truck",
-    "scripts": ["ywzj_vehicle:brake_lights", "ywzj_vehicle:reverse_lights"],
+    "scripts": ["ywzj_vehicle:brake_lights", "ywzj_vehicle:reverse_lights", "ywzj_vehicle:air_brake"],
     "parts": [
         {
             "id": "driver_seat",

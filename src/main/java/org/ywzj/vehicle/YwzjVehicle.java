@@ -37,6 +37,7 @@ public class YwzjVehicle {
         AllItems.register(modEventBus);
         AllEntities.register(modEventBus);
         AllBlockEntities.register(modEventBus);
+        AllMenus.register(modEventBus);
         AllFluids.register(modEventBus);
         AllSounds.register(modEventBus);
         AllPartUnitType.register(modEventBus);

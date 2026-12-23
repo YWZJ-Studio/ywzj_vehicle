@@ -16,19 +16,19 @@ import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
-import org.ywzj.vehicle.client.render.animation.context.WheeledVehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientWheeledVehicleContext;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.WheeledVehicleDisplay;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
-import org.ywzj.vehicle.vehicle.context.WheeledVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.WheeledVehicleContext;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
 import java.util.List;
 
-public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<WheeledVehicle, WheeledVehicleContext> {
+public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<WheeledVehicle, ClientWheeledVehicleContext> {
 
     public static final EntityDataAccessor<Float> FORWARD_SPEED = SynchedEntityData.defineId(WheeledVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> TURN_ANGLE = SynchedEntityData.defineId(WheeledVehicle.class, EntityDataSerializers.FLOAT);
@@ -50,19 +50,19 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     private VehicleSound engineIdleSoundInstance;
     private VehicleSound engineRunSoundInstance;
     private VehicleSound tireSquealSoundInstance;
-    private IAnimationInstance<WheeledVehicleContext> animationInstance;
+    private IAnimationInstance<ClientWheeledVehicleContext> animationInstance;
 
     public WheeledVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
     }
 
     @Override
-    public WheeledVehicleScriptContext createScriptContext() {
-        return new WheeledVehicleScriptContext(this);
+    public WheeledVehicleContext createScriptContext() {
+        return new WheeledVehicleContext(this);
     }
 
     @Override
-    public IAnimationInstance<WheeledVehicleContext> getAnimationInstance() {
+    public IAnimationInstance<ClientWheeledVehicleContext> getAnimationInstance() {
         return animationInstance;
     }
 
@@ -352,8 +352,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         if (hasPower()) {
             double velocity = Math.abs(entityData.get(FORWARD_SPEED));
             if (engineParticleTick > (maxSpeedForward * 0.5 - velocity) / maxSpeedForward * 10) {
-                ParticleUtil.spawnEngineSmoke(level(), energyInfo.engineParticleOffsets, position(), new Vec3(xo, yo, zo),
-                        pos -> relativeRotPos(pos, false), getLookAngle().normalize().scale(-0.1),
+                ParticleUtil.spawnEngineSmoke(this, getLookAngle().normalize().scale(-0.1),
                         (int) Math.ceil(velocity / 16 + 1), 10, 0.2f, 0.3f);
                 engineParticleTick = 0;
             } else {

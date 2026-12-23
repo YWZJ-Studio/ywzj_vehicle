@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="aui-preload" content="true">
+    <meta name="aui-font-mode" content="web">
+    <meta name="aui-viewport" content="mode=browser, width=1280">
+    <link rel="stylesheet" href="/apricityui/theme/ore/ore.css">
+    <link rel="stylesheet" href="screen-common.css">
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        body.ore-theme.cargo-screen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.35);
+        }
+
+        .cargo-screen .panel {
+            width: 440px;
+            max-height: 96%;
+            display: flex;
+            flex-direction: column;
+            color: var(--ore-ink);
+            background: #414244;
+        }
+
+        .cargo-screen .navbar {
+            padding: 6px 12px;
+            flex: 0 0 auto;
+            background: #323335;
+            border-bottom: 2px solid #242526;
+            box-shadow: inset 0 2px #515254;
+        }
+
+        #vehicle-name {
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            color: var(--ore-ink);
+            font-size: 21px;
+        }
+
+        .cargo-screen #close-button:not(:hover):not(:active) {
+            background: #55575a;
+            box-shadow: inset 0 -3px #37383a, inset 0 2px #737578;
+        }
+
+        .cargo-screen .toolbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 394px;
+            margin: 9px 14px;
+            flex: 0 0 auto;
+        }
+
+        .cargo-screen .form-input {
+            min-width: 0;
+            min-height: 32px;
+            padding: 5px 8px;
+            border-width: 2px;
+            font-size: 15px;
+            flex: 1 1 auto;
+        }
+
+        #cargo-count {
+            flex: 0 0 auto;
+            white-space: nowrap;
+            color: #e0e1e3;
+            font-size: 15px;
+        }
+
+        #cargo-viewport {
+            min-height: 42px;
+            margin: 0 6px 0 14px;
+            overflow-x: hidden;
+            overflow-y: auto;
+            flex: 0 1 auto;
+        }
+
+        .cargo-screen container {
+            display: grid;
+            grid-template-columns: repeat(9, 42px);
+            grid-auto-rows: 42px;
+            gap: 2px;
+            width: 394px;
+        }
+
+        .cargo-screen slot {
+            --aui-slot-icon-scale: 2;
+            width: 42px;
+            height: 42px;
+            background-image: none;
+            background-color: #77787a;
+            box-shadow: inset 2px 2px #4d4e50, inset -2px -2px #b2b3b5;
+        }
+
+        .cargo-screen slot > item {
+            left: 3px;
+            top: 3px;
+            width: 36px;
+            height: 36px;
+        }
+
+        .cargo-screen .empty-state {
+            padding: 12px 0;
+            font-size: 15px;
+            color: var(--ore-ink-muted);
+            text-align: center;
+        }
+
+        .cargo-screen .inventory {
+            flex: 0 0 auto;
+            margin-top: 10px;
+            padding: 0 14px 14px;
+            background: #323335;
+        }
+
+        .inventory-label {
+            padding: 7px 0;
+            font-size: 15px;
+        }
+
+        #player {
+            gap: 2px;
+            grid-template-columns: repeat(9, 42px);
+            grid-template-rows: 42px 42px 48px 42px;
+        }
+    </style>
+</head>
+<body class="ore-theme cargo-screen">
+    <main class="panel">
+        <nav class="navbar">
+            <span id="vehicle-name"></span>
+            <button id="close-button" class="button button-danger" type="button" aria-label="Close">X</button>
+        </nav>
+        <div class="toolbar">
+            <input id="cargo-search" class="form-input" type="text">
+            <span id="cargo-count"></span>
+        </div>
+        <div id="cargo-viewport">
+            <container id="cargo" bind="entity" primary="true"></container>
+            <div id="cargo-empty" class="empty-state hidden">
+                <translation>screen.vehicle_container.empty</translation>
+            </div>
+        </div>
+        <section class="inventory">
+            <div class="inventory-label"><translation>container.inventory</translation></div>
+            <container id="player" bind="player">
+                <slot index="9" repeat="27"><item>minecraft:air</item></slot>
+                <slot index="0" repeat="9"><item>minecraft:air</item></slot>
+            </container>
+        </section>
+    </main>
+</body>
+</html>

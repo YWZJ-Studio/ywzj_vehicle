@@ -1,11 +1,11 @@
 package org.ywzj.vehicle.vehicle.context;
 
 import net.minecraft.util.Mth;
-import org.ywzj.vehicle.entity.vehicle.VesselVehicle;
+import org.ywzj.vehicle.entity.vehicle.WheeledVehicle;
 
-public class VesselVehicleScriptContext extends VehicleScriptContext<VesselVehicle> {
+public class WheeledVehicleContext extends VehicleContext<WheeledVehicle> {
 
-    public VesselVehicleScriptContext(VesselVehicle entity) {
+    public WheeledVehicleContext(WheeledVehicle entity) {
         super(entity);
     }
 

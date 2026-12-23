@@ -6,10 +6,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -20,6 +20,7 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.client.render.item.VehicleSpawnItemRenderer;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
+import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.util.VectorUtil;
 
 import java.util.Optional;
@@ -27,7 +28,7 @@ import java.util.function.Consumer;
 
 import static org.ywzj.vehicle.api.entity.ICustomVehicle.TAG_VEHICLE_ID;
 
-public class VehicleSpawnItem extends Item {
+public class VehicleSpawnItem extends VehicleItem {
 
     public VehicleSpawnItem(Properties pProperties) {
         super(pProperties);
@@ -61,17 +62,33 @@ public class VehicleSpawnItem extends Item {
     }
 
     @Override
+    public InteractionResult interactEntity(ItemStack itemStack, Player player, Entity target, InteractionHand hand) {
+        if (!(target instanceof AbstractVehicle)) {
+            return InteractionResult.PASS;
+        }
+        return use(player.level(), player, itemStack, target).getResult();
+    }
+
+    @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        ItemStack itemStack = player.getItemInHand(hand);
+        return use(level, player, player.getItemInHand(hand), null);
+    }
+
+    private InteractionResultHolder<ItemStack> use(Level level, Player player, ItemStack itemStack, Entity target) {
         if (level.isClientSide()) {
             return InteractionResultHolder.sidedSuccess(itemStack, true);
         }
-        HitResult blockHitResult = getPlayerPOVHitResult(level, player, ClipContext.Fluid.ANY);
-        if (blockHitResult.getType() != HitResult.Type.BLOCK) {
-            return InteractionResultHolder.pass(itemStack);
+        HitResult hitResult = getPlayerPOVHitResult(level, player, ClipContext.Fluid.ANY);
+        EntityHitResult entityHitResult = VectorUtil.hitEntity(player, player.getEyePosition(), hitResult.getLocation());
+        if (target != null && (entityHitResult == null || entityHitResult.getEntity() != target)) {
+            return InteractionResultHolder.fail(itemStack);
         }
-        EntityHitResult entityHitResult = VectorUtil.hitEntity(player, player.getEyePosition(), blockHitResult.getLocation());
         if (entityHitResult != null) {
+            if (!(entityHitResult.getEntity() instanceof AbstractVehicle)) {
+                return InteractionResultHolder.pass(itemStack);
+            }
+            hitResult = entityHitResult;
+        } else if (hitResult.getType() != HitResult.Type.BLOCK) {
             return InteractionResultHolder.pass(itemStack);
         }
         CompoundTag tag = itemStack.getTag();
@@ -81,7 +98,7 @@ public class VehicleSpawnItem extends Item {
         ResourceLocation vehicleId = YwzjVehicle.resourceLocation(tag.getString(TAG_VEHICLE_ID));
         Optional<BaseVehicleData> vehicleDataOptional = CommonAssetsManager.vehicleDataManager().getVehicleData(vehicleId);
         if (vehicleDataOptional.isPresent()) {
-            Entity vehicle = vehicleDataOptional.get().construct(level, blockHitResult.getLocation(), 0, player.getYRot());
+            Entity vehicle = vehicleDataOptional.get().construct(level, hitResult.getLocation(), 0, player.getYRot());
             if (level.addFreshEntity(vehicle)) {
                 itemStack.shrink(1);
                 return InteractionResultHolder.sidedSuccess(itemStack, false);

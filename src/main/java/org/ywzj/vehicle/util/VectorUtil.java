@@ -20,6 +20,7 @@ import org.ywzj.vehicle.api.entity.OBBEntity;
 import org.ywzj.vehicle.api.entity.SightObstruction;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.vehicle.VehicleManager;
 import org.ywzj.vehicle.vehicle.part.DecorationUnit;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.structure.OBB;
@@ -92,7 +93,6 @@ public class VectorUtil {
     public static EntityHitResult hitEntity(Entity shooter, Vec3 start, Vec3 end) {
         Vec3 direction = end.subtract(start);
         AABB aabb = shooter.getBoundingBox().expandTowards(direction).inflate(1.0);
-        Level level = shooter.level();
         Predicate<Entity> filter = entity ->
                 (entity.isPickable() || entity instanceof SightObstruction || entity instanceof TargetObstruction)
                         && !entity.isSpectator()
@@ -100,36 +100,28 @@ public class VectorUtil {
                         && entity != shooter.getVehicle()
                         && !(shooter.getVehicle() != null && shooter.getVehicle() == entity.getVehicle())
                         && !shooter.getPassengers().contains(entity);
-        double d0 = Double.MAX_VALUE;
-        Entity entity = null;
-        for (Entity hitEntity : level.getEntities(shooter, aabb, filter)) {
-            AABB boundingBox = hitEntity.getBoundingBox().inflate(0.3);
-            Vec3 hitPosition = null;
-            if (boundingBox.contains(start)) {
-                hitPosition = start;
+        double closestDistance = Double.MAX_VALUE;
+        EntityHitResult closest = null;
+        for (Entity hitEntity : VehicleManager.getEntities(shooter, aabb, filter)) {
+            Vec3 hitPosition;
+            if (hitEntity instanceof OBBEntity) {
+                hitPosition = closestHitObbPosition(hitEntity, start, end);
             } else {
-                Optional<Vec3> optional = boundingBox.clip(start, end);
-                if (optional.isPresent()) {
-                    hitPosition = optional.get();
-                }
+                AABB boundingBox = hitEntity.getBoundingBox().inflate(0.3);
+                hitPosition = boundingBox.contains(start) ? start : boundingBox.clip(start, end).orElse(null);
             }
-            if (hitPosition != null) {
-                double d1 = start.distanceToSqr(hitPosition);
-                if (d1 < d0) {
-                    entity = hitEntity;
-                    d0 = d1;
-                }
+            if (hitPosition == null) {
+                continue;
+            }
+            double distance = start.distanceToSqr(hitPosition);
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closest = hitEntity instanceof OBBEntity
+                        ? new EntityHitResult(hitEntity, hitPosition)
+                        : new EntityHitResult(hitEntity instanceof PartEntity<?> part ? part.getParent() : hitEntity);
             }
         }
-        if (entity instanceof OBBEntity) {
-            EntityHitResult result = null;
-            Vec3 closestHitPos = VectorUtil.closestHitObbPosition(entity, start, end);
-            if (closestHitPos != null) {
-                result = new EntityHitResult(entity, closestHitPos);
-            }
-            return result;
-        }
-        return entity == null ? null : new EntityHitResult(entity instanceof PartEntity<?> partEntity ? partEntity.getParent() : entity);
+        return closest;
     }
 
     public static Pair<Entity, Vec3> hitObbPosition(Entity shooter, Vec3 start, Vec3 end) {

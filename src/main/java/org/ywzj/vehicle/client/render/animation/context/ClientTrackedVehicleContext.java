@@ -2,13 +2,13 @@ package org.ywzj.vehicle.client.render.animation.context;
 
 import org.ywzj.vehicle.client.render.animation.util.PoseHelper;
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
-import org.ywzj.vehicle.vehicle.context.TrackedVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.TrackedVehicleContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 import org.ywzj.vehicle.vehicle.part.TrackUnit;
 
 import java.util.OptionalDouble;
 
-public class TrackedVehicleContext extends VehicleContext<TrackedVehicle, TrackedVehicleScriptContext> {
+public class ClientTrackedVehicleContext extends ClientVehicleContext<TrackedVehicle, TrackedVehicleContext> {
 
     private static final float AIRBORNE_TRACK_DAMPING = 2f;
     private float rollingForwardSpeed;
@@ -21,7 +21,7 @@ public class TrackedVehicleContext extends VehicleContext<TrackedVehicle, Tracke
     private float leftTrackDisplacement;
     private float rightTrackDisplacement;
 
-    public TrackedVehicleContext(TrackedVehicle vehicle) {
+    public ClientTrackedVehicleContext(TrackedVehicle vehicle) {
         super(vehicle, vehicle.createScriptContext());
     }
 

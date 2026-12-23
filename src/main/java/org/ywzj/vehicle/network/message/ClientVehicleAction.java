@@ -3,7 +3,9 @@ package org.ywzj.vehicle.network.message;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkEvent;
@@ -19,9 +21,11 @@ import java.util.function.Supplier;
 public class ClientVehicleAction {
 
     public int vehicleEntityId;
+    public boolean openInventory;
     public boolean leaveVehicle;
     public int gearShift;
     public boolean toggleEngine;
+    public Boolean hornOn;
     public String lightGroup;
     public boolean toggleLandingGear;
     public boolean toggleAirbrake;
@@ -45,6 +49,10 @@ public class ClientVehicleAction {
     public static ClientVehicleAction decode(FriendlyByteBuf buf) {
         ClientVehicleAction control = new ClientVehicleAction();
         control.vehicleEntityId = buf.readInt();
+        control.openInventory = buf.readBoolean();
+        if (control.openInventory) {
+            return control;
+        }
         control.leaveVehicle = buf.readBoolean();
         if (control.leaveVehicle) {
             return control;
@@ -55,6 +63,10 @@ public class ClientVehicleAction {
         }
         control.toggleEngine = buf.readBoolean();
         if (control.toggleEngine) {
+            return control;
+        }
+        if (buf.readBoolean()) {
+            control.hornOn = buf.readBoolean();
             return control;
         }
         if (buf.readBoolean()) {
@@ -111,6 +123,10 @@ public class ClientVehicleAction {
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeInt(vehicleEntityId);
+        buf.writeBoolean(openInventory);
+        if (openInventory) {
+            return;
+        }
         buf.writeBoolean(leaveVehicle);
         if (leaveVehicle) {
             return;
@@ -121,6 +137,11 @@ public class ClientVehicleAction {
         }
         buf.writeBoolean(toggleEngine);
         if (toggleEngine) {
+            return;
+        }
+        buf.writeBoolean(hornOn != null);
+        if (hornOn != null) {
+            buf.writeBoolean(hornOn);
             return;
         }
         buf.writeBoolean(lightGroup != null);
@@ -188,6 +209,14 @@ public class ClientVehicleAction {
             if (player == null) {
                 return;
             }
+            if (message.openInventory) {
+                if (!player.isPassenger() && !player.isSpectator()
+                        && ProjectileUtil.getHitResultOnViewVector(player, Entity::isPickable, player.getEntityReach()) instanceof EntityHitResult hit
+                        && hit.getEntity() instanceof AbstractVehicle vehicle) {
+                    vehicle.openCustomInventoryScreen(player);
+                }
+                return;
+            }
             Level level = player.level();
             Entity entity = level.getEntity(message.vehicleEntityId);
             if (!(entity instanceof AbstractVehicle vehicle)) {
@@ -205,7 +234,7 @@ public class ClientVehicleAction {
                     }
                     switchableUnit.setOn(!switchableUnit.isOn());
                 }
-            } else if (message.leaveVehicle || message.toggleEngine || message.lightGroup != null || message.toggleLandingGear
+            } else if (message.leaveVehicle || message.toggleEngine || message.hornOn != null || message.lightGroup != null || message.toggleLandingGear
                     || message.toggleAirbrake || message.toggleHoverMode || message.toggleAerobaticSmoke || message.lockEntity) {
                 vehicle.onClientVehicleAction(message, player);
             } else if (message.partUnitIndex < vehicle.getPartUnits().size()) {

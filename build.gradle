@@ -149,10 +149,10 @@ dependencies {
         exclude group: 'org.joml', module: 'joml'
     }
     // apricityui
-    jarJar(modImplementation 'com.sighs:ApricityUI-forge-1.20.1:1.3.0') {
+    jarJar(modImplementation 'com.sighs:ApricityUI-forge-1.20.1:1.3.3') {
         version {
-            strictly '[1.3.0,)'
-            prefer '1.3.0'
+            strictly '[1.3.3,)'
+            prefer '1.3.3'
         }
     }
     // mixinextras

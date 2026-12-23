@@ -264,7 +264,7 @@ public record OBB(Vector3f center, Vector3f extents, Quaternionf rotation) {
 
         for (int i = 0; i < 3; i++) {
             float distance = dist.dot(axes[i]);
-            distance = Math.clamp(distance, -extents[i], extents[i]);
+            distance = Math.clamp(-extents[i], extents[i], distance);
 
             nearP.x += distance * axes[i].x;
             nearP.y += distance * axes[i].y;

@@ -60,9 +60,9 @@ public class VehicleDebugOverlay implements IGuiOverlay {
             VehicleHudText.drawString(guiGraphics, "-- vehicle --", COL1_X, y, Color.GRAY); y += LINE_H;
             VehicleHudText.drawString(guiGraphics, "vehicleId: " + vehicle.getVehicleId(), COL1_X, y, Color.WHITE); y += LINE_H;
             VehicleHudText.drawString(guiGraphics, "displayId: " + vehicle.getDisplayId(), COL1_X, y, Color.WHITE); y += LINE_H;
-            Vec3 vel = new Vec3(vehicle.physicsEngine.velocity);
+            Vec3 vel = vehicle.getDeltaMovement();
             VehicleHudText.drawString(guiGraphics, "velocity: " + String.format("%.2f, %.2f, %.2f", vel.x, vel.y, vel.z), COL1_X, y, Color.WHITE); y += LINE_H;
-            VehicleHudText.drawString(guiGraphics, "speed: " + String.format("%.2f", vehicle.physicsEngine.velocity.length()), COL1_X, y, Color.WHITE); y += LINE_H;
+            VehicleHudText.drawString(guiGraphics, "speed: " + String.format("%.2f", vel.length()), COL1_X, y, Color.WHITE); y += LINE_H;
             VehicleHudText.drawString(guiGraphics, "xRot: " + String.format("%.2f", vehicle.getXRot()) + "  yRot: " + String.format("%.2f", vehicle.getYRot()) + "  zRot: " + String.format("%.2f", vehicle.getZRot()), COL1_X, y, Color.WHITE); y += LINE_H;
             VehicleHudText.drawString(guiGraphics, "engineSpeed: " + String.format("%.2f", vehicle.getEngineSpeed()), COL1_X, y, Color.WHITE); y += LINE_H;
             VehicleHudText.drawString(guiGraphics, "power: " + String.format("%.2f", vehicle.getPower()), COL1_X, y, Color.WHITE); y += LINE_H;

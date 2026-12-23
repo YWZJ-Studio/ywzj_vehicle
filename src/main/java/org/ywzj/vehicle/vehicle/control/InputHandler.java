@@ -129,10 +129,12 @@ public class InputHandler {
                                         && ("smoke".equals(grenade.getData().getGrenade())))
                                 .forEach(AbstractVehicleWeapon::doClientShoot);
                     }
-                } else if (matchesKey(TOGGLE_SEEKER, key, scanCode)) {
-                    if (weaponUnit != null) {
-                        weaponUnit.toggleSeeker(null);
-                    }
+                } else if (matchesKey(TOGGLE_SEEKER, key, scanCode) && weaponUnit != null
+                        && weaponUnit.getCurrentWeapon().filter(AbstractVehicleWeapon::withSeeker).isPresent()) {
+                    weaponUnit.toggleSeeker(null);
+                } else if (matchesKey(HORN, key, scanCode) && vehicle.getDriver() == player
+                        && !vehicle.isDestroyed() && vehicle.getHornSound() != null) {
+                    sendHorn(vehicle, true);
                 } else if (matchesKey(TOGGLE_THERMAL_IMAGING, key, scanCode)) {
                     if (weaponUnit != null && weaponUnit.withThermalImager()
                             && instance.viewType == LocalVehiclePlayer.ViewType.SCOPE) {
@@ -152,7 +154,11 @@ public class InputHandler {
                     }
                 }
             } else {
-                if (matchesKey(OPEN_PARACHUTE, key, scanCode) && ParachutePackItem.canOpen(player)) {
+                if (matchesKey(OPEN_INVENTORY, key, scanCode) && !player.isPassenger()) {
+                    ClientVehicleAction inventory = new ClientVehicleAction();
+                    inventory.openInventory = true;
+                    Channel.CHANNEL.sendToServer(inventory);
+                } else if (matchesKey(OPEN_PARACHUTE, key, scanCode) && ParachutePackItem.canOpen(player)) {
                     Channel.CHANNEL.sendToServer(new ClientOpenParachute());
                 }
             }
@@ -162,6 +168,9 @@ public class InputHandler {
                     instance.playerLerpXRot = playerXRotO;
                     instance.playerLerpYRot = playerYRotO;
                     instance.playerLerpSteps = 8;
+                }
+                if (matchesKey(HORN, key, scanCode) && instance.vehicle.getDriver() == player) {
+                    sendHorn(instance.vehicle, false);
                 }
             }
         }
@@ -193,6 +202,11 @@ public class InputHandler {
         if (event.phase != TickEvent.Phase.START) return;
         var mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
+        if (player != null && (mc.screen != null || !mc.isWindowActive() || player.isSpectator())
+                && player.getVehicle() instanceof AbstractVehicle vehicle && vehicle.getDriver() == player && vehicle.isHornOn()) {
+            vehicle.setHornOn(false);
+            sendHorn(vehicle, false);
+        }
         if (player == null || player.isSpectator() || mc.gameMode == null || mc.screen != null) {
             return;
         }
@@ -292,7 +306,7 @@ public class InputHandler {
         }
         if (mc.screen == null && player.isShiftKeyDown() && event.getScrollDelta() != 0
                 && LocalVehiclePlayer.instance.lookAtPartUnit instanceof HookUnit hook
-                && hook.isConnected() && hook.canInteract(player)) {
+                && hook.hasConnection() && hook.canInteract(player)) {
             Channel.CHANNEL.sendToServer(new ClientHookAdjustLength(hook.getVehicle().getId(), hook.getIndex(), event.getScrollDelta() < 0));
             event.setCanceled(true);
             return;
@@ -371,6 +385,13 @@ public class InputHandler {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
         action.toggleEngine = true;
+        Channel.CHANNEL.sendToServer(action);
+    }
+
+    private static void sendHorn(AbstractVehicle vehicle, boolean on) {
+        ClientVehicleAction action = new ClientVehicleAction();
+        action.vehicleEntityId = vehicle.getId();
+        action.hornOn = on;
         Channel.CHANNEL.sendToServer(action);
     }
 

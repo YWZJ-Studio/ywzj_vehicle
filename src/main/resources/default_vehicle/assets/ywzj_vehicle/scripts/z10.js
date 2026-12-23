@@ -18,5 +18,14 @@ function updateBones(context) {
             builder.hideBone(missiles[i])
         }
     }
+
+    // 保留悬挂父骨骼，位移由悬挂组件处理
+    builder.setTranslation("strut_left", 0, 0, 0)
+    builder.setTranslation("strut_right", 0, 0, 0)
+    builder.setTranslation("strut_tail", 0, 0, 0)
+
+    rollWheel(context, builder, "suspension_left", "wheel_left", 5.006, 1)
+    rollWheel(context, builder, "suspension_right", "wheel_right", 5.006, 1)
+    rollWheel(context, builder, "suspension_tail", "wheel_tail", 3.129, 1)
     return builder
 }

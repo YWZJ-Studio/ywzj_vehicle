@@ -33,6 +33,7 @@
         "engine_particle_offsets": [[0.3234375, 1.9875, -2.7796875]]
     },
     "structure_model": "ywzj_vehicle:vehicle/lav150",
+    "scripts": ["ywzj_vehicle:air_brake"],
     "parts": [
         {
             "id": "turret",

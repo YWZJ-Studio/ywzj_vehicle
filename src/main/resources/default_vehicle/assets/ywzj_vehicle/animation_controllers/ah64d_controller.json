@@ -1,5 +1,6 @@
 {
     "name": "ah64d_controller",
+    "script_libraries": ["ywzj_vehicle:landing_wheels"],
     "script": "ywzj_vehicle:ah64d",
     "parameters": {},
     "graph": {

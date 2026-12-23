@@ -1,5 +1,6 @@
 {
     "name": "rafale_controller",
+    "script_libraries": ["ywzj_vehicle:landing_wheels"],
     "script": "ywzj_vehicle:rafale",
     "parameters": {},
     "switchable_animations": {

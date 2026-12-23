@@ -41,12 +41,13 @@ import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.network.PacketDistributor;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllDamageTypes;
+import org.ywzj.vehicle.all.AllParticleTypes;
 import org.ywzj.vehicle.client.handler.FirstPersonHandler;
+import org.ywzj.vehicle.client.particle.ExplosionParticle;
 import org.ywzj.vehicle.client.shader.light.DynamicLightManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleExplosion;
-import org.ywzj.vehicle.particle.SmokeCloudOption;
 import org.ywzj.vehicle.vehicle.structure.OBB;
 
 import java.util.*;
@@ -443,62 +444,48 @@ public class VehicleExplosion {
         double z = serverVehicleExplosion.z();
         float radius = serverVehicleExplosion.radius();
 
+        Vec3 position = new Vec3(x, y, z);
+        DynamicLightManager.explosionFlash(position, radius);
+        if (radius > 1) {
+            spawnFireball(level, x, y, z, radius);
+            FirstPersonHandler.addExplosionShake(position, radius);
+        }
         if (radius <= 2) {
-            smallExplosionEffect(level, player, x, y, z);
+            level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0f, 1.0f);
         } else if (radius <= 8) {
-            mediumExplosionEffect(level, player, x, y, z);
+            level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 4.0f, 0.7f);
         } else if (radius <= 32) {
             largeExplosionEffect(level, player, x, y, z, radius);
         } else {
             nuclearExplosionEffect(level, player, x, y, z, radius);
         }
 
-        Vec3 position = new Vec3(x, y, z);
-        DynamicLightManager.explosionFlash(position, radius);
-        FirstPersonHandler.addExplosionShake(position, radius);
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private static void smallExplosionEffect(Level level, Player player, double x, double y, double z) {
-        level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0f, 1.0f);
-        addParticles(level, ParticleTypes.EXPLOSION, x, y, z, 2, 0, 0.02, 0, 0);
-        addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y, z, 2, 0.1, 0.1, 0.1, 0.02);
-        addParticles(level, ParticleTypes.LARGE_SMOKE, x, y, z, 1, 0.2, 0.2, 0.2, 0.02);
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private static void mediumExplosionEffect(Level level, Player player, double x, double y, double z) {
-        level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 4.0f, 0.7f);
-        addParticles(level, ParticleTypes.LARGE_SMOKE, x, y + 1, z, 10, 16, 1, 16, 0.01);
-        addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.25, z, 40, 16, 0.05, 16, 0);
-        for (int i = 0; i < 40; i++) {
-            Vec3 v = randomHemisphereDir(level).scale(0.2);
-            level.addParticle(new SmokeCloudOption(1f, 0.35f + level.random.nextFloat() * 0.15f, 0f, 6, 2.0f, -0.01f),
-                    true, x, y + 0.5, z, v.x, v.y, v.z);
+        if (radius >= 3) {
+            spawnExplosionSmoke(level, x, y, z, Math.min(radius, 160));
         }
-        if (level.getBlockState(BlockPos.containing(x, y, z)).is(Blocks.WATER)) {
-            addParticles(level, ParticleTypes.CLOUD, x, y + 3, z, 20, 1, 3, 1, 0.01);
-            addParticles(level, ParticleTypes.FALLING_WATER, x, y + 3, z, 50, 1.5, 4, 1.5, 1);
-            addParticles(level, ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, 60, 3, 0.5, 3, 0.1);
+        if (radius > 2 && level.getBlockState(BlockPos.containing(x, y, z)).is(Blocks.WATER)) {
+            spawnWaterSplash(level, x, y, z, radius);
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private static void spawnExplosionSmoke(Level level, double x, double y, double z, double radius) {
+        double spread = radius * 0.6;
+        addParticles(level, ParticleTypes.LARGE_SMOKE, x, y + 0.5, z,
+                Math.min(90, (int) radius - 2), spread, 0.5, spread, 0.01);
+        if (radius >= 4) {
+            addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.25, z,
+                    Math.min(180, (int) ((radius - 3) * 4)), radius, 0.05, radius, 0);
         }
     }
 
     @OnlyIn(Dist.CLIENT)
     private static void largeExplosionEffect(Level level, Player player, double x, double y, double z, double radius) {
         level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 8.0f, 0.5f);
-        addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.25, z, 120, radius, 0.05, radius, 0);
-        for (int i = 0; i < 200; i++) {
-            Vec3 v = randomHemisphereDir(level).scale(1.0 + level.random.nextDouble() * 0.5);
-            float heat = level.random.nextFloat();
-            level.addParticle(new SmokeCloudOption(1f, 0.25f + heat * 0.25f, 0f, 100, 4.5f + heat * 2, -0.003f),
-                    true, x, y + 1, z, v.x * 2, v.y, v.z * 2);
-        }
-        spawnExplosionRing(level, x, y, z, 4, 200, 4.0, 0.5, 0.4, 1.0f, 0.12f, 16, 3.0f, 0.02f, 0f);
-        if (level.getBlockState(BlockPos.containing(x, y, z)).is(Blocks.WATER)) {
-            addParticles(level, ParticleTypes.CLOUD, x, y + 3, z, 200, 4, 8, 4, 0.01);
-            addParticles(level, ParticleTypes.FALLING_WATER, x, y + 3, z, 500, 5, 10, 5, 1);
-            addParticles(level, ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, 350, 8, 1, 8, 0.1);
-        }
+        int layers = Math.min(3, (int) (radius / 8));
+        int segments = 24 + (int) (radius * 2);
+        spawnExplosionRing(x, y, z, layers, segments, radius * 0.2, 0.5, 0.4,
+                8 + (int) (radius / 2), (float) (1 + radius * 0.1), 0.02f, 0f);
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -511,36 +498,38 @@ public class VehicleExplosion {
         int falloutCount = Math.min(260, 120 + (int) cappedRadius);
 
         level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 14.0f, 0.35f);
-        addParticlesOnSolid(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, x, y + 0.5, z, 180, cappedRadius * 1.2, 0.2, cappedRadius * 1.2, 0.01);
-        addParticles(level, ParticleTypes.LARGE_SMOKE, x, y + 1.0, z, 90, cappedRadius * 0.9, 1.2, cappedRadius * 0.9, 0.02);
 
-        spawnExplosionRing(level, x, y, z, 1, 260, cappedRadius * 0.12, -0.3, 0, 0.08f, 0.02f, 400, 2.0f, 0, -0.004f);
+        spawnExplosionRing(x, y, z, 1, Math.min(260, (int) (cappedRadius * 4)), cappedRadius * 0.2,
+                0.5, 0, 400, (float) (3 + cappedRadius * 0.04), 0, -0.004f);
         spawnMushroomStem(level, x, y - stemHeight * 0.7, z, stemHeight * 1.4f, capRadius * 0.22, stemCount);
         spawnMushroomCap(level, x, y + stemHeight, z, capRadius, capCount);
         spawnMushroomFallout(level, x, y + stemHeight * 0.82, z, capRadius, falloutCount);
-
-        if (level.getBlockState(BlockPos.containing(x, y, z)).is(Blocks.WATER)) {
-            addParticles(level, ParticleTypes.CLOUD, x, y + 8, z, 260, 8, 12, 8, 0.02);
-            addParticles(level, ParticleTypes.FALLING_WATER, x, y + 5, z, 700, 8, 16, 8, 1);
-            addParticles(level, ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, 500, 10, 2, 10, 0.15);
-        }
     }
 
     @OnlyIn(Dist.CLIENT)
-    private static void spawnExplosionRing(Level level, double x, double y, double z, int layers, int segments,
+    private static void spawnWaterSplash(Level level, double x, double y, double z, float radius) {
+        double spread = Math.min(8, radius * 0.25);
+        double height = Math.min(16, radius * 0.6);
+        int count = (int) Math.min(700, radius * radius);
+        addParticles(level, ParticleTypes.CLOUD, x, y + height * 0.5, z, count / 3, spread, height * 0.75, spread, 0.02);
+        addParticles(level, ParticleTypes.FALLING_WATER, x, y + height * 0.4, z, count, spread, height, spread, 1);
+        addParticles(level, ParticleTypes.BUBBLE_COLUMN_UP, x, y, z, count * 3 / 4, spread * 1.5, spread * 0.25, spread * 1.5, 0.1);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private static void spawnExplosionRing(double x, double y, double z, int layers, int segments,
                                            double baseSpeed, double baseYOffset, double yStep,
-                                           float baseBrightness, float endBrightness, int baseLife, float baseSize,
+                                           int baseLife, float baseSize,
                                            float vyBase, float gravity) {
         for (int h = 0; h < layers; h++) {
             double waveSpeed = Math.max(0.1, baseSpeed - h * 0.35);
             double yOff = baseYOffset + h * yStep;
-            float brightness = Math.max(endBrightness, baseBrightness - h * 0.08f);
             int life = Math.max(8, baseLife - h * 2);
             float size = Math.max(1.0f, baseSize - h * 0.35f);
             for (int i = 0; i < segments; i++) {
                 double angle = 2 * Math.PI * i / segments;
-                level.addParticle(new SmokeCloudOption(brightness, brightness, brightness, endBrightness, endBrightness, endBrightness, life, size, gravity),
-                        true, x, y + yOff, z, Math.cos(angle) * waveSpeed, vyBase, Math.sin(angle) * waveSpeed);
+                ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), x, y + yOff, z,
+                        Math.cos(angle) * waveSpeed, vyBase, Math.sin(angle) * waveSpeed, size, life, gravity);
             }
         }
     }
@@ -556,18 +545,8 @@ public class VehicleExplosion {
             double vx = Math.cos(angle) * (0.03 + level.random.nextDouble() * 0.08) + (level.random.nextDouble() - 0.5) * 0.02;
             double vz = Math.sin(angle) * (0.03 + level.random.nextDouble() * 0.08) + (level.random.nextDouble() - 0.5) * 0.02;
             double vy = 0.18 + (1.0 - (py - y) / stemHeight) * 0.45 + level.random.nextDouble() * 0.08;
-            float heat = level.random.nextFloat();
-            level.addParticle(new SmokeCloudOption(
-                            0.45f + heat * 0.35f,
-                            0.24f + heat * 0.12f,
-                            0.12f,
-                            0.08f + heat * 0.12f,
-                            0.08f + heat * 0.10f,
-                            0.08f + heat * 0.10f,
-                            350 + level.random.nextInt(200),
-                            5.0f + heat * 2.8f,
-                            -0.004f),
-                    true, px, py, pz, vx, vy, vz);
+            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), px, py, pz, vx, vy, vz,
+                    5.0f + level.random.nextFloat() * 2.8f, 350 + level.random.nextInt(200), -0.004f);
         }
     }
 
@@ -584,13 +563,8 @@ public class VehicleExplosion {
             double vx = Math.cos(angle) * outward + (level.random.nextDouble() - 0.5) * 0.04;
             double vz = Math.sin(angle) * outward + (level.random.nextDouble() - 0.5) * 0.04;
             double vy = 0.06 + Math.max(0, 1.0 - radial / capRadius) * 0.18 + (level.random.nextDouble() - 0.5) * 0.04;
-            float heat = level.random.nextFloat();
-            float startR = 0.45f + heat * 0.45f;
-            float startG = 0.24f + heat * 0.18f;
-            float startB = 0.12f + heat * 0.04f;
-            float end = 0.06f + heat * 0.08f;
-            level.addParticle(new SmokeCloudOption(startR, startG, startB, end, end, end, 550 + level.random.nextInt(250), 7.0f + heat * 4.5f, -0.002f),
-                    true, px, py, pz, vx, vy, vz);
+            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), px, py, pz, vx, vy, vz,
+                    7.0f + level.random.nextFloat() * 4.5f, 550 + level.random.nextInt(250), -0.002f);
         }
     }
 
@@ -605,19 +579,47 @@ public class VehicleExplosion {
             double vx = Math.cos(angle) * (0.03 + level.random.nextDouble() * 0.06);
             double vz = Math.sin(angle) * (0.03 + level.random.nextDouble() * 0.06);
             double vy = -0.02 - level.random.nextDouble() * 0.05;
-            float shade = 0.14f + level.random.nextFloat() * 0.16f;
-            level.addParticle(new SmokeCloudOption(shade, shade, shade, 0.02f, 0.02f, 0.02f, 450 + level.random.nextInt(200), 4.5f + level.random.nextFloat() * 2.5f, 0.002f),
-                    true, px, py, pz, vx, vy, vz);
+            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), px, py, pz, vx, vy, vz,
+                    4.5f + level.random.nextFloat() * 2.5f, 450 + level.random.nextInt(200), 0.002f);
         }
     }
 
     @OnlyIn(Dist.CLIENT)
-    private static Vec3 randomHemisphereDir(Level level) {
-        return new Vec3(
-                level.random.nextDouble() - 0.5,
-                level.random.nextDouble() * 0.6,
-                level.random.nextDouble() - 0.5
-        ).normalize();
+    private static void spawnFireball(Level level, double x, double y, double z, float radius) {
+        var random = level.random;
+        float size = Math.min(radius * 0.45f, 2.5f * (float) Math.sqrt(Math.min(radius, 160)));
+        int life = 6 + (int) Math.min(32, radius * 1.5f);
+        y += size * 0.22;
+        ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_BURST.get(), x, y, z, 0, size * 0.065, 0,
+                size, life, -0.04f);
+
+        if (radius < 3) {
+            return;
+        }
+        int lobes = Math.min(15, (int) radius - 2);
+        double rotation = random.nextDouble() * Math.PI * 2;
+        for (int i = 0; i < lobes; i++) {
+            double angle = rotation + (i + random.nextDouble() * 0.5) * Math.PI * 2 / lobes;
+            double speed = size * (0.12 + random.nextDouble() * 0.1);
+            double rise = size * (0.03 + random.nextDouble() * 0.18);
+            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_BURST.get(), x, y, z,
+                    Math.cos(angle) * speed, rise, Math.sin(angle) * speed,
+                    size * (0.38f + random.nextFloat() * 0.3f), life + random.nextInt(7) - 1, -0.03f);
+        }
+
+        if (radius < 5) {
+            return;
+        }
+        int jets = Math.min(16, (int) radius - 3);
+        double speedScale = Math.sqrt(size);
+        for (int i = 0; i < jets; i++) {
+            double angle = rotation + (i + random.nextDouble()) * Math.PI * 2 / jets;
+            double elevation = 0.53 + random.nextDouble() * 0.73;
+            double speed = speedScale * (0.37 + random.nextDouble() * 0.2);
+            double horizontal = Math.cos(elevation) * speed;
+            level.addParticle(AllParticleTypes.EXPLOSION_SPLASH.get(), true, x, y, z,
+                    Math.cos(angle) * horizontal, Math.sin(elevation) * speed, Math.sin(angle) * horizontal);
+        }
     }
 
     @OnlyIn(Dist.CLIENT)

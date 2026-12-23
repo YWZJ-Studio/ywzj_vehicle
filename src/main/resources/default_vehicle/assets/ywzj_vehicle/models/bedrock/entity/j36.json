@@ -38383,6 +38383,11 @@
 				{
 					"name": "ctr_wheel_back_l2",
 					"parent": "ctr_back_landing_l2",
+					"pivot": [-34.60551, 8.46456, -31.57479]
+				},
+				{
+					"name": "wheel_left_1",
+					"parent": "ctr_wheel_back_l2",
 					"pivot": [-34.60551, 8.46456, -31.57479],
 					"poly_mesh": {
 						"normalized_uvs": true,

@@ -36,6 +36,8 @@ public class VehicleCubeOBB {
     public Vec3 positionO;
     public Quaternionf rotation;
     public Quaternionf rotationO;
+    private Vec3 lastPosition;
+    private Quaternionf lastRotation;
 
     public VehicleCubeOBB(OBB obb) {
         this.obb = obb;
@@ -99,8 +101,14 @@ public class VehicleCubeOBB {
     }
 
     public void update(AbstractVehicle vehicle) {
-        positionO = position;
-        rotationO = rotation;
+        positionO = lastPosition;
+        rotationO = lastRotation;
+        refresh(vehicle);
+        lastPosition = position;
+        lastRotation = rotation;
+    }
+
+    public void refresh(AbstractVehicle vehicle) {
         VehicleCubeGroup.GlobalTransform globalTransform = group.globalTransform();
         Quaternionf globalRotation = globalTransform.rotation();
         Vector3f centerOffset = new Vector3f((float) (x + width / 2), (float) (y + height / 2), (float) (z + depth / 2));
@@ -253,6 +261,7 @@ public class VehicleCubeOBB {
 
         public Vector3f worldPos(Vector3f[] axes) {
             worldPos = vehicleCubeOBB.obb.localToWorld(obbLocalPos, axes == null ? vehicleCubeOBB.obb.getAxes() : axes);
+            cubePointContext.supportY = worldPos.y;
             return worldPos;
         }
 
@@ -270,6 +279,7 @@ public class VehicleCubeOBB {
 
         private Vec3 blockPos;
         private BlockState blockState;
+        public float supportY;
 
         public Vec3 blockPos() {
             return blockPos;

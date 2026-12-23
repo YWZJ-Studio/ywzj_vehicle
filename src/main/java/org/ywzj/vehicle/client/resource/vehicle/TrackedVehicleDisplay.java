@@ -2,14 +2,14 @@ package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
 import net.minecraft.resources.ResourceLocation;
-import org.ywzj.vehicle.client.render.animation.context.TrackedVehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientTrackedVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
 
 import javax.annotation.Nullable;
 import java.util.List;
 
-public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, TrackedVehicleContext> {
+public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, ClientTrackedVehicleContext> {
 
     private final TrackConfig trackConfig;
     private final VehicleBedrockModel trackModel;

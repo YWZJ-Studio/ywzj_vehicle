@@ -25,7 +25,7 @@ import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.capability.VehicleCapabilityProvider;
-import org.ywzj.vehicle.client.render.animation.context.FixedWingVehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientFixedWingVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
@@ -34,7 +34,7 @@ import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
-import org.ywzj.vehicle.vehicle.context.FixedWingVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.FixedWingVehicleContext;
 import org.ywzj.vehicle.vehicle.part.*;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
@@ -42,7 +42,7 @@ import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 import java.util.List;
 import java.util.Optional;
 
-public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntity<FixedWingVehicle, FixedWingVehicleContext> {
+public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntity<FixedWingVehicle, ClientFixedWingVehicleContext> {
 
     public static final EntityDataAccessor<Float> THROTTLE_LEVEL = SynchedEntityData.defineId(FixedWingVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> PITCH_INPUT = SynchedEntityData.defineId(FixedWingVehicle.class, EntityDataSerializers.FLOAT);
@@ -94,22 +94,21 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
     private VehicleSound landingSoundInstance;
     private VehicleSound aerobaticSmokeSoundInstance;
     private VehicleSound passbySoundInstance;
-    private IAnimationInstance<FixedWingVehicleContext> animationInstance;
+    private IAnimationInstance<ClientFixedWingVehicleContext> animationInstance;
 
     public FixedWingVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
         this.driverXYRotControl = true;
         this.renderBeyondRenderDistance = true;
-        this.physicsEngine.lockCenterRot = true;
     }
 
     @Override
-    public FixedWingVehicleScriptContext createScriptContext() {
-        return new FixedWingVehicleScriptContext(this);
+    public FixedWingVehicleContext createScriptContext() {
+        return new FixedWingVehicleContext(this);
     }
 
     @Override
-    public IAnimationInstance<FixedWingVehicleContext> getAnimationInstance() {
+    public IAnimationInstance<ClientFixedWingVehicleContext> getAnimationInstance() {
         return animationInstance;
     }
 
@@ -279,7 +278,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
     protected Vec3 tickMove() {
         // 三个正交轴
         Vector3f[] axes;
-        boolean onGround = level().getBlockState(blockPosition().below()).isSolid();
+        boolean onGround = hasSuspension() ? onGround() : level().getBlockState(blockPosition().below()).isSolid();
         if (onGround) {
             axes = getMainCubeOBB().obb().getAxes();
         } else {
@@ -524,7 +523,8 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
     @OnlyIn(Dist.CLIENT)
     protected void tickSound() {
         super.tickSound();
-        boolean onGround = level().getBlockState(blockPosition().below()).isSolid();
+        boolean onGround = hasSuspension() ? suspensionUnits.stream().anyMatch(SuspensionUnit::isGrounded)
+                : level().getBlockState(blockPosition().below()).isSolid();
         double speed = getDeltaMovement().length();
         if (onGround) {
             if (speed > 0.05) {
@@ -639,8 +639,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
             float engineSpeed = getPower();
             float throttlelevel = getThrottleLevel();
             if ((engineSpeed > 0 && engineParticleTick > Mth.clamp(10 - throttlelevel / 10, 3, 10))) {
-                ParticleUtil.spawnEngineSmoke(level(), energyInfo.engineParticleOffsets, position(), new Vec3(xo, yo, zo),
-                        pos -> relativeRotPos(pos, false), getLookAngle().normalize().scale(-0.3),
+                ParticleUtil.spawnEngineSmoke(this, getLookAngle().normalize().scale(-0.3),
                         1, 20, 0.3f, 0.4f);
                 engineParticleTick = 0;
             } else {

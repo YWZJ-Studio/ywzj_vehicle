@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.client;
 
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
@@ -15,10 +16,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import org.ywzj.vehicle.YwzjVehicle;
-import org.ywzj.vehicle.all.AllBlockEntities;
-import org.ywzj.vehicle.all.AllBlocks;
-import org.ywzj.vehicle.all.AllEntities;
-import org.ywzj.vehicle.all.AllParticleTypes;
+import org.ywzj.vehicle.all.*;
 import org.ywzj.vehicle.client.gui.*;
 import org.ywzj.vehicle.client.particle.*;
 import org.ywzj.vehicle.client.render.entity.block.FigureBoxBlockRenderer;
@@ -35,6 +33,7 @@ import org.ywzj.vehicle.client.render.entity.weapon.DecoyFlareEntityRenderer;
 import org.ywzj.vehicle.client.render.entity.weapon.RocketPropelledEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
+import org.ywzj.vehicle.client.screen.VehicleContainerScreen;
 import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.entity.weapon.GrenadeEntity;
 import org.ywzj.vehicle.particle.TrackParticle;
@@ -46,6 +45,7 @@ public class ClientSetupHandler {
     @SuppressWarnings("removal")
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> MenuScreens.register(AllMenus.VEHICLE_CONTAINER.get(), VehicleContainerScreen::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.NONE_VEHICLE.get(), VehicleRender::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.VEHICLE_PART.get(), VehiclePartRender::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.WHEELED_VEHICLE.get(), VehicleRender::new));
@@ -113,6 +113,9 @@ public class ClientSetupHandler {
     public static void registerParticles(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(AllParticleTypes.DUST_SMOKE.get(), DustSmokeParticle::provider);
         event.registerSpriteSet(AllParticleTypes.DUST_STONE.get(), DustStoneParticle::provider);
+        event.registerSpriteSet(AllParticleTypes.EXPLOSION_BURST.get(), ExplosionParticle.Provider::new);
+        event.registerSpriteSet(AllParticleTypes.EXPLOSION_SPLASH.get(), ExplosionSplashParticle.Provider::new);
+        event.registerSpriteSet(AllParticleTypes.EXPLOSION_SMOKE.get(), ExplosionParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.TRACK.get(), TrackParticle.Factory::new);
         event.registerSpriteSet(AllParticleTypes.TRACK_DUST.get(), TrackDustParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.CHANGING_CLOUD.get(), SmokeCloudParticle::provider);

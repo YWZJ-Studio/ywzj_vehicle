@@ -8,7 +8,7 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.vehicle.context.VehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.VehicleContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,10 +23,10 @@ public class VehicleScripts {
 
     public VehicleScripts(AbstractVehicle vehicle, BaseVehicleData<?> data, ScriptManager scriptManager) {
         this.data = data;
-        VehicleScriptContext<?> context = vehicle.createScriptContext();
+        VehicleContext<?> context = vehicle.createScriptContext();
         try (Context cx = CONTEXT_FACTORY.enterContext()) {
             for (ResourceLocation id : data.getScripts()) {
-                var script = scriptManager.getScript(id);
+                var script = scriptManager.getScript(id, data.getScriptLibraries());
                 if (script.isEmpty()) {
                     YwzjVehicle.LOGGER.warn("Script {} not found for vehicle {}", id, data.getVehicleId());
                     continue;

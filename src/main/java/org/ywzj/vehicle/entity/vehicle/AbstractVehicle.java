@@ -56,6 +56,7 @@ import org.ywzj.vehicle.api.entity.RemoteTickEntity;
 import org.ywzj.vehicle.api.event.VehicleAttackEvent;
 import org.ywzj.vehicle.api.event.VehicleMoveEvent;
 import org.ywzj.vehicle.audio.SoundManager;
+import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.capability.VehicleCapabilityProvider;
 import org.ywzj.vehicle.client.particle.BulletHoleParticle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
@@ -74,16 +75,19 @@ import org.ywzj.vehicle.network.message.*;
 import org.ywzj.vehicle.util.*;
 import org.ywzj.vehicle.vehicle.DamageSystem;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
-import org.ywzj.vehicle.vehicle.PhysicsEngine;
-import org.ywzj.vehicle.vehicle.context.VehicleScriptContext;
+import org.ywzj.vehicle.vehicle.VehicleManager;
+import org.ywzj.vehicle.vehicle.context.VehicleContext;
 import org.ywzj.vehicle.vehicle.control.ControlUnit;
 import org.ywzj.vehicle.vehicle.part.*;
+import org.ywzj.vehicle.vehicle.passenger.VehicleSupport;
 import org.ywzj.vehicle.vehicle.passenger.WarningReceiver;
+import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 import org.ywzj.vehicle.vehicle.pojo.DefenseStats;
 import org.ywzj.vehicle.vehicle.pojo.EnergyInfo;
 import org.ywzj.vehicle.vehicle.pojo.ViewInfo;
 import org.ywzj.vehicle.vehicle.structure.OBB;
+import org.ywzj.vehicle.vehicle.structure.VehicleCubeGroup;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 import org.ywzj.vehicle.vehicle.structure.VehicleStructOBBs;
 
@@ -100,7 +104,9 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     public static final EntityDataAccessor<Integer> GEAR = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.INT);
     public static final EntityDataAccessor<Float> ENGINE_SPEED = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Boolean> ENGINE_ON = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
+    public static final EntityDataAccessor<Boolean> HORN_ON = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
     public static final EntityDataAccessor<Boolean> DESTROYED = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.BOOLEAN);
+    public static final EntityDataAccessor<CompoundTag> ITEMS = SynchedEntityData.defineId(AbstractVehicle.class, EntityDataSerializers.COMPOUND_TAG);
     protected ResourceLocation vehicleId;
     protected ResourceLocation displayId;
     private BakedModelInstance vehicleModelInstance;
@@ -123,6 +129,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     public Vec3 centerOffset;
     public float curbWeight;
     public Vec3 deltaMovementO = Vec3.ZERO;
+    private double travelY;
     private float xRot;
     public float xRotO;
     private float lerpXRot;
@@ -152,6 +159,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     protected boolean dataInitialized;
     protected int destroyedTick;
     protected int engineParticleTick;
+    public final Map<String, VehicleCubeGroup> engineParticleGroups = new HashMap<>();
+    private VehicleSound hornSoundInstance;
     public long lastRenderTime;
 
     protected AbstractVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
@@ -185,7 +194,9 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         this.entityData.define(GEAR, 0);
         this.entityData.define(ENGINE_SPEED, 0f);
         this.entityData.define(ENGINE_ON, false);
+        this.entityData.define(HORN_ON, false);
         this.entityData.define(DESTROYED, false);
+        this.entityData.define(ITEMS, new CompoundTag());
     }
 
     @Override
@@ -228,7 +239,6 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
 
     @Override
     public void readAdditionalSaveData(@NotNull CompoundTag compound) {
-        super.readAdditionalSaveData(compound);
         if (compound.contains("Engine")) {
             toggleEngine(compound.getBoolean("Engine"));
         }
@@ -257,6 +267,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             }
         }
         this.initData();
+        super.readAdditionalSaveData(compound);
         if (compound.contains("PartUnits", Tag.TAG_COMPOUND)) {
             deserializePartUnitsData(compound.getCompound("PartUnits"));
         }
@@ -415,6 +426,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     @Override
     public void onAddedToWorld() {
         super.onAddedToWorld();
+        VehicleManager.add(this);
         if (!level().isClientSide()) {
             if (!dataInitialized) {
                 initData();
@@ -425,6 +437,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     @Override
     public void onRemovedFromWorld() {
         super.onRemovedFromWorld();
+        VehicleManager.remove(this);
         partUnits.forEach((PartUnit::onRemoved));
         if (!level().isClientSide()) {
             if (uav) {
@@ -471,6 +484,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     }
 
     private void initData(BaseVehicleData vehicleData) {
+        initContainer(vehicleData.getContainerSize());
         if (getHealth() < 0) {
             setMaxHealth(vehicleData.getMaxHealth());
             setHealth(vehicleData.getMaxHealth());
@@ -522,8 +536,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         this.dataInitialized = true;
     }
 
-    public VehicleScriptContext<?> createScriptContext() {
-        return new VehicleScriptContext<>(this);
+    public VehicleContext<?> createScriptContext() {
+        return new VehicleContext<>(this);
     }
 
     /**
@@ -565,6 +579,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     public void tick() {
         super.tick();
         deltaMovementO = getDeltaMovement();
+        travelY = 0;
         tickPosAndRot();
         if (!this.isRemoved()) {
             aiStep();
@@ -579,17 +594,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 destroyedTick += 1;
             }
         } else {
-            if (tickCount == 1) {
-                for (Entity passenger : new ArrayList<>(getPassengers())) {
-                    passenger.stopRiding();
-                }
-            }
-            if (isDestroyed()) {
-                destroyedTick += 1;
-                if (destroyedTick > 20 * 60) {
-                    this.discard();
-                }
-            }
+            tickState();
             tickScripts();
             tickEnergy();
             tickPower();
@@ -607,10 +612,29 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 }
             }
         }
-        afterVehicleRot(xRot - xRotO, yRot - yRotO, zRot - zRotO);
+        if (!VehicleSupport.isInterpolating(this)) {
+            afterVehicleRot(xRot - xRotO, yRot - yRotO, zRot - zRotO);
+        }
         tickParts();
         tickDecorations();
         updateOBBs();
+    }
+
+    private void tickState() {
+        if (tickCount == 1) {
+            for (Entity passenger : new ArrayList<>(getPassengers())) {
+                passenger.stopRiding();
+            }
+        }
+        if (isDestroyed()) {
+            destroyedTick += 1;
+            if (destroyedTick > 20 * 60) {
+                this.discard();
+            }
+        }
+        if (isHornOn() && (isDestroyed() || getDriver() == null)) {
+            setHornOn(false);
+        }
     }
 
     private void tickScripts() {
@@ -675,8 +699,11 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         }
     }
 
-    protected void tickPhysics(Vec3 force) {
-        physicsEngine.tick(force);
+    protected void tickPhysics(Vec3 appliedForce) {
+        if (hasSuspension() && travelY != 0) {
+            setPos(getX(), getY() - travelY, getZ());
+        }
+        physicsEngine.tick(appliedForce);
     }
 
     private void tickOverload() {
@@ -761,12 +788,28 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         return displayOptional.map(display -> display.getSoundEvents().get("engine_run")).orElse(null);
     }
 
+    public SoundEvent getHornSound() {
+        Optional<VehicleDisplay<?, ?>> displayOptional = ClientAssetsManager.INSTANCE.getVehicleDisplay(getDisplayId());
+        return displayOptional.map(display -> display.getSoundEvents().get("horn")).orElse(null);
+    }
+
     public SoundEvent getHurtSound(@NotNull DamageSource pDamageSource) {
         return AllSounds.VEHICLE_HURT.get();
     }
 
     @OnlyIn(Dist.CLIENT)
     protected void tickSound() {
+        boolean hornOn = isHornOn() && !isDestroyed();
+        if (hornOn && hornSoundInstance == null) {
+            SoundEvent hornSound = getHornSound();
+            if (hornSound != null) {
+                hornSoundInstance = new VehicleSound(hornSound, 4f, viewInfo.soundDistance, 1f, true, 5, true, true, getId());
+                hornSoundInstance.play();
+            }
+        } else if (!hornOn && hornSoundInstance != null) {
+            hornSoundInstance.stop();
+            hornSoundInstance = null;
+        }
         if (isDestroyed() && tickCount % 20 == 0) {
             Level level = this.level();
             level.playLocalSound(
@@ -806,12 +849,20 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
 
     protected abstract Vec3 tickMove();
 
+    public void resumeInterpolation(int steps) {
+        if (lerpSteps > 0) {
+            lerpSteps = steps;
+        }
+        lerpRotSteps = steps;
+    }
+
     protected void tickPosAndRot() {
         this.xRotO = this.xRot;
         this.yRotO = this.yRot;
         this.zRotO = this.zRot;
         if (level().isClientSide()) {
-            if (this.lerpSteps > 0) {
+            boolean carried = VehicleSupport.isInterpolating(this);
+            if (this.lerpSteps > 0 && !carried) {
                 double dX = this.getX() + (this.lerpX - this.getX()) / (double)this.lerpSteps;
                 double dY = this.getY() + (this.lerpY - this.getY()) / (double)this.lerpSteps;
                 double dZ = this.getZ() + (this.lerpZ - this.getZ()) / (double)this.lerpSteps;
@@ -820,7 +871,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             }
             if (this.lerpRotSteps > 0) {
                 float dXRot = Mth.wrapDegrees(lerpXRot - this.getXRot());
-                float dYRot = Mth.wrapDegrees(lerpYRot - this.getYRot());
+                float dYRot = carried ? 0 : Mth.wrapDegrees(lerpYRot - this.getYRot());
                 float dZRot = Mth.wrapDegrees(lerpZRot - this.getZRot());
                 if (Math.abs(dYRot) > 90 && Math.abs(dZRot) > 90) {
                     this.xRot = Mth.wrapDegrees(180 - this.xRot);
@@ -1016,6 +1067,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             Seat seat = ownSeat.get();
             if (seat.seatIndex == 0) {
                 controlUnit.setOperator(null);
+                setHornOn(false);
             }
             seat.partUnit.setOwner(null);
             seat.passengerId = -1;
@@ -1038,6 +1090,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 Seat seat = ownSeat.get();
                 if (seat.seatIndex == 0) {
                     controlUnit.setOperator(null);
+                    setHornOn(false);
                 }
                 seat.partUnit.setOwner(null);
                 seat.passengerId = -1;
@@ -1100,6 +1153,10 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 player.stopRiding();
             } else if (message.toggleEngine) {
                 vehicle.toggleEngine(null);
+            } else if (message.hornOn != null) {
+                if (vehicle.getDriver() == player && !vehicle.isDestroyed()) {
+                    vehicle.setHornOn(message.hornOn);
+                }
             } else if (message.lightGroup != null) {
                 if (vehicle.canControlLights(player)) {
                     vehicle.setLightsOn(message.lightGroup, !vehicle.areAllLightsOn(message.lightGroup));
@@ -1576,6 +1633,14 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         return entityData.get(ENGINE_ON);
     }
 
+    public boolean isHornOn() {
+        return entityData.get(HORN_ON);
+    }
+
+    public void setHornOn(boolean on) {
+        entityData.set(HORN_ON, on);
+    }
+
     public boolean isDestroyed() {
         return entityData.get(DESTROYED);
     }
@@ -1631,44 +1696,37 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         impact(pEntity);
     }
 
+    @Override
     public void support(Entity pEntity) {
-        if (pEntity.noPhysics || this.noPhysics || !collision) {
+        if (pEntity.noPhysics || pEntity.isPassenger() || this.noPhysics || !collision) {
             return;
         }
-        AABB entityAABB = pEntity.getBoundingBox();
-        Vec3 movement = pEntity.getDeltaMovement();
         for (OBB obb : getOBBs()) {
+            AABB entityAABB = pEntity.getBoundingBox();
             if (!OBB.isColliding(obb, entityAABB)) {
                 continue;
             }
             Vec3 mtv = new Vec3(obb.calculateMTV(entityAABB));
-            if (mtv.lengthSqr() > 0) {
-                boolean drag = false;
-                if (mtv.y < 0) {
-                    Vec3 direction = pEntity.position().subtract(this.position()).normalize();
-                    direction = direction.scale(0.2f);
-                    mtv = new Vec3(direction.x, 0, direction.z);
-                } else {
-                    pEntity.setOnGround(true);
-                    pEntity.fallDistance = 0;
-                    pEntity.setDeltaMovement(movement.x, Math.max(0, movement.y), movement.z);
-                    if (mtv.y > 0) {
-                        drag = true;
-                    }
-                }
-                if (drag) {
-                    mtv = new Vec3(mtv.x, 0, mtv.z).add(this.getDeltaMovement());
-                }
-                Vec3 toPos = new Vec3(pEntity.getX() + mtv.x,
-                        pEntity.getY() + mtv.y,
-                        pEntity.getZ() + mtv.z);
-                pEntity.setPos(toPos);
+            if (mtv.lengthSqr() == 0) {
+                continue;
             }
+            if (VehicleSupport.isFloor(mtv)) {
+                VehicleSupport.attach(pEntity, this);
+                continue;
+            }
+            if (!pEntity.isPushable()) {
+                continue;
+            }
+            if (mtv.y < 0) {
+                Vec3 direction = pEntity.position().subtract(position()).normalize().scale(0.2);
+                mtv = new Vec3(direction.x, 0, direction.z);
+            }
+            pEntity.setPos(pEntity.position().add(mtv));
         }
     }
 
     public void impact(Entity entity) {
-        if (this.equals(entity.getVehicle())) {
+        if (this.equals(entity.getVehicle()) || VehicleSupport.isSupportedBy(entity, this)) {
             return;
         }
         LivingEntity driver = getDriver();
@@ -1716,7 +1774,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         this.setDeltaMovement(dx, dy, dz);
 
         this.level().getProfiler().push("travel");
-        {
+        if (!VehicleSupport.isInterpolating(this)) {
+            travelY = dy;
             this.move(MoverType.SELF, this.getDeltaMovement());
         }
         this.level().getProfiler().pop();

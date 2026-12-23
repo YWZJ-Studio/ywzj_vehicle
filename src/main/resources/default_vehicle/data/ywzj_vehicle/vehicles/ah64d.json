@@ -13,7 +13,8 @@
     },
     "physics_info": {
         "mass": 5165,
-        "friction": 10330
+        "friction": 10330,
+        "center": [0, -0.9, 0]
     },
     "max_health": 1000,
     "view_info": {
@@ -133,6 +134,54 @@
                 "x_rot_speed": 0,
                 "y_rot_speed": 0
             }
+        },
+        {
+            "id": "suspension_left",
+            "name": "part.ywzj_vehicle.wheel",
+            "type": "ywzj_vehicle:suspension",
+            "max_health": 50,
+            "render_bone": "strut_left",
+            "structure_bone": "suspension_left",
+            "is_seat": false,
+            "spring_stiffness": 186484,
+            "damping": 28643,
+            "acceleration": 90,
+            "rest_length": 0.235,
+            "max_compression": 0.235,
+            "max_extension": 0,
+            "max_droop": 0.105
+        },
+        {
+            "id": "suspension_right",
+            "name": "part.ywzj_vehicle.wheel",
+            "type": "ywzj_vehicle:suspension",
+            "max_health": 50,
+            "render_bone": "strut_right",
+            "structure_bone": "suspension_right",
+            "is_seat": false,
+            "spring_stiffness": 186484,
+            "damping": 28643,
+            "acceleration": 90,
+            "rest_length": 0.235,
+            "max_compression": 0.235,
+            "max_extension": 0,
+            "max_droop": 0.105
+        },
+        {
+            "id": "suspension_tail",
+            "name": "part.ywzj_vehicle.wheel",
+            "type": "ywzj_vehicle:suspension",
+            "max_health": 50,
+            "render_bone": "group6",
+            "structure_bone": "suspension_tail",
+            "is_seat": false,
+            "spring_stiffness": 159843,
+            "damping": 24551,
+            "acceleration": 90,
+            "rest_length": 0.17625,
+            "max_compression": 0.17625,
+            "max_extension": 0,
+            "max_droop": 0.26516
         }
     ]
 }

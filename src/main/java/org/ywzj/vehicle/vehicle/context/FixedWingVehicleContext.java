@@ -3,9 +3,9 @@ package org.ywzj.vehicle.vehicle.context;
 import net.minecraft.util.Mth;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
 
-public class FixedWingVehicleScriptContext extends VehicleScriptContext<FixedWingVehicle> {
+public class FixedWingVehicleContext extends VehicleContext<FixedWingVehicle> {
 
-    public FixedWingVehicleScriptContext(FixedWingVehicle entity) {
+    public FixedWingVehicleContext(FixedWingVehicle entity) {
         super(entity);
     }
 

@@ -5,7 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.client.render.animation.context.AnimationContextFactory;
-import org.ywzj.vehicle.client.render.animation.context.VehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientVehicleContext;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 
 /**
@@ -28,7 +28,7 @@ public record VehicleDisplayType<D extends BaseDisplay> (
     }
 
     @SuppressWarnings("unchecked")
-    private static <E extends AbstractVehicle, CTX extends VehicleContext<E, ?>> void setContextFactory(
+    private static <E extends AbstractVehicle, CTX extends ClientVehicleContext<E, ?>> void setContextFactory(
             VehicleDisplay<E, CTX> display,
             AnimationContextFactory<?, ?> factory
     ) {

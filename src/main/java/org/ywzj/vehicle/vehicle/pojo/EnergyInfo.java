@@ -1,7 +1,6 @@
 package org.ywzj.vehicle.vehicle.pojo;
 
 import com.google.gson.annotations.SerializedName;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +33,6 @@ public class EnergyInfo {
     }
 
     @SerializedName("engine_particle_offsets")
-    public List<Vec3> engineParticleOffsets = new ArrayList<>();
+    public List<EngineParticleOffset> engineParticleOffsets = new ArrayList<>();
 
 }

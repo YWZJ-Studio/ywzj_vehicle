@@ -104,9 +104,7 @@ public class BaseDisplay {
                 return null;
             }
             collectControllerBindingBones(controller.getGraph(), preservedBones);
-            var script = controller.getScript() == null
-                    ? null
-                    : ClientAssetsManager.INSTANCE.getScript(controller.getScript()).orElse(null);
+            var script = controller.resolveScript(ClientAssetsManager.INSTANCE.getScriptManager());
             preservedBones.addAll(ScriptBoneCollector.collect(controller, script));
         }
         return new BakerOptions(animatedBones, preservedBones, new HashSet<>(), true, false, true);

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.LightLayer;
@@ -41,7 +42,8 @@ final class VehicleLightRenderer {
             LightUnitData light = unit.getData();
             float range = light.getRange();
             if (transform == null) {
-                daylight = sky * vehicle.level().getBrightness(LightLayer.SKY, vehicle.blockPosition()) / 15f;
+                BlockPos probe = BlockPos.containing(vehicle.getLightProbePosition(partialTick));
+                daylight = sky * vehicle.level().getBrightness(LightLayer.SKY, probe) / 15f;
                 Vec3 origin = vehicle.getPosition(partialTick).subtract(camera);
                 Vec3 root = vehicle.centerOffset;
                 transform = new Matrix4f().translation(origin.toVector3f())

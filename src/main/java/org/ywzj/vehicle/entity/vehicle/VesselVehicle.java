@@ -15,17 +15,17 @@ import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
-import org.ywzj.vehicle.client.render.animation.context.VesselVehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientVesselVehicleContext;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VesselVehicleDisplay;
 import org.ywzj.vehicle.util.PhysicsHelper;
-import org.ywzj.vehicle.vehicle.context.VesselVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.VesselVehicleContext;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
 import java.util.List;
 
-public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<VesselVehicle, VesselVehicleContext> {
+public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<VesselVehicle, ClientVesselVehicleContext> {
 
     public static final EntityDataAccessor<Float> FORWARD_SPEED = SynchedEntityData.defineId(VesselVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> TURN_ANGLE = SynchedEntityData.defineId(VesselVehicle.class, EntityDataSerializers.FLOAT);
@@ -40,19 +40,19 @@ public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<V
     public float turnAngleO;
     private VehicleSound engineIdleSoundInstance;
     private VehicleSound engineRunSoundInstance;
-    private IAnimationInstance<VesselVehicleContext> animationInstance;
+    private IAnimationInstance<ClientVesselVehicleContext> animationInstance;
 
     public VesselVehicle(EntityType<? extends AbstractVehicle> entityType, Level level) {
         super(entityType, level);
     }
 
     @Override
-    public VesselVehicleScriptContext createScriptContext() {
-        return new VesselVehicleScriptContext(this);
+    public VesselVehicleContext createScriptContext() {
+        return new VesselVehicleContext(this);
     }
 
     @Override
-    public IAnimationInstance<VesselVehicleContext> getAnimationInstance() {
+    public IAnimationInstance<ClientVesselVehicleContext> getAnimationInstance() {
         return animationInstance;
     }
 

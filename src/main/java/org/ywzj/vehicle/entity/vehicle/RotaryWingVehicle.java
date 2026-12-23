@@ -27,7 +27,7 @@ import org.joml.Vector3f;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
-import org.ywzj.vehicle.client.render.animation.context.RotaryWingVehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientRotaryWingVehicleContext;
 import org.ywzj.vehicle.client.resource.vehicle.RotaryWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
@@ -35,7 +35,7 @@ import org.ywzj.vehicle.util.EntityUtil;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
-import org.ywzj.vehicle.vehicle.context.RotaryWingVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.RotaryWingVehicleContext;
 import org.ywzj.vehicle.vehicle.part.DoorUnit;
 import org.ywzj.vehicle.vehicle.part.LandingGearUnit;
 import org.ywzj.vehicle.vehicle.part.RopeUnit;
@@ -46,7 +46,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
-public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEntity<RotaryWingVehicle, RotaryWingVehicleContext> {
+public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEntity<RotaryWingVehicle, ClientRotaryWingVehicleContext> {
 
     public static final EntityDataAccessor<Float> COLLECTIVE_PITCH = SynchedEntityData.defineId(RotaryWingVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> PITCH_INPUT = SynchedEntityData.defineId(RotaryWingVehicle.class, EntityDataSerializers.FLOAT);
@@ -83,22 +83,21 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
     private VehicleSound engineStartSoundInstance;
     private VehicleSound engineStopSoundInstance;
     private VehicleSound engineRunSoundInstance;
-    private IAnimationInstance<RotaryWingVehicleContext> animationInstance;
+    private IAnimationInstance<ClientRotaryWingVehicleContext> animationInstance;
 
     public RotaryWingVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
         this.driverXYRotControl = true;
         this.renderBeyondRenderDistance = true;
-        this.physicsEngine.lockCenterRot = true;
     }
 
     @Override
-    public RotaryWingVehicleScriptContext createScriptContext() {
-        return new RotaryWingVehicleScriptContext(this);
+    public RotaryWingVehicleContext createScriptContext() {
+        return new RotaryWingVehicleContext(this);
     }
 
     @Override
-    public IAnimationInstance<RotaryWingVehicleContext> getAnimationInstance() {
+    public IAnimationInstance<ClientRotaryWingVehicleContext> getAnimationInstance() {
         return animationInstance;
     }
 
@@ -482,8 +481,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             float engineSpeed = getPower();
             float collectivePitch = getCollectivePitch();
             if ((engineSpeed > 0 && engineParticleTick > Mth.clamp(10 - collectivePitch / 10, 3, 10))) {
-                ParticleUtil.spawnEngineSmoke(level(), energyInfo.engineParticleOffsets, position(), new Vec3(xo, yo, zo),
-                        pos -> relativeRotPos(pos, false), getLookAngle().normalize().scale(-0.3),
+                ParticleUtil.spawnEngineSmoke(this, getLookAngle().normalize().scale(-0.3),
                         1, 20, 0.3f, 0.4f);
                 engineParticleTick = 0;
             } else {

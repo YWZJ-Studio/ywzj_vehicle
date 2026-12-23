@@ -3,6 +3,9 @@ package org.ywzj.vehicle.client.resource.animation;
 import com.google.gson.annotations.SerializedName;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.mozillaa.javascript.Script;
+import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.custom.ScriptManager;
 
 import java.util.List;
 import java.util.Map;
@@ -29,6 +32,9 @@ public class AnimationControllerDefinition {
      */
     @SerializedName("script")
     private ResourceLocation script;
+
+    @SerializedName("script_libraries")
+    private List<ResourceLocation> scriptLibraries = List.of();
 
     /**
      * Parameter definitions (typed parameters)
@@ -68,6 +74,17 @@ public class AnimationControllerDefinition {
 
     public ResourceLocation getScript() {
         return script;
+    }
+
+    @Nullable
+    public Script resolveScript(ScriptManager manager) {
+        if (script == null) {
+            return null;
+        }
+        return manager.getScript(script, scriptLibraries).orElseGet(() -> {
+            YwzjVehicle.LOGGER.warn("Script not found: {}", script);
+            return null;
+        });
     }
 
     public Map<String, ParameterDefinition> getParameters() {

@@ -16,15 +16,15 @@ import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.audio.VehicleSound;
+import org.ywzj.vehicle.client.render.animation.context.ClientTrackedVehicleContext;
 import org.ywzj.vehicle.client.render.animation.context.TrackAnimationInstance;
-import org.ywzj.vehicle.client.render.animation.context.TrackedVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.TrackedVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.util.ParticleUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
-import org.ywzj.vehicle.vehicle.context.TrackedVehicleScriptContext;
+import org.ywzj.vehicle.vehicle.context.TrackedVehicleContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
 import org.ywzj.vehicle.vehicle.part.TrackUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
@@ -33,7 +33,7 @@ import org.ywzj.vehicle.vehicle.pojo.AimContext;
 import java.util.List;
 import java.util.Optional;
 
-public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<TrackedVehicle, TrackedVehicleContext> {
+public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<TrackedVehicle, ClientTrackedVehicleContext> {
 
     public static final EntityDataAccessor<Float> FORWARD_SPEED = SynchedEntityData.defineId(TrackedVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> TURN_SPEED = SynchedEntityData.defineId(TrackedVehicle.class, EntityDataSerializers.FLOAT);
@@ -54,19 +54,19 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
     private VehicleSound engineRunSoundInstance;
     private VehicleSound trackRunSoundInstance;
     private TrackAnimationInstance trackAnimationInstance;
-    private IAnimationInstance<TrackedVehicleContext> animationInstance;
+    private IAnimationInstance<ClientTrackedVehicleContext> animationInstance;
 
     public TrackedVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
     }
 
     @Override
-    public TrackedVehicleScriptContext createScriptContext() {
-        return new TrackedVehicleScriptContext(this);
+    public TrackedVehicleContext createScriptContext() {
+        return new TrackedVehicleContext(this);
     }
 
     @Override
-    public IAnimationInstance<TrackedVehicleContext> getAnimationInstance() {
+    public IAnimationInstance<ClientTrackedVehicleContext> getAnimationInstance() {
         return animationInstance;
     }
 
@@ -405,8 +405,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         if (hasPower()) {
             double velocity = Math.abs(entityData.get(FORWARD_SPEED)) + Math.abs(entityData.get(TURN_SPEED));
             if (engineParticleTick > (maxSpeedForward * 0.5 - velocity) / maxSpeedForward * 10) {
-                ParticleUtil.spawnEngineSmoke(level(), energyInfo.engineParticleOffsets, position(), new Vec3(xo, yo, zo),
-                        pos -> relativeRotPos(pos, false), getLookAngle().normalize().scale(-0.2),
+                ParticleUtil.spawnEngineSmoke(this, getLookAngle().normalize().scale(-0.2),
                         (int) Math.ceil(velocity / 16 + 1), 20, 0.3f, 0.4f);
                 engineParticleTick = 0;
             } else {

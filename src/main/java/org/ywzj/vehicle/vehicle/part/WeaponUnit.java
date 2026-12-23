@@ -536,7 +536,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     }
 
     public void afterVehicleRot(float dXRot, float dYRot, float dZRot) {
-        if (!vehicle.level().isClientSide()) {
+        if (!withStabilizer || !vehicle.level().isClientSide()) {
             return;
         }
         if (Math.abs(dXRot) > 0.01 || Math.abs(dYRot) > 0.01 || Math.abs(dZRot) > 0.01) {

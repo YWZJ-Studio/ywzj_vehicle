@@ -7,7 +7,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
-import org.ywzj.vehicle.client.render.animation.context.VehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientVehicleContext;
 import org.ywzj.vehicle.client.resource.vehicle.SimpleVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
@@ -15,9 +15,9 @@ import org.ywzj.vehicle.vehicle.pojo.AimContext;
 
 import java.util.List;
 
-public class NoneVehicle extends AbstractVehicle implements IAnimationEntity<AbstractVehicle, VehicleContext<AbstractVehicle, ?>> {
+public class NoneVehicle extends AbstractVehicle implements IAnimationEntity<AbstractVehicle, ClientVehicleContext<AbstractVehicle, ?>> {
 
-    private IAnimationInstance<VehicleContext<AbstractVehicle, ?>> animationInstance;
+    private IAnimationInstance<ClientVehicleContext<AbstractVehicle, ?>> animationInstance;
 
     public NoneVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
@@ -36,7 +36,7 @@ public class NoneVehicle extends AbstractVehicle implements IAnimationEntity<Abs
     }
 
     @Override
-    public IAnimationInstance<VehicleContext<AbstractVehicle, ?>> getAnimationInstance() {
+    public IAnimationInstance<ClientVehicleContext<AbstractVehicle, ?>> getAnimationInstance() {
         return animationInstance;
     }
 

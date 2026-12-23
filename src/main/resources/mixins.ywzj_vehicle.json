@@ -10,6 +10,7 @@
     "client.HumanoidModelMixin",
     "client.LevelRendererMixin",
     "client.LivingEntityRendererMixin",
+    "client.LocalPlayerMixin",
     "client.MinecraftMixin",
     "client.MouseHandlerMixin",
     "client.ParticleEngineAccessor",
@@ -23,6 +24,7 @@
   "mixins": [
     "common.EntityMixin",
     "common.ExplosionAccessor",
+    "common.ItemEntityMixin",
     "common.LivingEntityMixin",
     "common.PathPackResourcesMixin",
     "common.PlayerMixin",

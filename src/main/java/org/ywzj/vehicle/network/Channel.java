@@ -143,6 +143,16 @@ public class Channel {
                 ClientHookAdjustLength::encode, ClientHookAdjustLength::decode,
                 ClientHookAdjustLength::handle,
                 Optional.of(PLAY_TO_SERVER));
+
+        CHANNEL.registerMessage(PacketId.C_VEHICLE_SUPPORT.value(), ClientVehicleSupport.class,
+                ClientVehicleSupport::encode, ClientVehicleSupport::decode,
+                ClientVehicleSupport::handle,
+                Optional.of(PLAY_TO_SERVER));
+
+        CHANNEL.registerMessage(PacketId.S_VEHICLE_SUPPORT.value(), ServerVehicleSupport.class,
+                ServerVehicleSupport::encode, ServerVehicleSupport::decode,
+                ServerVehicleSupport::handle,
+                Optional.of(PLAY_TO_CLIENT));
     }
 
 }
@@ -172,6 +182,8 @@ enum PacketId {
     C_VEHICLE_SELECT_PART_WEAPON(120),
     C_OPEN_PARACHUTE(121),
     C_HOOK_ADJUST_LENGTH(122),
+    C_VEHICLE_SUPPORT(123),
+    S_VEHICLE_SUPPORT(124),
     S_SLICED_PACKET(200);
 
     private final int id;

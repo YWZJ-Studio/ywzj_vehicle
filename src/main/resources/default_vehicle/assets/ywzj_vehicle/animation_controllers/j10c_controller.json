@@ -1,5 +1,6 @@
 {
     "name": "j10c_controller",
+    "script_libraries": ["ywzj_vehicle:landing_wheels"],
     "script": "ywzj_vehicle:j10c",
     "parameters": {},
     "switchable_animations": {

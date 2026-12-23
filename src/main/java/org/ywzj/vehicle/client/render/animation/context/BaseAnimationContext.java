@@ -1,6 +1,8 @@
 package org.ywzj.vehicle.client.render.animation.context;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
 import org.mozillaa.javascript.Scriptable;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.render.animation.runner.AnimationRunnerHolder;
@@ -28,6 +30,27 @@ public abstract class BaseAnimationContext {
     // 可用动画
     private Map<String, BedrockAnimation> animations;
     protected final Set<String> events = new HashSet<>();
+    protected RenderContext renderContext;
+
+    public record RenderContext(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {}
+
+    @FunctionalInterface
+    public interface RenderScope extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    public RenderScope pushRenderContext(RenderContext renderContext, float partialTick) {
+        BaseScriptContext scriptContext = getScriptContext();
+        RenderContext previousRenderContext = this.renderContext;
+        float previousPartialTick = scriptContext.getPartialTick();
+        scriptContext.setPartialTick(partialTick);
+        this.renderContext = renderContext;
+        return () -> {
+            this.renderContext = previousRenderContext;
+            scriptContext.setPartialTick(previousPartialTick);
+        };
+    }
 
     public abstract BaseScriptContext getScriptContext();
 
@@ -58,10 +81,6 @@ public abstract class BaseAnimationContext {
 
     public void clearEvents() {
         events.clear();
-    }
-
-    public void setPartialTick(float partialTick) {
-        getScriptContext().setPartialTick(partialTick);
     }
 
     public void setAnimations(Map<String, BedrockAnimation> animations) {

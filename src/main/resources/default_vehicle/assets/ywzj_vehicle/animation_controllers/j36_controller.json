@@ -1,5 +1,6 @@
 {
     "name": "j36_controller",
+    "script_libraries": ["ywzj_vehicle:landing_wheels"],
     "script": "ywzj_vehicle:j36",
     "parameters": {},
     "switchable_animations": {

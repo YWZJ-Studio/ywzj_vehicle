@@ -3,21 +3,20 @@ package org.ywzj.vehicle.entity;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySelector;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.HasCustomInventoryScreen;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -27,10 +26,12 @@ import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.items.wrapper.InvWrapper;
+import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Math;
 import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.menu.VehicleContainerMenu;
 
 import java.util.List;
 
@@ -38,12 +39,13 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
 
     private static final EntityDataAccessor<Float> HEALTH = SynchedEntityData.defineId(ContainerCraft.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> MAX_HEALTH = SynchedEntityData.defineId(ContainerCraft.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> CONTAINER_LOAD = SynchedEntityData.defineId(ContainerCraft.class, EntityDataSerializers.FLOAT);
     private LazyOptional<?> itemHandler = LazyOptional.of(() -> new InvWrapper(this));
     protected double lerpX;
     protected double lerpY;
     protected double lerpZ;
     protected int lerpSteps;
-    protected final NonNullList<ItemStack> items = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
+    private NonNullList<ItemStack> items = NonNullList.create();
     public float healthO = -1;
     public int hurtTick = 0;
 
@@ -55,18 +57,36 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
     protected void defineSynchedData() {
         this.entityData.define(HEALTH, -1F);
         this.entityData.define(MAX_HEALTH, -1F);
+        this.entityData.define(CONTAINER_LOAD, 0F);
     }
 
     @Override
     public void addAdditionalSaveData(@NotNull CompoundTag compound) {
-        ContainerHelper.saveAllItems(compound, this.getItemStacks());
+        ListTag contents = new ListTag();
+        for (int slot = 0; slot < items.size(); slot++) {
+            ItemStack stack = items.get(slot);
+            if (!stack.isEmpty()) {
+                CompoundTag entry = stack.save(new CompoundTag());
+                entry.putInt("Slot", slot);
+                contents.add(entry);
+            }
+        }
+        compound.put("Items", contents);
         compound.putFloat("MaxHealth", this.getMaxHealth());
         compound.putFloat("Health", this.getHealth());
     }
 
     @Override
     public void readAdditionalSaveData(@NotNull CompoundTag compound) {
-        ContainerHelper.loadAllItems(compound, this.getItemStacks());
+        items.clear();
+        ListTag contents = compound.getList("Items", Tag.TAG_COMPOUND);
+        for (int i = 0; i < contents.size(); i++) {
+            CompoundTag entry = contents.getCompound(i);
+            int slot = entry.getInt("Slot");
+            if (slot >= 0 && slot < items.size()) {
+                items.set(slot, ItemStack.of(entry));
+            }
+        }
         if (compound.contains("MaxHealth", 99)) {
             this.setMaxHealth(compound.getFloat("MaxHealth"));
         }
@@ -138,18 +158,23 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
         this.items.clear();
     }
 
+    protected abstract void support(Entity entity);
+
     protected void pushEntities() {
         if (this.level().isClientSide()) {
             this.level().getEntities(EntityTypeTest.forClass(Player.class), this.getBoundingBox(), EntitySelector.pushableBy(this))
                     .forEach(entity -> entity.push(this));
         } else {
-            List<Entity> list = this.level().getEntities(this, this.getBoundingBox(), EntitySelector.pushableBy(this));
+            var pushable = EntitySelector.pushableBy(this);
+            List<Entity> list = this.level().getEntities(this, this.getBoundingBox(), pushable.or(entity ->
+                    entity instanceof LivingEntity && entity.canBeCollidedWith() && !entity.isPushable()
+                            && entity.isAlive() && !entity.isSpectator() && !isPassengerOfSameVehicle(entity)));
             if (!list.isEmpty()) {
                 int i = this.level().getGameRules().getInt(GameRules.RULE_MAX_ENTITY_CRAMMING);
                 if (i > 0 && list.size() > i - 1 && this.random.nextInt(4) == 0) {
                     int j = 0;
                     for (int k = 0; k < list.size(); ++k) {
-                        if (!list.get(k).isPassenger()) {
+                        if (list.get(k).isPushable() && !list.get(k).isPassenger()) {
                             ++j;
                         }
                     }
@@ -157,21 +182,40 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
                         this.hurt(this.damageSources().cramming(), 6.0F);
                     }
                 }
-                for (int l = 0; l < list.size(); ++l) {
-                    Entity entity = list.get(l);
-                    entity.push(this);
+                for (Entity entity : list) {
+                    if (entity.isPushable()) {
+                        entity.push(this);
+                    } else {
+                        support(entity);
+                    }
                 }
             }
         }
     }
 
+    public float getContainerLoad() {
+        return entityData.get(CONTAINER_LOAD);
+    }
+
+    public void setContainerLoad(float load) {
+        if (!level().isClientSide() && Float.isFinite(load)) {
+            entityData.set(CONTAINER_LOAD, Mth.clamp(load, 0F, 1F));
+        }
+    }
+
     public float getContainerFillRate() {
-        return (float) this.items.stream().filter(itemStack -> !itemStack.isEmpty()).toList().size() / getContainerSize();
+        return items.isEmpty() ? 0F : (float) items.stream().filter(stack -> !stack.isEmpty()).count() / items.size();
+    }
+
+    protected void initContainer(int size) {
+        if (items.size() != size) {
+            items = NonNullList.withSize(size, ItemStack.EMPTY);
+        }
     }
 
     @Override
     public int getContainerSize() {
-        return 54;
+        return items.size();
     }
 
     @NotNull
@@ -238,8 +282,8 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
 
     @Override
     public void openCustomInventoryScreen(Player pPlayer) {
-        pPlayer.openMenu(this);
-        if (!pPlayer.level().isClientSide()) {
+        if (pPlayer instanceof ServerPlayer player && !player.isSpectator() && stillValid(player)) {
+            NetworkHooks.openScreen(player, this, buffer -> buffer.writeVarInt(getContainerSize()));
             this.gameEvent(GameEvent.CONTAINER_OPEN, pPlayer);
         }
     }
@@ -262,8 +306,8 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
 
     @Override
     public @Nullable AbstractContainerMenu createMenu(int pContainerId, Inventory pPlayerInventory, Player pPlayer) {
-        if (!pPlayer.isSpectator()) {
-            return ChestMenu.sixRows(pContainerId, pPlayerInventory, this);
+        if (pPlayer instanceof ServerPlayer player && !player.isSpectator() && stillValid(player)) {
+            return new VehicleContainerMenu(pContainerId, pPlayerInventory, this, player);
         }
         return null;
     }

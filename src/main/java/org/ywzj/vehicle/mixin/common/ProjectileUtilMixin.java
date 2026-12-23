@@ -15,44 +15,39 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.ywzj.vehicle.api.entity.OBBEntity;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.VehicleManager;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
 @Mixin(ProjectileUtil.class)
 public class ProjectileUtilMixin {
 
-    @Inject(
-            method = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;",
-            at = @At("TAIL"),
-            cancellable = true
+    private static final String PICK = "getEntityHitResult(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;D)Lnet/minecraft/world/phys/EntityHitResult;";
+    private static final String PROJECTILE = "getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)Lnet/minecraft/world/phys/EntityHitResult;";
+
+    @WrapOperation(
+            method = {PICK, PROJECTILE},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;")
     )
-    private static void onGetEntityHitResult(
-            Entity pShooter,
-            Vec3 pStartVec,
-            Vec3 pEndVec,
-            AABB pBoundingBox,
-            Predicate<Entity> pFilter,
-            double pDistance,
-            CallbackInfoReturnable<EntityHitResult> cir
-    ) {
-        EntityHitResult original = cir.getReturnValue();
-        if (original == null) {
-            return;
-        }
-        Entity entity = original.getEntity();
-        if (entity instanceof OBBEntity) {
-            EntityHitResult result = null;
-            Vec3 closestHitPos = VectorUtil.closestHitObbPosition(entity, pStartVec, pEndVec);
-            if (closestHitPos != null) {
-                result = new EntityHitResult(original.getEntity(), closestHitPos);
-            }
-            cir.setReturnValue(result);
-        }
+    private static List<Entity> wrapGetEntities(Level level, Entity source, AABB box, Predicate<Entity> filter,
+                                                Operation<List<Entity>> original) {
+        return VehicleManager.addVehicles(level, source, box, filter, original.call(level, source, box, filter));
     }
 
     @WrapOperation(
-            method = "getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)Lnet/minecraft/world/phys/EntityHitResult;",
+            method = PICK,
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/phys/AABB;contains(Lnet/minecraft/world/phys/Vec3;)Z")
+    )
+    private static boolean wrapContains(AABB aabb, Vec3 start, Operation<Boolean> original,
+                                        @Local(ordinal = 2) Entity candidate) {
+        // OBB.clip 已处理起点在碰撞体内的情况，外包围盒不能单独判定命中。
+        return !(candidate instanceof OBBEntity) && original.call(aabb, start);
+    }
+
+    @WrapOperation(
+            method = {PICK, PROJECTILE},
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/world/phys/AABB;clip(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;)Ljava/util/Optional;"
@@ -63,20 +58,16 @@ public class ProjectileUtilMixin {
             Vec3 start,
             Vec3 end,
             Operation<Optional<Vec3>> original,
-            @Local(ordinal = 2) Entity entity1
+            @Local(ordinal = 2) Entity candidate
     ) {
-        if (entity1 instanceof OBBEntity) {
-            Optional<Vec3> optional = aabb.clip(start, end);
-            if (optional.isEmpty() && aabb.contains(start)) {
-                optional = Optional.of(start);
-            }
-            return optional;
+        if (candidate instanceof OBBEntity) {
+            return Optional.ofNullable(VectorUtil.closestHitObbPosition(candidate, start, end));
         }
-        return aabb.clip(start, end);
+        return original.call(aabb, start, end);
     }
 
     @Inject(
-            method = "getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)Lnet/minecraft/world/phys/EntityHitResult;",
+            method = PROJECTILE,
             at = @At("TAIL"),
             cancellable = true
     )

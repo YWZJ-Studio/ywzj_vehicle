@@ -23,7 +23,8 @@
     },
     "physics_info": {
         "mass": 9750,
-        "friction": 19500
+        "friction": 19500,
+        "center": [0, -1.2, 0]
     },
     "landing_gear_part_id": "landing_gear",
     "airbrake_part_id": "airbrake",
@@ -216,7 +217,8 @@
             "type": "ywzj_vehicle:landing_gear",
             "structure_bone": "landing_gear",
             "is_seat": false,
-            "drag_k": 0.5
+            "drag_k": 0.5,
+            "deployment_ticks": 62
         },
         {
             "id": "airbrake",
@@ -266,6 +268,54 @@
             "lens_radius": 0.21,
             "glow_radius": 2.25,
             "intensity": 3
+        },
+        {
+            "id": "suspension_nose",
+            "name": "part.ywzj_vehicle.wheel",
+            "type": "ywzj_vehicle:suspension",
+            "max_health": 50,
+            "render_bone": "strut_nose",
+            "structure_bone": "suspension_nose",
+            "is_seat": false,
+            "spring_stiffness": 175175,
+            "damping": 30239,
+            "acceleration": 90,
+            "rest_length": 0.2604,
+            "max_compression": 0.2604,
+            "max_extension": 0,
+            "max_droop": 0.13
+        },
+        {
+            "id": "suspension_left",
+            "name": "part.ywzj_vehicle.wheel",
+            "type": "ywzj_vehicle:suspension",
+            "max_health": 50,
+            "render_bone": "strut_left",
+            "structure_bone": "suspension_left",
+            "is_seat": false,
+            "spring_stiffness": 310538,
+            "damping": 53606,
+            "acceleration": 90,
+            "rest_length": 0.31,
+            "max_compression": 0.31,
+            "max_extension": 0,
+            "max_droop": 0.13164
+        },
+        {
+            "id": "suspension_right",
+            "name": "part.ywzj_vehicle.wheel",
+            "type": "ywzj_vehicle:suspension",
+            "max_health": 50,
+            "render_bone": "strut_right",
+            "structure_bone": "suspension_right",
+            "is_seat": false,
+            "spring_stiffness": 310538,
+            "damping": 53606,
+            "acceleration": 90,
+            "rest_length": 0.31,
+            "max_compression": 0.31,
+            "max_extension": 0,
+            "max_droop": 0.13164
         }
     ]
 }

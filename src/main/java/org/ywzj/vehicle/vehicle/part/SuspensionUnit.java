@@ -22,7 +22,7 @@ import org.ywzj.vehicle.custom.part.data.SuspensionUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
-import org.ywzj.vehicle.vehicle.PhysicsEngine;
+import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeGroup;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 
@@ -42,6 +42,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     private float extensionVelocity;
     private int extensionTick = Integer.MIN_VALUE;
     private boolean grounded;
+    private AbstractVehicle supportVehicle;
     private double contactCompression;
     private List<Vec3> supportOffsets = List.of(Vec3.ZERO);
     private Vec3 supportCenter = Vec3.ZERO;
@@ -187,7 +188,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
                 + Math.abs(bodyRotation.transform(new Vector3f(0, 0, 1)).y) * cube.depth) / 2;
         double ground = cube.offset().y - bodyHalfHeight;
         List<CalibrationPoint> points = new ArrayList<>();
-        // 微小正则项兼容两轮、共线支撑以及锁定旋转的情形。
+        // 微小正则项兼容共线支撑和锁定滚转
         Matrix3d stiffness = new Matrix3d().scaling(1.0E-9);
         for (SuspensionUnit<?> suspensionUnit : suspensionUnits) {
             Quaternionf parentRotation = suspensionUnit.structureGroup.parent == null ? new Quaternionf()
@@ -200,8 +201,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
             Vec3 bottom = suspensionUnit.pivotOffset.add(new Vec3(parentRotation.transform(suspensionUnit.supportCenter.toVector3f())));
             ground = Math.min(ground, bottom.y);
             Vec3 arm = bottom.subtract(center);
-            Vector3d a = new Vector3d(1, physics.lockCenterRot ? 0 : -arm.z,
-                    physics.lockCenterRot || physics.lockZRot ? 0 : arm.x).div(-direction.y);
+            Vector3d a = new Vector3d(1, -arm.z, physics.lockZRot ? 0 : arm.x).div(-direction.y);
             points.add(new CalibrationPoint(suspensionUnit, bottom, a));
             stiffness.add(new Matrix3d(
                     k * a.x * a.x, k * a.x * a.y, k * a.x * a.z,
@@ -247,7 +247,8 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     }
 
     protected boolean isActive() {
-        return structureGroup != null && !isDetached() && !isDestroyed();
+        return structureGroup != null && !isDetached() && !isDestroyed()
+                && (!(basePartUnit instanceof LandingGearUnit gear) || gear.isDeployed());
     }
 
     @Override
@@ -263,6 +264,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     public void simulate() {
         Vec3 mountWorld = worldPositionWithBaseRot(pivotOffset);
         grounded = false;
+        supportVehicle = null;
         supportContacts.clear();
         compression = clampCompression(compression);
         contactCompression = compression;
@@ -316,14 +318,28 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         Quaternionf rotation = getSuspensionRotation(partialTick);
         double maxLength = restLength - getMinCompression();
         double minLength = restLength - getMaxCompression();
-        for (Vec3 offset : getSupportOffsets()) {
-            // 允许恢复轻微穿透，避免触底后误判悬空。
-            double probeMinLength = minLength - recovery;
-            Vec3 worldOffset = new Vec3(rotation.transform(offset.toVector3f()));
-            Vec3 origin = mount.add(worldOffset);
-            Vec3 compressedPoint = origin.add(direction.scale(minLength));
-            Vec3 start = origin.add(direction.scale(probeMinLength));
-            Vec3 end = origin.add(direction.scale(maxLength));
+        Vec3 compressed = direction.scale(minLength);
+        double probeMinLength = minLength - recovery;
+        Vec3 from = direction.scale(probeMinLength);
+        Vec3 to = direction.scale(maxLength);
+        List<Vec3> offsets = getSupportOffsets();
+        if (offsets.isEmpty()) {
+            return nearest;
+        }
+        Vec3[] origins = new Vec3[offsets.size()];
+        AABB bounds = null;
+        for (int i = 0; i < origins.length; i++) {
+            Vec3 origin = mount.add(new Vec3(rotation.transform(offsets.get(i).toVector3f())));
+            origins[i] = origin;
+            AABB line = new AABB(origin.add(from), origin.add(to));
+            bounds = bounds == null ? line : bounds.minmax(line);
+        }
+        // 同一轮组共用候选车，逐条探测支撑面
+        var boxes = vehicle.physicsEngine.getSuspensionBoxes(bounds);
+        for (Vec3 origin : origins) {
+            Vec3 compressedPoint = origin.add(compressed);
+            Vec3 start = origin.add(from);
+            Vec3 end = origin.add(to);
             AABB probe = new AABB(start, end).inflate(CONTACT_EPSILON);
             for (AABB box : vehicle.physicsEngine.getBlockCollisionBoxes(probe)) {
                 double length = (box.maxY - origin.y) / direction.y;
@@ -340,13 +356,19 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
                 if (!vehicle.physicsEngine.isOpenSupportSurface(contact)) {
                     continue;
                 }
-                nearest = Math.min(nearest, length);
+                if (length <= nearest) {
+                    nearest = length;
+                    supportVehicle = null;
+                }
             }
-            var vehicleSupport = vehicle.physicsEngine.findVehicleSupport(start, end);
+            var vehicleSupport = vehicle.physicsEngine.findVehicleSupportHit(boxes, start, end);
             if (vehicleSupport.isPresent()) {
-                Vec3 contact = vehicleSupport.get();
-                double length = contact.subtract(origin).dot(direction);
-                nearest = Math.min(nearest, length);
+                var hit = vehicleSupport.get();
+                double length = hit.position().subtract(origin).dot(direction);
+                if (length < nearest) {
+                    nearest = length;
+                    supportVehicle = hit.vehicle();
+                }
             }
         }
         return nearest;
@@ -408,6 +430,10 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         return grounded && isActive();
     }
 
+    public AbstractVehicle getSupportVehicle() {
+        return isGrounded() ? supportVehicle : null;
+    }
+
     @Override
     public Vec3 worldPivotPosition() {
         return worldPositionWithSelfRot(pivotOffset);
@@ -429,6 +455,10 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         float interpolatedCompression = (float) Mth.lerp(partialTick, structureGroup.offsetO.y + restLength, compression);
         float visualCompression = clampCompression(interpolatedCompression);
         Vec3 visualOffset = new Vec3(0, visualCompression - restLength, 0);
+        // 收放由父骨骼动画处理
+        if (basePartUnit instanceof LandingGearUnit gear) {
+            return visualOffset.scale(gear.level());
+        }
         Vec3 position = structureGroup.globalTransform(Vec3.ZERO, false,
                 group -> getViewGroupRotation(group, partialTick),
                 group -> group == structureGroup ? visualOffset

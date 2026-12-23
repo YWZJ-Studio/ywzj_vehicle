@@ -8,10 +8,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.apache.commons.lang3.StringUtils;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
@@ -34,6 +37,7 @@ public class BaseVehicleData<T extends AbstractVehicle> {
     protected ResourceLocation vehicleId;
     protected Component name;
     protected float maxHealth;
+    protected int containerSize;
     protected ViewInfo viewInfo;
     protected EnergyInfo energyInfo;
     protected PhysicsInfo physicsInfo;
@@ -48,9 +52,11 @@ public class BaseVehicleData<T extends AbstractVehicle> {
     protected double structureLength;
     protected List<PartUnitEntry<?, ?>> parts;
     protected List<ResourceLocation> scripts = List.of();
+    protected List<ResourceLocation> scriptLibraries = List.of();
     protected VehicleCubeOBB mainCubeOBB;
     protected final List<VehicleCubeOBB> vehicleBodyOBBs = new ArrayList<>();
     protected final Map<BedrockBone, VehicleCubeGroup> vehiclePartGroups = new HashMap<>();
+    private final Map<String, VehicleCubeGroup> engineParticleGroups = new HashMap<>();
 
     public BaseVehicleData() {}
 
@@ -97,6 +103,7 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         }
 
         this.maxHealth = pojo.maxHealth;
+        this.containerSize = Math.max(0, Math.min(pojo.containerSize, Short.MAX_VALUE - Inventory.INVENTORY_SIZE));
         this.viewInfo = pojo.viewInfo;
         this.energyInfo = pojo.energyInfo;
         this.physicsInfo = pojo.physicsInfo;
@@ -110,10 +117,12 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         this.centerOffset = pojo.centerOffset;
         this.structureModel = pojo.structureModel;
         this.scripts = pojo.scripts == null ? List.of() : List.copyOf(pojo.scripts);
+        this.scriptLibraries = pojo.scriptLibraries == null ? List.of() : List.copyOf(pojo.scriptLibraries);
         var model = CommonAssetsManager.structureModelManager()
                 .getStructureModel(pojo.structureModel).orElseThrow();
         // 构建OBB
         buildOBBs(model);
+        buildEngineParticleGroups(model);
         // 构建部件结构
         this.parts = pojo.parts;
         for (var entry : this.parts) {
@@ -163,11 +172,14 @@ public class BaseVehicleData<T extends AbstractVehicle> {
      * 为载具实例构造部件
      */
     public PartUnitsAndSeats createPartUnits(AbstractVehicle vehicle) {
-        return createBasePartUnits(vehicle);
+        var groups = vehicleCubeGroupsCopy();
+        vehicle.engineParticleGroups.clear();
+        engineParticleGroups.forEach((bone, group) -> vehicle.engineParticleGroups.put(bone, groups.getOrDefault(group, group)));
+        return createBasePartUnits(vehicle, groups);
     }
 
     public Optional<PartUnit<?>> copyPartUnit(AbstractVehicle owner, String partUnitId, CompoundTag state) {
-        PartUnit<?> partUnit = createBasePartUnits(owner).partUnitMap().get(partUnitId);
+        PartUnit<?> partUnit = createBasePartUnits(owner, vehicleCubeGroupsCopy()).partUnitMap().get(partUnitId);
         if (partUnit == null) {
             return Optional.empty();
         }
@@ -175,10 +187,9 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         return Optional.of(partUnit);
     }
 
-    private PartUnitsAndSeats createBasePartUnits(AbstractVehicle vehicle) {
+    private PartUnitsAndSeats createBasePartUnits(AbstractVehicle vehicle, Map<VehicleCubeGroup, VehicleCubeGroup> vehicleCubeGroupCopy) {
         Map<String, PartUnit<?>> partUnitMap = new LinkedHashMap<>();
         List<AbstractVehicle.Seat> seats = new ArrayList<>();
-        HashMap<VehicleCubeGroup, VehicleCubeGroup> vehicleCubeGroupCopy = vehicleCubeGroupsCopy();
         int index = 0;
         // 部件数据初始化
         for (var partData : parts) {
@@ -197,6 +208,28 @@ public class BaseVehicleData<T extends AbstractVehicle> {
             partUnit.combineAndInit(view, vehicle);
         }
         return new PartUnitsAndSeats(partUnitMap, seats);
+    }
+
+    private void buildEngineParticleGroups(BedrockModel model) {
+        engineParticleGroups.clear();
+        for (var offset : energyInfo.engineParticleOffsets) {
+            if (offset.bone() == null || engineParticleGroups.containsKey(offset.bone())) {
+                continue;
+            }
+            BedrockBone bone = model.getBoneMap().get(offset.bone());
+            if (bone == null) {
+                YwzjVehicle.LOGGER.warn("Unknown engine particle bone {} in {}", offset.bone(), structureModel);
+                continue;
+            }
+            VehicleCubeGroup group = vehiclePartGroups.get(bone);
+            if (group == null) {
+                // 车体和主碰撞等固定组不参与部件结构的复制
+                var transform = bone.getGlobalTransform();
+                group = new VehicleCubeGroup(null, transform.getUnnormalizedRotation(new Quaternionf()),
+                        new Vec3(transform.getTranslation(new Vector3f())));
+            }
+            engineParticleGroups.put(offset.bone(), group);
+        }
     }
 
     private void buildOBBs(BedrockModel model) {
@@ -340,8 +373,16 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         return scripts;
     }
 
+    public List<ResourceLocation> getScriptLibraries() {
+        return scriptLibraries;
+    }
+
     public float getMaxHealth() {
         return maxHealth;
+    }
+
+    public int getContainerSize() {
+        return containerSize;
     }
 
     public ViewInfo getViewInfo() {

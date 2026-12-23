@@ -3,7 +3,7 @@ package org.ywzj.vehicle.client.render.animation.graph.node;
 import com.maydaymemory.mae.basic.*;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
-import org.ywzj.vehicle.client.render.animation.context.VehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientVehicleContext;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -66,10 +66,10 @@ public class BoneBindingNode implements PoseNode {
             applySpecialBinding(builder, context, binding);
         }
 
-        if (context.getContext() instanceof VehicleContext<?, ?> vehicleContext) {
+        if (context.getContext() instanceof ClientVehicleContext<?, ?> clientVehicleContext) {
             // Apply part bindings
             for (CachedPartBinding binding : cachedPartBindings) {
-                applyPartBinding(builder, vehicleContext, binding);
+                applyPartBinding(builder, clientVehicleContext, binding);
             }
         }
 
@@ -99,7 +99,7 @@ public class BoneBindingNode implements PoseNode {
         }
     }
 
-    private void applyPartBinding(OptimizedPoseBuilder builder, VehicleContext<?, ?> context, CachedPartBinding binding) {
+    private void applyPartBinding(OptimizedPoseBuilder builder, ClientVehicleContext<?, ?> context, CachedPartBinding binding) {
         float rotation = switch (binding.rotationType) {
             case "x" -> context.getScriptContext().getPartXRot(binding.part);
             case "y" -> context.getScriptContext().getPartYRot(binding.part);

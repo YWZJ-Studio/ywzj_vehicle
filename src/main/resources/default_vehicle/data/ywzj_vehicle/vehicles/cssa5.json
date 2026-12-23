@@ -35,7 +35,7 @@
         "engine_particle_offsets": [[-1.563, 1.875, 1.375]]
     },
     "structure_model": "ywzj_vehicle:vehicle/cssa5",
-    "scripts": ["ywzj_vehicle:brake_lights", "ywzj_vehicle:reverse_lights"],
+    "scripts": ["ywzj_vehicle:brake_lights", "ywzj_vehicle:reverse_lights", "ywzj_vehicle:air_brake"],
     "parts": [
         {
             "id": "turret",

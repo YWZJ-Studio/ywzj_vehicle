@@ -22,6 +22,7 @@ import org.ywzj.vehicle.particle.DustSmokeOption;
 import org.ywzj.vehicle.particle.SmokeCloudOption;
 import org.ywzj.vehicle.particle.TrackDustOption;
 import org.ywzj.vehicle.vehicle.structure.OBB;
+import org.ywzj.vehicle.vehicle.structure.VehicleCubeGroup;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 
 import java.util.function.Function;
@@ -76,12 +77,20 @@ public final class ParticleUtil {
         }
     }
 
-    public static void spawnEngineSmoke(Level level, Iterable<Vec3> offsets, Vec3 vehiclePosition, Vec3 previousVehiclePosition,
-                                        Function<Vec3, Vec3> positionTransform, Vec3 velocity,
+    public static void spawnEngineSmoke(AbstractVehicle vehicle, Vec3 velocity,
                                         int count, int lifetime, float startSize, float endSize) {
-        Vec3 movement = vehiclePosition.subtract(previousVehiclePosition);
-        for (Vec3 offset : offsets) {
-            Vec3 smokePosition = positionTransform.apply(vehiclePosition.add(offset)).subtract(movement);
+        Level level = vehicle.level();
+        Vec3 movement = vehicle.position().subtract(vehicle.position(0));
+        for (var particle : vehicle.energyInfo.engineParticleOffsets) {
+            Vec3 offset = particle.offset();
+            if (particle.bone() != null) {
+                VehicleCubeGroup group = vehicle.engineParticleGroups.get(particle.bone());
+                if (group == null) {
+                    continue;
+                }
+                offset = group.globalTransform(offset, true).offset();
+            }
+            Vec3 smokePosition = vehicle.relativeRotPos(vehicle.position().add(offset), false).subtract(movement);
             for (int i = 0; i < count; i++) {
                 level.addParticle(new SmokeCloudOption(0.3f, 0.3f, 0.3f,
                                 0.0f, 0.0f, 0.0f, 0.7f,

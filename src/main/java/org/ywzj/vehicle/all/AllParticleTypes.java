@@ -24,6 +24,18 @@ public class AllParticleTypes {
             () -> new SimpleParticleType(false)
     );
 
+    public static final RegistryObject<SimpleParticleType> EXPLOSION_BURST = PARTICLE_TYPES.register("explosion_burst",
+            () -> new SimpleParticleType(false)
+    );
+
+    public static final RegistryObject<SimpleParticleType> EXPLOSION_SPLASH = PARTICLE_TYPES.register("explosion_splash",
+            () -> new SimpleParticleType(false)
+    );
+
+    public static final RegistryObject<SimpleParticleType> EXPLOSION_SMOKE = PARTICLE_TYPES.register("explosion_smoke",
+            () -> new SimpleParticleType(false)
+    );
+
     public static final RegistryObject<SimpleParticleType> TRACK = PARTICLE_TYPES.register("track",
             () -> new SimpleParticleType(false)
     );

@@ -36,6 +36,7 @@
         "energy_consumption_per_tick": 0.001944444
     },
     "structure_model": "ywzj_vehicle:vehicle/htf5980",
+    "scripts": ["ywzj_vehicle:air_brake"],
     "parts": [
         {
             "id": "driver",

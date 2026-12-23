@@ -16,6 +16,9 @@ public class BaseVehicleDataPojo {
     @SerializedName("max_health")
     public float maxHealth = 100f;
 
+    @SerializedName("container_size")
+    public int containerSize = 54;
+
     @SerializedName("view_info")
     public ViewInfo viewInfo = new ViewInfo();
 
@@ -54,5 +57,8 @@ public class BaseVehicleDataPojo {
 
     @SerializedName("scripts")
     public List<ResourceLocation> scripts = List.of();
+
+    @SerializedName("script_libraries")
+    public List<ResourceLocation> scriptLibraries = List.of();
 
 }

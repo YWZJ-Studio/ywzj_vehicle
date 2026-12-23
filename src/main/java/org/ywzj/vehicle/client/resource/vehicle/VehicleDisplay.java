@@ -8,7 +8,7 @@ import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.render.animation.VehicleAnimationInstance;
 import org.ywzj.vehicle.client.render.animation.compiler.*;
 import org.ywzj.vehicle.client.render.animation.context.AnimationContextFactory;
-import org.ywzj.vehicle.client.render.animation.context.VehicleContext;
+import org.ywzj.vehicle.client.render.animation.context.ClientVehicleContext;
 import org.ywzj.vehicle.client.render.animation.controller.AnimationController;
 import org.ywzj.vehicle.client.render.animation.graph.node.ScriptPoseNode;
 import org.ywzj.vehicle.client.render.animation.runner.LoopAnimationRunner;
@@ -23,7 +23,7 @@ import org.ywzj.vehicle.vehicle.part.SwitchableUnit;
 
 import java.util.*;
 
-public class VehicleDisplay<E extends AbstractVehicle, CTX extends VehicleContext<E, ?>> extends BaseDisplay {
+public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicleContext<E, ?>> extends BaseDisplay {
 
     protected AnimationController<CTX> animationController;
     protected AnimationContextFactory<E, CTX> contextFactory;
@@ -72,16 +72,7 @@ public class VehicleDisplay<E extends AbstractVehicle, CTX extends VehicleContex
         }
 
         try {
-            // Load external script if specified
-            Script compiledScript = null;
-            if (definition.getScript() != null) {
-                Optional<Script> scriptOpt = scriptManager.getScript(definition.getScript());
-                if (scriptOpt.isPresent()) {
-                    compiledScript = scriptOpt.get();
-                } else {
-                    YwzjVehicle.LOGGER.warn("Script not found: {}", definition.getScript());
-                }
-            }
+            Script compiledScript = definition.resolveScript(scriptManager);
 
             // 初始化此display的脚本作用域，并导入外部脚本定义的函数
             if (compiledScript != null) {

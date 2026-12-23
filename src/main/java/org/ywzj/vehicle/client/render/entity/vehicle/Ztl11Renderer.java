@@ -12,14 +12,13 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.ywzj.vehicle.all.AllEntities;
+import org.ywzj.vehicle.client.render.animation.context.BaseAnimationContext.RenderContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.entity.vehicle.custom.Ztl11;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
-
-import static org.ywzj.vehicle.client.render.animation.util.PoseBlenders.BLENDER;
 
 public class Ztl11Renderer extends EntityRenderer<Ztl11> {
 
@@ -121,12 +120,7 @@ public class Ztl11Renderer extends EntityRenderer<Ztl11> {
             super.render(vehicle, pEntityYaw, pPartialTick, pPoseStack, bufferSource, pPackedLight);
             VehicleRender.applyVehicleRotation(vehicle, pPartialTick, pPoseStack);
 
-            var animationInstance = vehicle.getAnimationInstance();
-            if (animationInstance != null) {
-                animationInstance.getContext().setPartialTick(pPartialTick);
-                animationInstance.tick();
-                modelInstance.applyPose(BLENDER.blend(modelInstance.getPose(), animationInstance.getCurrentPose()));
-            }
+            VehicleRender.applyAnimationPose(vehicle.getAnimationInstance(), pPartialTick, modelInstance, modelInstance.getPose(), new RenderContext(pPoseStack, bufferSource, modelLight));
             // 悬挂接管轮组绘制，车体普通和特殊材质渲染都需要排除这些骨骼。
             var invisibleBones = VehicleRender.applyDetachedPart(vehicle, modelInstance);
             model.renderToBuffer(modelInstance, pPoseStack, bufferSource, display.getTexture(), modelLight);

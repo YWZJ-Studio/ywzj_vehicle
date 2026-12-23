@@ -22,10 +22,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.ywzj.vehicle.YwzjVehicle;
@@ -37,6 +34,7 @@ import org.ywzj.vehicle.blockentity.MachineMaxBlockEntity;
 import org.ywzj.vehicle.client.render.item.FigureBoxItemRenderer;
 import org.ywzj.vehicle.entity.misc.FakePlayer;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.util.VectorUtil;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -131,6 +129,9 @@ public class FigureBoxItem extends VehicleItem {
         if (player.level().isClientSide()) {
             return InteractionResult.SUCCESS;
         }
+        if (target instanceof AbstractVehicle && canRelease(itemStack, player)) {
+            return use(player.level(), player, itemStack, target).getResult();
+        }
         if (AllConfigs.common.figureBoxOnlyCaptureVehicle.get() && !(target instanceof AbstractVehicle)) {
             return InteractionResult.PASS;
         }
@@ -145,20 +146,45 @@ public class FigureBoxItem extends VehicleItem {
         return capture(itemStack, player, target);
     }
 
+    private boolean canRelease(ItemStack itemStack, Player player) {
+        CompoundTag tag = itemStack.getTag();
+        return tag != null && tag.contains(ENTITY_DATA) && !player.isShiftKeyDown();
+    }
+
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack itemStack = player.getItemInHand(hand);
         if (hand != InteractionHand.MAIN_HAND) {
             return InteractionResultHolder.pass(itemStack);
         }
-        HitResult hitResult = getPlayerPOVHitResult(level, player, ClipContext.Fluid.ANY);
-        if (hitResult.getType() != HitResult.Type.BLOCK) {
+        return use(level, player, itemStack, null);
+    }
+
+    private InteractionResultHolder<ItemStack> use(Level level, Player player, ItemStack itemStack, Entity target) {
+        BlockHitResult blockHit = getPlayerPOVHitResult(level, player, ClipContext.Fluid.ANY);
+        boolean release = canRelease(itemStack, player);
+        if (!release && blockHit.getType() != HitResult.Type.BLOCK) {
             return InteractionResultHolder.pass(itemStack);
         }
         if (level.isClientSide()) {
             return InteractionResultHolder.sidedSuccess(itemStack, true);
         }
-        BlockPos hitPos = ((BlockHitResult) hitResult).getBlockPos();
+        Vec3 position = blockHit.getLocation();
+        if (release) {
+            EntityHitResult entityHit = VectorUtil.hitEntity(player, player.getEyePosition(), position);
+            if (target != null && (entityHit == null || entityHit.getEntity() != target)) {
+                return InteractionResultHolder.fail(itemStack);
+            }
+            if (entityHit != null) {
+                if (!(entityHit.getEntity() instanceof AbstractVehicle)) {
+                    return InteractionResultHolder.pass(itemStack);
+                }
+                position = entityHit.getLocation();
+            } else if (blockHit.getType() != HitResult.Type.BLOCK) {
+                return InteractionResultHolder.pass(itemStack);
+            }
+        }
+        BlockPos hitPos = blockHit.getBlockPos();
         CompoundTag tag = itemStack.getOrCreateTag();
         if (!tag.contains(ENTITY_DATA)) {
             // 若右击打印机方块
@@ -213,7 +239,6 @@ public class FigureBoxItem extends VehicleItem {
                     return InteractionResultHolder.fail(itemStack);
                 }
                 // 释放内容物
-                Vec3 position = hitResult.getLocation();
                 entity.moveTo(position.x, position.y, position.z, player.getYRot(), 0);
                 if (level.addFreshEntity(entity)) {
                     tag.remove(ENTITY_DATA);
