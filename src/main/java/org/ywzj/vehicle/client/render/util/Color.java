@@ -32,6 +32,8 @@ public class Color {
     public static final int BG_PREVIEW    = 0xDD111111;
     /** 半透明黑背景（通用 HUD 背景块） */
     public static final int BG_DARK       = 0xAA000000;
+    /** 载具 HUD 面板背景 */
+    public static final int BG_HUD_PANEL  = 0x80404040;
     /** 极低透明度黑（雷达 RWR 圆底色等） */
     public static final int BG_DARK_DIM   = 0x33000000;
     /** 选中条目绿色高亮背景 */

@@ -21,6 +21,9 @@ public class VehicleDisplayPojo extends BaseDisplayPojo {
         @SerializedName("key")
         public String key;
 
+        @SerializedName("texture")
+        public ResourceLocation texture;
+
         @SerializedName("description")
         public String description;
 

@@ -68,7 +68,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                     left, top - ROW_HEIGHT, nameColor);
 
             float stroke = VehicleHudLayout.HEIGHT / Math.max(1, Minecraft.getInstance().getWindow().getHeight());
-            fill(graphics, left, top, left + size, bottom, 0x80404040);
+            fill(graphics, left, top, left + size, bottom, Color.BG_HUD_PANEL);
             fill(graphics, left, top, left + size, top + stroke, WHITE);
             fill(graphics, left, bottom - stroke, left + size, bottom, WHITE);
             fill(graphics, left, top, left + stroke, bottom, WHITE);

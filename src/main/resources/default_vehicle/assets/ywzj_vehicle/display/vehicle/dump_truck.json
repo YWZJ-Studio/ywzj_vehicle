@@ -28,10 +28,12 @@
     "key_hints": [
         {
             "key": "functional_up",
+            "texture": "ywzj_vehicle:textures/key_hints/raise_bed.png",
             "description": "ywzj_vehicle.dump_truck.raise_bed"
         },
         {
             "key": "functional_down",
+            "texture": "ywzj_vehicle:textures/key_hints/lower_bed.png",
             "description": "ywzj_vehicle.dump_truck.lower_bed"
         }
     ],
