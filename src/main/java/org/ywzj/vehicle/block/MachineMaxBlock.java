@@ -7,6 +7,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -48,6 +49,15 @@ public class MachineMaxBlock extends HorizontalEntityBlock {
         Minecraft.getInstance().setScreen(new org.ywzj.vehicle.client.screen.MachineMaxScreen(machineMaxBlockEntity));
     }
 
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+        if (!level.isClientSide && !state.is(newState.getBlock())
+                && level.getBlockEntity(pos) instanceof MachineMaxBlockEntity machine && machine.isCrafting()) {
+            machine.dropMaterials();
+        }
+        super.onRemove(state, level, pos, newState, isMoving);
+    }
+
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
@@ -56,6 +66,11 @@ public class MachineMaxBlock extends HorizontalEntityBlock {
             BlockEntityType<T> type
     ) {
         return createTickerHelper(type, AllBlockEntities.MACHINE_MAX_BLOCK_ENTITY.get(), MachineMaxBlockEntity::tick);
+    }
+
+    @Override
+    public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+        return !level.getBlockState(pos.above()).is(this) && !level.getBlockState(pos.below()).is(this);
     }
 
     @Override

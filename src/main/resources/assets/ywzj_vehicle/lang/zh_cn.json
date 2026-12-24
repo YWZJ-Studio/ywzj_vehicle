@@ -154,6 +154,7 @@
   "screen.machine_max.loading": "正在加载载具…",
   "screen.machine_max.select_vehicle": "请从目录中选择载具",
   "screen.machine_max.options": "%s 种可选材料",
+  "screen.machine_max.status.standby": "待机中",
   "screen.machine_max.status.ready": "就绪",
   "screen.machine_max.status.printing": "制造中",
   "screen.machine_max.status.product_ready": "成品待取",

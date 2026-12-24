@@ -8,6 +8,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -699,7 +700,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 用方块的默认状态放置到可替换的位置。成功时返回 {@code true}，容器里的物品需由脚本另行扣除。
+     * 用方块的默认状态放置到可替换的位置。成功时播放放置音效并返回 {@code true}，容器里的物品需由脚本另行扣除。
      */
     public boolean placeBlock(double x, double y, double z, String blockId) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -716,7 +717,13 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         if (state.isAir() || !state.canSurvive(level, pos) || !level.isUnobstructed(state, pos, CollisionContext.empty())) {
             return false;
         }
-        return setBlock(pos, state);
+        if (!setBlock(pos, state)) {
+            return false;
+        }
+        var sound = state.getSoundType(level, pos, entity);
+        level.playSound(null, pos, sound.getPlaceSound(), SoundSource.BLOCKS,
+                (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+        return true;
     }
 
     /**

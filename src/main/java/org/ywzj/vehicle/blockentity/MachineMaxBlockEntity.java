@@ -5,12 +5,19 @@ import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.tree.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -22,40 +29,121 @@ import org.ywzj.vehicle.all.AllBlockEntities;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
-import org.ywzj.vehicle.custom.vehicle.BaseVehicleData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.recipe.VehiclePrintingRecipe;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 
 public class MachineMaxBlockEntity extends BlockEntity {
 
+    public static final float PRINTING_YAW = (float) Math.toRadians(135);
     private static final ICube[] NO_CUBES = new ICube[0];
+    private static final Vec3[] NO_POINTS = new Vec3[0];
     private boolean crafting;
     private boolean hasProduct;
+    private List<ItemStack> materials = List.of();
     public float progress;
     public float step;
     public ResourceLocation craftingVehicleId;
     public VehicleDisplay<?, ?> vehicleDisplay;
-    public BaseVehicleData vehicleData;
-    public TreeBedrockModel printingModel;
     public TreeModelInstance printingModelInstance;
-    public List<PrintingCube> printingCubes = List.of();
+    public PrintingLayout printingLayout;
+    private Vec3[] printingPoints = NO_POINTS;
     public ICube[] staticPrintingCubes = NO_CUBES;
     public ICube[] visiblePrintingCubes = NO_CUBES;
-    private int cachedVisibleCubeCount = -1;
+    private float previousAnimationProgress;
+    private float animationProgress;
+
+    public record PrintingLayout(Vec3 origin, float scale, Vec3 meshTop, float diameter, float height) {
+        public static final float BED_Y = 4.1F;
+        public static final float PRINT_Y = 9.0F;
+        private static final float PRINT_WIDTH = 8.75F;
+        private static final float PRINT_DEPTH = 11.0F;
+    }
+
+    private static class PrintingBounds {
+
+        private final Vector3f min = new Vector3f(Float.POSITIVE_INFINITY);
+        private final Vector3f max = new Vector3f(Float.NEGATIVE_INFINITY);
+        private final Vector3f lower = new Vector3f();
+        private final Vector3f upper = new Vector3f();
+        private Vec3 meshTop;
+
+        private Vec3 includeCube(ICube cube, Matrix4f transform) {
+            transform.transformAab(cube.x(), cube.y(), cube.z(),
+                    cube.x() + cube.width(), cube.y() + cube.height(), cube.z() + cube.depth(), lower, upper);
+            min.min(lower);
+            max.max(upper);
+
+            // 沿各局部轴取更高的一端，水平轴取中点，使喷嘴落在最高的面、边或顶点上。
+            Vector3f top = new Vector3f(
+                    topCoordinate(cube.x(), cube.width(), transform.m01()),
+                    topCoordinate(cube.y(), cube.height(), transform.m11()),
+                    topCoordinate(cube.z(), cube.depth(), transform.m21())
+            ).mulPosition(transform);
+            return new Vec3(top.x, upper.y, top.z);
+        }
+
+        private static float topCoordinate(float start, float size, float axisY) {
+            if (Math.abs(axisY) < 1.0E-6F) {
+                return start + size * 0.5F;
+            }
+            return axisY * size > 0 ? start + size : start;
+        }
+
+        private void includeMesh(PolyMesh mesh, Matrix4f transform) {
+            Vector3f point = new Vector3f();
+            for (PolyMesh.Triangle triangle : mesh.triangles()) {
+                for (int i = 0; i < 3; i++) {
+                    PolyMesh.Vertex vertex = triangle.vertex(i);
+                    point.set(vertex.x(), vertex.y(), vertex.z()).mulPosition(transform);
+                    min.min(point);
+                    max.max(point);
+                    if (meshTop == null || point.y > meshTop.y) {
+                        meshTop = new Vec3(point.x, point.y, point.z);
+                    }
+                }
+            }
+        }
+
+        private PrintingLayout build() {
+            if (!min.isFinite() || !max.isFinite()) {
+                return null;
+            }
+            Vec3 origin = new Vec3((min.x + max.x) * 0.5F, min.y, (min.z + max.z) * 0.5F);
+            float width = (max.x - min.x) / PrintingLayout.PRINT_WIDTH;
+            float height = (max.y - min.y) / (PrintingLayout.PRINT_Y - PrintingLayout.BED_Y);
+            float depth = (max.z - min.z) / PrintingLayout.PRINT_DEPTH;
+            float ratio = Math.max(height, Math.max(width, depth));
+            float diameter = (float) Math.hypot(max.x - min.x, max.z - min.z);
+            return new PrintingLayout(origin, ratio > 0 ? 1 / ratio : 1.0F, meshTop, diameter, max.y - min.y);
+        }
+
+    }
 
     public MachineMaxBlockEntity(BlockPos pos, BlockState state) {
         super(AllBlockEntities.MACHINE_MAX_BLOCK_ENTITY.get(), pos, state);
     }
 
-    public void craft(ResourceLocation craftingVehicleId, VehiclePrintingRecipe vehiclePrintingRecipe) {
+    public void craft(ResourceLocation craftingVehicleId, VehiclePrintingRecipe vehiclePrintingRecipe, List<ItemStack> materials) {
         this.craftingVehicleId = craftingVehicleId;
+        this.materials = materials;
         this.progress = 0;
         this.crafting = true;
         this.hasProduct = false;
         this.step = (float) 1 / vehiclePrintingRecipe.getPrintingTime();
         sync();
+    }
+
+    public void dropMaterials() {
+        List<ItemStack> drops = materials;
+        materials = List.of();
+        for (ItemStack stack : drops) {
+            Block.popResource(level, worldPosition, stack);
+        }
     }
 
     public AbstractVehicle takeProduct() {
@@ -79,12 +167,22 @@ public class MachineMaxBlockEntity extends BlockEntity {
                 if (blockEntity.progress >= 1) {
                     blockEntity.crafting = false;
                     blockEntity.hasProduct = true;
+                    blockEntity.materials = List.of();
+                    level.playSound(null, pos, SoundEvents.SMITHING_TABLE_USE, SoundSource.BLOCKS, 0.55F, 1.1F);
                 }
                 blockEntity.sync();
             }
         } else {
             blockEntity.tickAnimation();
-            if (blockEntity.crafting && level.random.nextFloat() < 0.2F) {
+            if (!blockEntity.crafting) {
+                return;
+            }
+            // 错开相邻打印机的工作声，收尾时给完成音留出空隙。
+            if ((level.getGameTime() + pos.asLong()) % 14 == 0 && blockEntity.progress + blockEntity.step * 12 < 1) {
+                float pitch = 1.2F + level.random.nextFloat() * 0.15F;
+                level.playLocalSound(pos, SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.BLOCKS, 0.22F, pitch, false);
+            }
+            if (level.random.nextFloat() < 0.2F) {
                 Vec3 worldPos = pos.getCenter();
                 double xOffset = (level.random.nextDouble() - 0.5D) * 0.5D;
                 double zOffset = (level.random.nextDouble() - 0.5D) * 0.5D;
@@ -121,50 +219,37 @@ public class MachineMaxBlockEntity extends BlockEntity {
         return crafting || hasProduct;
     }
 
-    /**
-     * 打印时按 cube 进度显示；成品保留全部静态 cube，直到被取走。
-     */
-    public int getVisiblePrintingCubeCount() {
-        if (printingCubes.isEmpty()) {
-            return 0;
-        }
-        if (hasProduct) {
-            return printingCubes.size();
-        }
-        if (!crafting || progress <= 0) {
-            return 0;
-        }
-        return Math.min((int) Math.ceil(progress * printingCubes.size()), printingCubes.size());
-    }
-
-    public PrintingCube getCurrentPrintingCube() {
-        if (printingCubes.isEmpty()) {
+    public Vec3 updatePrintingPreview(float partialTicks) {
+        if (!hasPrintingPreview() || printingLayout == null) {
             return null;
         }
-        if (hasProduct) {
-            return printingCubes.get(printingCubes.size() - 1);
+        if (printingPoints.length == 0) {
+            return printingLayout.meshTop();
         }
-        if (!crafting) {
-            return null;
-        }
-        int visibleCount = getVisiblePrintingCubeCount();
-        return printingCubes.get(Math.max(0, visibleCount - 1));
-    }
-
-    public boolean isPrintingPolyMeshStage() {
-        if (!hasPrintingPreview() || printingModel == null) {
-            return false;
-        }
-        return hasProduct || printingCubes.isEmpty() || getVisiblePrintingCubeCount() >= printingCubes.size();
-    }
-
-    public void clearPrintingPreview() {
-        clearAnimation();
+        // 喷嘴沿相邻落点直线移动，到达时再显示对应零件。
+        float frameProgress = Mth.lerp(partialTicks, previousAnimationProgress, animationProgress);
+        int last = printingPoints.length - 1;
+        float position = Mth.clamp(frameProgress, 0, 1) * last;
+        int index = (int) position;
+        updateVisiblePrintingCubes(frameProgress > 0 ? index + 1 : 0);
+        Vec3 from = printingPoints[index];
+        return index == last ? from : from.lerp(printingPoints[index + 1], position - index);
     }
 
     @Override
     public void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        savePrintingState(tag);
+        if (!materials.isEmpty()) {
+            ListTag items = new ListTag();
+            for (ItemStack stack : materials) {
+                items.add(stack.save(new CompoundTag()));
+            }
+            tag.put("materials", items);
+        }
+    }
+
+    private void savePrintingState(CompoundTag tag) {
         if (craftingVehicleId != null) {
             tag.putString("craftingVehicleId", craftingVehicleId.toString());
         }
@@ -184,31 +269,33 @@ public class MachineMaxBlockEntity extends BlockEntity {
         hasProduct = tag.getBoolean("hasProduct");
         progress = tag.getFloat("progress");
         step = tag.getFloat("step");
+        materials = crafting && tag.contains("materials", Tag.TAG_LIST)
+                ? tag.getList("materials", Tag.TAG_COMPOUND).stream().map(item -> ItemStack.of((CompoundTag) item)).toList()
+                : List.of();
 
         if (level != null && level.isClientSide()) {
             if (hasPrintingPreview()) {
                 prepareAnimation();
-                updateVisiblePrintingCubes();
             } else {
-                clearAnimation();
+                clearPrintingPreview();
             }
         }
     }
 
     private void tickAnimation() {
         if (!hasPrintingPreview()) {
-            clearAnimation();
             return;
         }
         prepareAnimation();
-        updateVisiblePrintingCubes();
+        previousAnimationProgress = animationProgress;
+        animationProgress = hasProduct ? 1.0F : progress;
     }
 
     /**
      * Tree 模型与其绑定姿势实例仅由当前方块实体持有。cube 会在此处烘焙为模型空间静态几何。
      */
     private void prepareAnimation() {
-        if (!hasPrintingPreview() || printingModel != null || craftingVehicleId == null) {
+        if (printingModelInstance != null || craftingVehicleId == null) {
             return;
         }
 
@@ -217,40 +304,45 @@ public class MachineMaxBlockEntity extends BlockEntity {
             return;
         }
 
-        Optional<BaseVehicleData> vehicleDataOptional = CommonAssetsManager.vehicleDataManager().getVehicleData(craftingVehicleId);
-        if (vehicleDataOptional.isEmpty()) {
-            return;
-        }
-
+        record PrintingCube(ICube cube, Vec3 top) {}
         TreeBedrockModel treeModel = TreeBedrockModel.bake(vehicleDisplay.getModelPojo());
         TreeModelInstance treeInstance = treeModel.createInstance();
+        PrintingBounds bounds = new PrintingBounds();
         List<PrintingCube> cubes = new ArrayList<>();
         for (TreeBoneDefinition bone : treeModel.bones()) {
             Matrix4f boneTransform = treeInstance.getGlobalTransform(bone.index());
             for (ICube cube : bone.cubes()) {
-                Matrix4f cubeTransform = cubeTransform(boneTransform, cube);
-                cubes.add(new PrintingCube(
-                        bone.index(),
-                        bakeStaticCube(cube, cubeTransform),
-                        cubeModelCenter(cube, cubeTransform)
-                ));
+                Matrix4f transform = cubeTransform(boneTransform, cube);
+                ICube baked = bakeStaticCube(cube, transform);
+                Vec3 top = bounds.includeCube(cube, transform.rotateLocalY(PRINTING_YAW));
+                cubes.add(new PrintingCube(baked, top));
+            }
+            for (PolyMesh mesh : bone.polyMeshes()) {
+                bounds.includeMesh(mesh, new Matrix4f(boneTransform).rotateLocalY(PRINTING_YAW));
             }
         }
-        // 按最终模型空间中心从低到高打印；相同高度仍保持展平时的稳定顺序。
-        cubes.sort(Comparator.comparingDouble(cube -> cube.modelCenter().y));
+        // 按顶面高度稳定排序，平台只随已打印部分的最高点下降。
+        cubes.sort(Comparator.comparingDouble(cube -> cube.top().y));
 
-        vehicleData = vehicleDataOptional.get();
-        printingModel = treeModel;
+        printingLayout = bounds.build();
         printingModelInstance = treeInstance;
-        printingCubes = List.copyOf(cubes);
-        staticPrintingCubes = printingCubes.stream().map(PrintingCube::cube).toArray(ICube[]::new);
-        cachedVisibleCubeCount = -1;
-        updateVisiblePrintingCubes();
+        staticPrintingCubes = new ICube[cubes.size()];
+        printingPoints = new Vec3[cubes.size()];
+        for (int i = 0; i < cubes.size(); i++) {
+            PrintingCube part = cubes.get(i);
+            staticPrintingCubes[i] = part.cube();
+            printingPoints[i] = part.top();
+        }
+        // 网格随最后一块出现，喷嘴取两者中更高的落点。
+        int last = printingPoints.length - 1;
+        if (last >= 0 && bounds.meshTop != null && bounds.meshTop.y > printingPoints[last].y) {
+            printingPoints[last] = bounds.meshTop;
+        }
+        previousAnimationProgress = animationProgress = hasProduct ? 1.0F : progress;
     }
 
-    private void updateVisiblePrintingCubes() {
-        int visibleCount = getVisiblePrintingCubeCount();
-        if (visibleCount == cachedVisibleCubeCount) {
+    private void updateVisiblePrintingCubes(int visibleCount) {
+        if (visibleCount == visiblePrintingCubes.length) {
             return;
         }
         visiblePrintingCubes = visibleCount == 0
@@ -258,18 +350,16 @@ public class MachineMaxBlockEntity extends BlockEntity {
                 : visibleCount == staticPrintingCubes.length
                 ? staticPrintingCubes
                 : Arrays.copyOf(staticPrintingCubes, visibleCount);
-        cachedVisibleCubeCount = visibleCount;
     }
 
-    private void clearAnimation() {
+    public void clearPrintingPreview() {
         vehicleDisplay = null;
-        vehicleData = null;
-        printingModel = null;
+        printingLayout = null;
         printingModelInstance = null;
-        printingCubes = List.of();
+        printingPoints = NO_POINTS;
         staticPrintingCubes = NO_CUBES;
         visiblePrintingCubes = NO_CUBES;
-        cachedVisibleCubeCount = -1;
+        previousAnimationProgress = animationProgress = 0;
     }
 
     private static Matrix4f cubeTransform(Matrix4f boneTransform, ICube cube) {
@@ -306,21 +396,10 @@ public class MachineMaxBlockEntity extends BlockEntity {
         throw new IllegalArgumentException("Unsupported Tree cube type: " + cube.getClass().getName());
     }
 
-    private static Vec3 cubeModelCenter(ICube cube, Matrix4f transform) {
-        Vector3f center = new Vector3f(
-                cube.x() + cube.width() * 0.5F,
-                cube.y() + cube.height() * 0.5F,
-                cube.z() + cube.depth() * 0.5F
-        ).mulPosition(transform);
-        return new Vec3(center.x, center.y, center.z);
-    }
-
-    public record PrintingCube(int boneIndex, ICube cube, Vec3 modelCenter) {}
-
     @Override
     public CompoundTag getUpdateTag() {
         CompoundTag tag = new CompoundTag();
-        saveAdditional(tag);
+        savePrintingState(tag);
         return tag;
     }
 

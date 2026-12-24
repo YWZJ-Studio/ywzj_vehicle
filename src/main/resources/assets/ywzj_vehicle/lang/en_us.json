@@ -154,6 +154,7 @@
   "screen.machine_max.loading": "Loading vehicles...",
   "screen.machine_max.select_vehicle": "Select a vehicle from the catalog",
   "screen.machine_max.options": "%s alternatives",
+  "screen.machine_max.status.standby": "Standby",
   "screen.machine_max.status.ready": "Ready",
   "screen.machine_max.status.printing": "Printing",
   "screen.machine_max.status.product_ready": "Product Ready",

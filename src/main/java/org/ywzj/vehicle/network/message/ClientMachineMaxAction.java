@@ -59,8 +59,8 @@ public class ClientMachineMaxAction {
                     }
                     if (recipeOptional.get() instanceof VehiclePrintingRecipe vehiclePrintingRecipe) {
                         if (hasIngredients(serverPlayer, vehiclePrintingRecipe)) {
-                            consumeIngredients(serverPlayer, vehiclePrintingRecipe);
-                            machineMaxBlockEntity.craft(message.craftingVehicleId, vehiclePrintingRecipe);
+                            List<ItemStack> materials = consumeIngredients(serverPlayer, vehiclePrintingRecipe);
+                            machineMaxBlockEntity.craft(message.craftingVehicleId, vehiclePrintingRecipe, materials);
                         }
                     }
                 }
@@ -92,26 +92,21 @@ public class ClientMachineMaxAction {
         return true;
     }
 
-    private static void consumeIngredients(ServerPlayer player, VehiclePrintingRecipe recipe) {
+    private static List<ItemStack> consumeIngredients(ServerPlayer player, VehiclePrintingRecipe recipe) {
+        List<ItemStack> materials = new ArrayList<>();
         for (VehiclePrintingIngredient input : recipe.getInputs()) {
             int remainingToConsume = input.count();
-            for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            for (int i = 0; i < player.getInventory().items.size() && remainingToConsume > 0; i++) {
                 ItemStack stack = player.getInventory().getItem(i);
                 if (!stack.isEmpty() && input.ingredient().test(stack)) {
-                    if (stack.getCount() > remainingToConsume) {
-                        stack.shrink(remainingToConsume);
-                        remainingToConsume = 0;
-                    } else {
-                        remainingToConsume -= stack.getCount();
-                        player.getInventory().setItem(i, ItemStack.EMPTY);
-                    }
-                }
-                if (remainingToConsume <= 0) {
-                    break;
+                    ItemStack consumed = player.getInventory().removeItem(i, remainingToConsume);
+                    materials.add(consumed);
+                    remainingToConsume -= consumed.getCount();
                 }
             }
         }
         player.containerMenu.broadcastChanges();
+        return materials;
     }
 
     public enum Action {

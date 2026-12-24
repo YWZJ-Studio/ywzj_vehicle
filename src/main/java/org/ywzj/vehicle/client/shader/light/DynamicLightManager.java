@@ -39,7 +39,7 @@ public final class DynamicLightManager {
     private static final Matrix4f WORLD_TO_CLIP = new Matrix4f();
     private static final Deque<Flash> FLASHES = new ArrayDeque<>();
     private static TextureTarget depthCopy;
-    private static boolean haveView;
+    private static EffectLightBatch frameLights;
 
     private record Flash(DynamicLight light, long start, float duration) {}
 
@@ -48,10 +48,11 @@ public final class DynamicLightManager {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             // Forge 1.20.1 在 AFTER_LEVEL 阶段传入的是投影矩阵栈。
             WORLD_TO_CLIP.set(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
-            haveView = true;
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && haveView) {
-            haveView = false;
-            renderLights(event);
+            frameLights = new EffectLightBatch(event.getCamera().getPosition(), WORLD_TO_CLIP);
+        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && frameLights != null) {
+            EffectLightBatch effects = frameLights;
+            frameLights = null;
+            renderLights(event, effects);
         }
     }
 
@@ -59,13 +60,20 @@ public final class DynamicLightManager {
     public static void onUnload(LevelEvent.Unload event) {
         if (event.getLevel().isClientSide()) {
             Minecraft.getInstance().execute(() -> {
-                haveView = false;
+                frameLights = null;
                 FLASHES.clear();
                 if (depthCopy != null) {
                     depthCopy.destroyBuffers();
                     depthCopy = null;
                 }
             });
+        }
+    }
+
+    /** 方块实体渲染时提交的光源只在当前帧生效。 */
+    public static void submit(DynamicLight light, float sourceRadius) {
+        if (frameLights != null) {
+            frameLights.add(light, 1, sourceRadius);
         }
     }
 
@@ -91,7 +99,7 @@ public final class DynamicLightManager {
         emit(DynamicLight.point(center, new Vec3(1, 0.62, 0.24), range, 0.5f + 0.16f * scale), duration);
     }
 
-    private static void renderLights(RenderLevelStageEvent event) {
+    private static void renderLights(RenderLevelStageEvent event, EffectLightBatch effects) {
         Minecraft mc = Minecraft.getInstance();
         var level = mc.level;
         if (level == null) {
@@ -108,7 +116,6 @@ public final class DynamicLightManager {
         Vec3 camera = event.getCamera().getPosition();
         float sky = (level.getSkyDarken(partialTick) - 0.2f) / 0.8f;
         VehicleLightRenderer vehicles = new VehicleLightRenderer();
-        EffectLightBatch effects = new EffectLightBatch(camera, WORLD_TO_CLIP);
         for (Flash flash : FLASHES) {
             float age = Math.max(0, tick - flash.start + partialTick);
             float remaining = Math.max(0, 1 - age / flash.duration);
