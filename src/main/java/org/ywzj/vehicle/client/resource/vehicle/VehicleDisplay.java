@@ -30,6 +30,7 @@ public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicle
     protected Scriptable scriptScope;
     protected Map<String, Function> scriptFunctions = new HashMap<>();
     protected VehicleDisplay<E, CTX> cabinDisplay;
+    private final List<VehicleKeyHint> keyHints;
 
     public VehicleDisplay(VehicleDisplayPojo pojo) {
         super(pojo);
@@ -40,6 +41,10 @@ public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicle
             pojo.cabinTexture = null;
             cabinDisplay = new VehicleDisplay<>(pojo);
         }
+        this.keyHints = pojo.keyHints == null ? List.of() : pojo.keyHints.stream()
+                .map(VehicleKeyHint::resolve)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     public void initializeAnimationController(ScriptManager scriptManager, ScriptContextFactory scriptContextFactory) {
@@ -200,6 +205,10 @@ public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicle
 
     public VehicleDisplay<E, CTX> getCabinDisplay() {
         return cabinDisplay;
+    }
+
+    public List<VehicleKeyHint> getKeyHints() {
+        return keyHints;
     }
 
 }

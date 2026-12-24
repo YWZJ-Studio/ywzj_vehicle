@@ -25,6 +25,16 @@
         "engine_run": "ywzj_vehicle:truck_engine_run",
         "horn": "ywzj_vehicle:truck_horn"
     },
+    "key_hints": [
+        {
+            "key": "functional_up",
+            "description": "ywzj_vehicle.dump_truck.raise_bed"
+        },
+        {
+            "key": "functional_down",
+            "description": "ywzj_vehicle.dump_truck.lower_bed"
+        }
+    ],
     "description": "ywzj_vehicle.dump_truck.description",
     "tab_index": 1
 }

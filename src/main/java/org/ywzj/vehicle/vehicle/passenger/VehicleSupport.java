@@ -23,6 +23,7 @@ import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 import org.ywzj.vehicle.vehicle.structure.OBB;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Mod.EventBusSubscriber
@@ -37,6 +38,7 @@ public class VehicleSupport {
     // 落点每刻的速度变化（格/刻²），平稳行驶时静摩擦足以保持吸附。
     private static final double SLIP_ACCELERATION = 0.12;
     private static final double EJECT_ACCELERATION = 0.6;
+    private static final double SLIDE_SLOPE = Math.sin(Math.toRadians(15));
     // 限制单次自主位移，载具本身的速度不计入。
     private static final double MAX_MOVE_SQR = 4 * 4;
 
@@ -49,6 +51,8 @@ public class VehicleSupport {
     private int ticks;
     private ServerVehicleSupport target;
     private PhysicsEngine.VehicleBox carrierBox;
+
+    private record Floor(double lift, Vec3 normal) {}
 
     private VehicleSupport(AbstractVehicle vehicle, Vec3 position, float partialTick) {
         this.vehicle = vehicle;
@@ -234,16 +238,26 @@ public class VehicleSupport {
         rotation = vehicle.rotYXZ();
         Vec3 offset = new Vec3(rotation.transform(local.toVector3f()));
         world = vehicle.position().add(vehicle.centerOffset).add(offset);
-        boolean grounded = true;
-        if (target == null) {
+        boolean grounded = target != null;
+        if (!grounded && entity.getDeltaMovement().y <= 0) {
+            List<OBB> obbs = vehicle.getOBBs();
             AABB box = entity.getBoundingBox().move(world.subtract(entity.position()));
-            double lift = floorHeight(vehicle, box);
-            grounded = Double.isFinite(lift) && entity.getDeltaMovement().y <= 0;
+            Floor floor = findFloor(obbs, box);
+            grounded = Double.isFinite(floor.lift);
             if (grounded) {
-                world = world.add(0, lift, 0);
-                local = local.add(toLocal(new Vec3(0, lift, 0)));
+                Vec3 correction = new Vec3(0, floor.lift, 0);
+                // 超过 15° 后沿重力在支撑面上的投影缓慢下滑，玩家由本机计算。
+                double slope = floor.normal.horizontalDistance();
+                if (slope > SLIDE_SLOPE && !(entity instanceof ServerPlayer)) {
+                    Vec3 downhill = floor.normal.scale(floor.normal.y).subtract(0, 1, 0);
+                    correction = correction.add(downhill.scale(0.08 * (1 - SLIDE_SLOPE / slope)));
+                }
                 Vec3 velocity = entity.getDeltaMovement();
                 entity.setDeltaMovement(velocity.x, 0, velocity.z);
+                // 用本刻落点处理侧碰，修正量也要记入车内坐标。
+                correction = correction.add(vehicle.collideEntity(entity, box.move(correction), obbs));
+                world = world.add(correction);
+                local = local.add(toLocal(correction));
             }
         }
         if (grounded) {
@@ -297,20 +311,25 @@ public class VehicleSupport {
         return false;
     }
 
-    // 脚底稍向下探，恰好相切也算接触。沿竖直方向解穿透，斜面不会把静止的生物向外推。
-    private static double floorHeight(AbstractVehicle vehicle, AABB box) {
+    // 脚底稍向下探，恰好相切也算接触。取最高支撑面的高度和法线。
+    private static Floor findFloor(List<OBB> obbs, AABB box) {
         AABB probe = box.expandTowards(0, -SKIN, 0);
         double lift = Double.NEGATIVE_INFINITY;
-        for (OBB obb : vehicle.getOBBs()) {
+        Vec3 normal = Vec3.ZERO;
+        for (OBB obb : obbs) {
             if (!OBB.isColliding(obb, probe)) {
                 continue;
             }
             Vec3 mtv = new Vec3(obb.calculateMTV(probe));
             if (isFloor(mtv)) {
-                lift = Math.max(lift, mtv.lengthSqr() / mtv.y - SKIN);
+                double height = mtv.lengthSqr() / mtv.y - SKIN;
+                if (height > lift) {
+                    lift = height;
+                    normal = mtv.normalize();
+                }
             }
         }
-        return lift;
+        return new Floor(lift, normal);
     }
 
     public static void movePlayer(ServerPlayer player, ClientVehicleSupport message) {
@@ -327,7 +346,7 @@ public class VehicleSupport {
         Vec3 pos = toWorld(vehicle, message.position());
         Vec3 delta = pos.subtract(player.position());
         if (!Double.isFinite(delta.lengthSqr()) || delta.lengthSqr() > MAX_MOVE_SQR
-                || message.onGround() && Math.abs(floorHeight(vehicle, player.getBoundingBox().move(delta))) > SKIN) {
+                || message.onGround() && Math.abs(findFloor(vehicle.getOBBs(), player.getBoundingBox().move(delta)).lift) > SKIN) {
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
             return;
         }

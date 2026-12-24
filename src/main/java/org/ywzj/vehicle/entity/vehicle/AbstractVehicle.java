@@ -1701,8 +1701,18 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         if (pEntity.noPhysics || pEntity.isPassenger() || this.noPhysics || !collision) {
             return;
         }
-        for (OBB obb : getOBBs()) {
-            AABB entityAABB = pEntity.getBoundingBox();
+        if (VehicleSupport.isSupportedBy(pEntity, this) && pEntity.getDeltaMovement().y <= 0) {
+            return;
+        }
+        Vec3 push = collideEntity(pEntity, pEntity.getBoundingBox(), getOBBs());
+        if (push.lengthSqr() > 0) {
+            pEntity.setPos(pEntity.position().add(push));
+        }
+    }
+
+    public Vec3 collideEntity(Entity pEntity, AABB entityAABB, List<OBB> obbs) {
+        Vec3 push = Vec3.ZERO;
+        for (OBB obb : obbs) {
             if (!OBB.isColliding(obb, entityAABB)) {
                 continue;
             }
@@ -1717,12 +1727,23 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             if (!pEntity.isPushable()) {
                 continue;
             }
-            if (mtv.y < 0) {
+            double horizontal = mtv.horizontalDistanceSqr();
+            if (horizontal > mtv.y * mtv.y) {
+                // 倾斜的侧壁也沿法线推开，只消除撞向侧壁的水平速度。
+                Vec3 side = mtv.multiply(1, 0, 1);
+                Vec3 velocity = pEntity.getDeltaMovement();
+                double projection = velocity.dot(side) / horizontal;
+                if (projection < 0) {
+                    pEntity.setDeltaMovement(velocity.subtract(side.scale(projection)));
+                }
+            } else {
                 Vec3 direction = pEntity.position().subtract(position()).normalize().scale(0.2);
                 mtv = new Vec3(direction.x, 0, direction.z);
             }
-            pEntity.setPos(pEntity.position().add(mtv));
+            entityAABB = entityAABB.move(mtv);
+            push = push.add(mtv);
         }
+        return push;
     }
 
     public void impact(Entity entity) {

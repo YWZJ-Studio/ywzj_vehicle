@@ -22,6 +22,7 @@ import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllItems;
 import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.client.render.util.Color;
+import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.message.ServerHitVehicleEvent;
 import org.ywzj.vehicle.util.RenderHelper;
@@ -53,6 +54,8 @@ public class VehicleOverlay implements IGuiOverlay {
             renderCompassBar(guiGraphics);
         }
         renderTips(guiGraphics, screenWidth, screenHeight);
+        ClientAssetsManager.INSTANCE.getVehicleDisplay(localVehiclePlayer.vehicle.getDisplayId())
+                .ifPresent(display -> VehicleKeyHints.render(guiGraphics, display.getKeyHints()));
     }
 
     /**
