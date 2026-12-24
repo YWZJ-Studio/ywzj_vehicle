@@ -104,8 +104,8 @@ public class InputHandler {
                     if (weaponUnit != null) {
                         weaponUnit.getCurrentWeapon().ifPresent(AbstractVehicleWeapon::openCoordinateInputScreen);
                     }
-                } else if (matchesKey(TOGGLE_HOVER_MODE, key, scanCode)) {
-                    sendToggleHoverMode(vehicle);
+                } else if (matchesKey(TOGGLE_CONTROL_ASSIST, key, scanCode)) {
+                    sendToggleControlAssist(vehicle);
                 } else if (matchesKey(TOGGLE_RADAR, key, scanCode)) {
                     if (weaponUnit != null) {
                         for (RadarUnit radarUnit : weaponUnit.getRadarUnits()) {
@@ -409,10 +409,10 @@ public class InputHandler {
         Channel.CHANNEL.sendToServer(action);
     }
 
-    private static void sendToggleHoverMode(AbstractVehicle vehicle) {
+    private static void sendToggleControlAssist(AbstractVehicle vehicle) {
         ClientVehicleAction action = new ClientVehicleAction();
         action.vehicleEntityId = vehicle.getId();
-        action.toggleHoverMode = true;
+        action.toggleControlAssist = true;
         Channel.CHANNEL.sendToServer(action);
     }
 

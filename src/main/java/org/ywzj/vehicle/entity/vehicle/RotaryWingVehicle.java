@@ -538,7 +538,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
                 landingGear.setOn(!isLandingGearUp());
             }
         }
-        if (message.toggleHoverMode) {
+        if (message.toggleControlAssist) {
             if (!hoverMode) {
                 hoverMode = true;
                 player.displayClientMessage(Component.translatable("tips.hover_mode_on"), true);

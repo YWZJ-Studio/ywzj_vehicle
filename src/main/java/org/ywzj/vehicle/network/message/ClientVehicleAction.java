@@ -29,7 +29,7 @@ public class ClientVehicleAction {
     public String lightGroup;
     public boolean toggleLandingGear;
     public boolean toggleAirbrake;
-    public boolean toggleHoverMode;
+    public boolean toggleControlAssist;
     public boolean toggleAerobaticSmoke;
     public int aerobaticSmokeR;
     public int aerobaticSmokeG;
@@ -81,8 +81,8 @@ public class ClientVehicleAction {
         if (control.toggleAirbrake) {
             return control;
         }
-        control.toggleHoverMode = buf.readBoolean();
-        if (control.toggleHoverMode) {
+        control.toggleControlAssist = buf.readBoolean();
+        if (control.toggleControlAssist) {
             return control;
         }
         control.toggleAerobaticSmoke = buf.readBoolean();
@@ -157,8 +157,8 @@ public class ClientVehicleAction {
         if (toggleAirbrake) {
             return;
         }
-        buf.writeBoolean(toggleHoverMode);
-        if (toggleHoverMode) {
+        buf.writeBoolean(toggleControlAssist);
+        if (toggleControlAssist) {
             return;
         }
         buf.writeBoolean(toggleAerobaticSmoke);
@@ -235,7 +235,7 @@ public class ClientVehicleAction {
                     switchableUnit.setOn(!switchableUnit.isOn());
                 }
             } else if (message.leaveVehicle || message.toggleEngine || message.hornOn != null || message.lightGroup != null || message.toggleLandingGear
-                    || message.toggleAirbrake || message.toggleHoverMode || message.toggleAerobaticSmoke || message.lockEntity) {
+                    || message.toggleAirbrake || message.toggleControlAssist || message.toggleAerobaticSmoke || message.lockEntity) {
                 vehicle.onClientVehicleAction(message, player);
             } else if (message.partUnitIndex < vehicle.getPartUnits().size()) {
                 vehicle.getPartUnits().get(message.partUnitIndex).onClientMessageReceived(message, player);

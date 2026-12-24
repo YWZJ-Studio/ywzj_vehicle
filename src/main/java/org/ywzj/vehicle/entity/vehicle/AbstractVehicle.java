@@ -1218,8 +1218,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         float vehicleYRot = partialTick == 1.0F ? this.getYRot() : this.getViewYRot(partialTick);
         q.rotateY(Math.toRadians(-vehicleYRot));
         q.get(axisRollMat);
-        Vector3f rotPos = axisRollMat.transform(offset.toVector3f());
-        return position(partialTick).add(new Vec3(rotPos.x, rotPos.y, rotPos.z));
+        Vector3f rotPos = axisRollMat.transform(offset.subtract(centerOffset).toVector3f());
+        return position(partialTick).add(centerOffset).add(new Vec3(rotPos));
     }
 
     @OnlyIn(Dist.CLIENT)

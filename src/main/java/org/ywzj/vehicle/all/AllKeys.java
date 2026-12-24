@@ -32,7 +32,7 @@ public class AllKeys {
     public static final KeyMapping TOGGLE_ENGINE = key("toggle_engine", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I);
     public static final KeyMapping TOGGLE_LANDING_GEAR = key("toggle_landing_gear", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G);
     public static final KeyMapping TOGGLE_AIRBRAKE = key("toggle_airbrake", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_CONTROL);
-    public static final KeyMapping TOGGLE_HOVER_MODE = key("toggle_hover_mode", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z);
+    public static final KeyMapping TOGGLE_CONTROL_ASSIST = key("toggle_control_assist", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z);
     public static final KeyMapping TOGGLE_RADAR = key("toggle_radar", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_3);
     public static final KeyMapping TOGGLE_THERMAL_IMAGING = key("toggle_thermal_imaging", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_4);
     public static final KeyMapping TOGGLE_LIGHTS = key("toggle_lights", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_0);
@@ -66,7 +66,7 @@ public class AllKeys {
 
     private static final KeyMapping[] ALL_KEYS = {
             FORWARD, BACKWARD, LEFT, RIGHT, UP, DOWN, LEFT_YAW, RIGHT_YAW, FUNCTIONAL_UP, FUNCTIONAL_DOWN, FUNCTIONAL_LEFT, FUNCTIONAL_RIGHT,
-            SHIFT_DOWN, SHIFT_UP, TOGGLE_ENGINE, TOGGLE_LANDING_GEAR, TOGGLE_AIRBRAKE, TOGGLE_HOVER_MODE, TOGGLE_RADAR, TOGGLE_THERMAL_IMAGING, TOGGLE_LIGHTS, HORN,
+            SHIFT_DOWN, SHIFT_UP, TOGGLE_ENGINE, TOGGLE_LANDING_GEAR, TOGGLE_AIRBRAKE, TOGGLE_CONTROL_ASSIST, TOGGLE_RADAR, TOGGLE_THERMAL_IMAGING, TOGGLE_LIGHTS, HORN,
             MAIN_WEAPON_SHOOT, SECONDARY_WEAPON_SHOOT, SECONDARY_WEAPON_SWITCH, MULTI_WEAPON_SWITCH,
             MAGNIFICATION_CHANGE, FIRE_CONTROL_LOCK, PRESET_COORDINATE_INPUT, DECOY_FLARE_LAUNCH, SMOKE_GRENADE_LAUNCH, TOGGLE_SEEKER, TOGGLE_WEAPON_BAY,
             SWITCH_VIEW, SWITCH_SCOPE, FREE_CAMERA, OPEN_INVENTORY, LEAVE_VEHICLE, INSPECT_VEHICLE, OPEN_PARACHUTE,

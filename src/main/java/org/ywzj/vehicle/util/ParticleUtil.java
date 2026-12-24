@@ -17,6 +17,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.all.AllParticleTypes;
+import org.ywzj.vehicle.client.particle.WingVortexParticle;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.particle.DustSmokeOption;
 import org.ywzj.vehicle.particle.SmokeCloudOption;
@@ -235,10 +236,13 @@ public final class ParticleUtil {
         }
     }
 
-    public static void spawnWingVortices(Level level, Iterable<Vec3> offsets, Vec3 vehiclePosition, Function<Vec3, Vec3> positionTransform) {
+    public static void spawnWingVortices(AbstractVehicle vehicle, Iterable<Vec3> offsets) {
+        // 跳过传送或位置校正产生的长线。
+        if (vehicle.position(0).distanceToSqr(vehicle.position()) > 32 * 32) {
+            return;
+        }
         for (Vec3 offset : offsets) {
-            Vec3 position = positionTransform.apply(vehiclePosition.add(offset));
-            level.addParticle(WHITE_DUST, true, position.x, position.y, position.z, 0, 0, 0);
+            Minecraft.getInstance().particleEngine.add(new WingVortexParticle(vehicle, offset));
         }
     }
 

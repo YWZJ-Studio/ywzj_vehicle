@@ -34,6 +34,9 @@ public class LandingGearUnit extends SwitchableUnit<LandingGearUnitData> {
     public void combineAndInit(@UnmodifiableView Map<String, PartUnit<?>> partUnitsView, AbstractVehicle vehicle) {
         super.combineAndInit(partUnitsView, vehicle);
         VehicleCubeOBB body = vehicle.getMainCubeOBB();
+        if (body == null) {
+            return;
+        }
         double top = Double.NEGATIVE_INFINITY;
         double bottom = Double.POSITIVE_INFINITY;
         for (VehicleCubeOBB cube : partCubeOBBs) {
@@ -103,6 +106,9 @@ public class LandingGearUnit extends SwitchableUnit<LandingGearUnitData> {
         }
         // 机腹尺寸由结构模型决定，只有刚性支点随起落架移动
         VehicleCubeOBB body = vehicle.getMainCubeOBB();
+        if (body == null) {
+            return;
+        }
         boolean active = retractionTicks < data.getDeploymentTicks() && !isDestroyed() && !isDetached();
         for (GearCube gear : gearCubes) {
             gear.point.obbLocalPos().y = (float) (gear.downY + lift);

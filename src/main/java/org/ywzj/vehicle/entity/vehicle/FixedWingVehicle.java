@@ -36,11 +36,13 @@ import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.context.FixedWingVehicleContext;
 import org.ywzj.vehicle.vehicle.part.*;
+import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.DoubleUnaryOperator;
 
 public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntity<FixedWingVehicle, ClientFixedWingVehicleContext> {
 
@@ -84,6 +86,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
     public float rollInputO;
     private double yRotDiffO;
     private double stallSpinDirection;
+    private boolean angleOfAttackLimiterEnabled = true;
     public LandingGearUnit landingGear;
     public AirbrakeUnit airbrakeUnit;
     public ThrustUnit thrustUnit;
@@ -199,6 +202,11 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
                 airbrakeUnit.setOn(!airbrakeUnit.isOn());
             }
         }
+        if (message.toggleControlAssist && getDriver() == player) {
+            angleOfAttackLimiterEnabled = !angleOfAttackLimiterEnabled;
+            player.displayClientMessage(Component.translatable(angleOfAttackLimiterEnabled
+                    ? "tips.angle_of_attack_limiter_on" : "tips.angle_of_attack_limiter_off"), true);
+        }
         if (message.toggleAerobaticSmoke) {
             setAerobaticSmokeOn(!isAerobaticSmokeOn());
             setAerobaticSmokeR(message.aerobaticSmokeR);
@@ -278,7 +286,8 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
     protected Vec3 tickMove() {
         // 三个正交轴
         Vector3f[] axes;
-        boolean onGround = hasSuspension() ? onGround() : level().getBlockState(blockPosition().below()).isSolid();
+        boolean supported = onGround();
+        boolean onGround = hasSuspension() ? supported : level().getBlockState(blockPosition().below()).isSolid();
         if (onGround) {
             axes = getMainCubeOBB().obb().getAxes();
         } else {
@@ -327,7 +336,8 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         float yRotInput = yawInput;
         float zRotInput = rollInput;
         // 俯仰偏航滚转输入
-        if (controlUnit.up || controlUnit.down) {
+        boolean manualPitch = controlUnit.up || controlUnit.down;
+        if (manualPitch) {
             xRotInput += (controlUnit.up ? -1 : 1) * xRotInputStep;
             xRotInput = Math.signum(xRotInput) * Math.min(1, Math.abs(xRotInput));
         }
@@ -345,7 +355,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
             controlUnit.yRot = getYRot();
         }
         Vec3 aimVec = VectorUtil.rotToVec(controlUnit.xRotKeep ? getXRot() : controlUnit.xRot, controlUnit.yRotKeep ? getYRot() : controlUnit.yRot);
-        if (!(controlUnit.up || controlUnit.down)) {
+        if (!manualPitch) {
             double xDiff = aimVec.dot(upDirection);
             xRotInput = (float) (Math.signum(-xDiff) * Math.min(1, Math.abs(xDiff) * xRotInputStep * 40));
         }
@@ -442,29 +452,24 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         double ft = at * at * PhysicsHelper.TICKS_PER_SECOND_SQUARED * 8 * k * Math.sin(angelY);
         airSpeed = airSpeed.add(leftDirection.scale(PhysicsHelper.accelerationPerTick(ft, mass)));
         // 操控面与部件阻力
-        double controlDrag = (Math.abs(xRotInput) * xRotInputDragK
-                + Math.abs(yRotInput) * yRotInputDragK
+        double controlDrag = Math.abs(yRotInput) * yRotInputDragK
                 + Math.abs(zRotInput) * zRotInputDragK
                 + (landingGear != null ? landingGear.level() * landingGear.getDragK() : 0)
-                + (airbrakeUnit != null ? airbrakeUnit.level() * airbrakeUnit.getDragK() : 0)
-        ) * airDragKMin;
-        double fc = speedSquared * controlDrag;
-        aRaw -= PhysicsHelper.accelerationPerTick(fc, mass);
-        airSpeed = airSpeed.normalize().scale(aRaw);
-        al = airSpeed.length();
+                + (airbrakeUnit != null ? airbrakeUnit.level() * airbrakeUnit.getDragK() : 0);
+        double drag = PhysicsHelper.accelerationPerTick(speedSquared * airDragKMin, mass);
+        aRaw -= drag * controlDrag;
+        double pitchDrag = drag * xRotInputDragK;
+        Vec3 airDirection = airSpeed.normalize();
         Quaternionf q = rotYXZ();
-        // 气动影响转动
-        double ke = scaleAir * al * turnRateBySpeed;
-        // 滚转
-        if (zRotInput != 0) {
-            double d = Math.min(zTurnRate, ke * zTurnRate);
-            q.rotateZ((float) Math.toRadians(zRotInput * d));
+        boolean airborne = !onGround && !supported && !isInWater();
+        if (airborne && angleOfAttackLimiterEnabled && !manualPitch && !controlUnit.xRotKeep
+                && getDriver() instanceof Player && xRotInput != 0 && aRaw > 0) {
+            xRotInput = limitPitchInput(xRotInput, zRotInput, degreeX, q, upDirection, airDirection,
+                    aRaw, pitchDrag, scaleAir, thrustDirection.scale(a));
         }
-        // 俯仰
-        if (xRotInput != 0) {
-            double d = Math.min(xTurnRate, ke * xTurnRate);
-            q.rotateX((float) Math.toRadians(xRotInput * d));
-        }
+        airSpeed = airDirection.scale(aRaw - Math.abs(xRotInput) * pitchDrag);
+        double ke = scaleAir * airSpeed.length() * turnRateBySpeed;
+        applyRollAndPitch(q, zRotInput, xRotInput, ke);
         // 偏航
         double yRotDiff;
         if (yRotInput != 0) {
@@ -503,6 +508,57 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         setYawInput(yRotInput);
         setRollInput(zRotInput);
         return force;
+    }
+
+    private void applyRollAndPitch(Quaternionf q, float zRotInput, float xRotInput, double ke) {
+        if (zRotInput != 0) {
+            double d = Math.min(zTurnRate, ke * zTurnRate);
+            q.rotateZ((float) Math.toRadians(zRotInput * d));
+        }
+        if (xRotInput != 0) {
+            double d = Math.min(xTurnRate, ke * xTurnRate);
+            q.rotateX((float) Math.toRadians(xRotInput * d));
+        }
+    }
+
+    private float limitPitchInput(float xRotInput, float zRotInput, double degreeX, Quaternionf q, Vec3 upDirection,
+                                  Vec3 airDirection, double speed, double pitchDrag, float scaleAir, Vec3 thrust) {
+        Vector3f localUp = q.transformInverse(upDirection.toVector3f());
+        Vector3f localThrust = q.transformInverse(thrust.toVector3f());
+        // 按下一刻的空速和机翼朝向预测攻角
+        DoubleUnaryOperator predictAngle = input -> {
+            Vec3 velocity = airDirection.scale(speed - Math.abs(input) * pitchDrag);
+            Quaternionf rotation = new Quaternionf(q);
+            applyRollAndPitch(rotation, zRotInput, (float) input, scaleAir * velocity.length() * turnRateBySpeed);
+            Vector3f nextSpeed = rotation.transformInverse(velocity.add(0, -PhysicsEngine.G, 0).toVector3f()).add(localThrust);
+            return Math.toDegrees(VectorUtil.angleBetween(new Vec3(nextSpeed), new Vec3(localUp)) - Math.PI / 2);
+        };
+        double angle = predictAngle.applyAsDouble(xRotInput);
+        if (angle >= angleOfAttackMin && angle <= angleOfAttackMax) {
+            return xRotInput;
+        }
+        // 已失速时允许改出，不主动反向打杆
+        boolean high = angle > angleOfAttackMax;
+        double neutral = predictAngle.applyAsDouble(0);
+        if (high ? angle < degreeX || angle <= neutral : angle > degreeX || angle >= neutral) {
+            return xRotInput;
+        }
+        if (high ? neutral >= angleOfAttackMax : neutral <= angleOfAttackMin) {
+            return 0;
+        }
+        // 二分求不越界的最大杆量
+        float safe = 0;
+        float unsafe = xRotInput;
+        for (int i = 0; i < 10; i++) {
+            float input = (safe + unsafe) / 2;
+            double predicted = predictAngle.applyAsDouble(input);
+            if (high ? predicted > angleOfAttackMax : predicted < angleOfAttackMin) {
+                unsafe = input;
+            } else {
+                safe = input;
+            }
+        }
+        return safe;
     }
 
     private double stallSpinRotation(double yRotDiff, double bank, double downwardSpeed) {
@@ -631,7 +687,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
             double angleX = VectorUtil.angleBetween(airSpeed, new Vec3(axes[1])) - Math.PI / 2;
             double degreesX = Math.toDegrees(angleX);
             if (degreesX < angleOfAttackMin * 3f || degreesX > angleOfAttackMax * 0.9f) {
-                ParticleUtil.spawnWingVortices(level(), vortexOffsets, position(), pos -> relativeRotPos(pos, false));
+                ParticleUtil.spawnWingVortices(this, vortexOffsets);
             }
         }
         // 引擎烟
