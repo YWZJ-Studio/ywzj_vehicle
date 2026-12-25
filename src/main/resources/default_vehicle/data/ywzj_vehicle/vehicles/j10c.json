@@ -47,6 +47,7 @@
     "with_warning_receiver": true,
     "center_offset": [0, 1.625, 0],
     "structure_model": "ywzj_vehicle:vehicle/j10c",
+    "structure_animations": "ywzj_vehicle:entity/j10c.animation",
     "scripts": ["ywzj_vehicle:navigation_lights", "ywzj_vehicle:strobe_light"],
     "parts": [
         {
@@ -216,9 +217,9 @@
             "name": "part.ywzj_vehicle.landing_gear",
             "type": "ywzj_vehicle:landing_gear",
             "structure_bone": "landing_gear",
+            "switch_animation": "landing_gear",
             "is_seat": false,
-            "drag_k": 0.5,
-            "deployment_ticks": 62
+            "drag_k": 0.5
         },
         {
             "id": "airbrake",

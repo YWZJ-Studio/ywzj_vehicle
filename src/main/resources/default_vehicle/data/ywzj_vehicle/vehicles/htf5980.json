@@ -36,6 +36,7 @@
         "energy_consumption_per_tick": 0.001944444
     },
     "structure_model": "ywzj_vehicle:vehicle/htf5980",
+    "structure_animations": "ywzj_vehicle:entity/htf5980.animation",
     "scripts": ["ywzj_vehicle:air_brake"],
     "parts": [
         {
@@ -76,10 +77,10 @@
             "parent_weapon_unit_aim": true,
             "crosshair_style": "none",
             "rot_info": {
-                "x_rot_speed": 1.5,
-                "y_rot_speed": 0,
                 "x_rot_max": 0,
-                "x_rot_min": -90
+                "x_rot_min": 0,
+                "y_rot_max": 0,
+                "y_rot_min": 0
             }
         },
         {
@@ -87,6 +88,7 @@
             "name": "part.ywzj_vehicle.pipe",
             "type": "ywzj_vehicle:weapon_bay",
             "structure_bone": "pipe",
+            "switch_animation": "launch_preparation",
             "is_seat": false
         },
         {

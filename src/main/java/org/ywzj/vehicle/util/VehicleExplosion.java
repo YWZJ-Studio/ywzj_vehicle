@@ -60,6 +60,7 @@ public class VehicleExplosion {
     private static final int MAX_BLOCKS_PER_TICK = 2048;
     private static final int BLOCKS_PER_EXPLOSION_SLICE = 5120;
     private static final float VEHICLE_BODY_EXPLOSION_RESISTANCE = 8;
+    private static final float FIREBALL_SCALE = 1.5f;
     private static final double VEHICLE_BODY_INTERSECTION_EPSILON = 1.0E-4;
     private static final Map<ServerLevel, Deque<LargeExplosion>> PENDING_LARGE = new HashMap<>();
     private final Level level;
@@ -587,7 +588,7 @@ public class VehicleExplosion {
     @OnlyIn(Dist.CLIENT)
     private static void spawnFireball(Level level, double x, double y, double z, float radius) {
         var random = level.random;
-        float size = Math.min(radius * 0.45f, 2.5f * (float) Math.sqrt(Math.min(radius, 160)));
+        float size = FIREBALL_SCALE * Math.min(radius * 0.45f, 2.5f * (float) Math.sqrt(Math.min(radius, 160)));
         int life = 6 + (int) Math.min(32, radius * 1.5f);
         y += size * 0.22;
         ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_BURST.get(), x, y, z, 0, size * 0.065, 0,

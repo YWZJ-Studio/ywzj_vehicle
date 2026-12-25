@@ -47,6 +47,7 @@
     "with_warning_receiver": true,
     "center_offset": [0, 2.55, 0],
     "structure_model": "ywzj_vehicle:vehicle/rafale",
+    "structure_animations": "ywzj_vehicle:entity/rafale.animation",
     "scripts": ["ywzj_vehicle:navigation_lights", "ywzj_vehicle:strobe_light", "ywzj_vehicle:rafale"],
     "parts": [
         {
@@ -186,6 +187,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "door",
+            "switch_animation": "door",
+            "door_dismount_offset": [3, -2.1, 0.625],
             "is_seat": false
         },
         {
@@ -193,9 +196,9 @@
             "name": "part.ywzj_vehicle.landing_gear",
             "type": "ywzj_vehicle:landing_gear",
             "structure_bone": "landing_gear",
+            "switch_animation": "landing_gear",
             "is_seat": false,
-            "drag_k": 0.5,
-            "deployment_ticks": 40
+            "drag_k": 0.5
         },
         {
             "id": "airbrake",

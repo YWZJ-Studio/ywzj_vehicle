@@ -17,6 +17,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.all.AllParticleTypes;
+import org.ywzj.vehicle.client.particle.FireCloudParticle;
 import org.ywzj.vehicle.client.particle.WingVortexParticle;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.particle.DustSmokeOption;
@@ -291,42 +292,29 @@ public final class ParticleUtil {
     }
 
     public static void spawnDestroyedVehicleCloud(Level level, Vec3 center, float vehicleRadius, double vehicleHeight) {
-        double angle = level.random.nextDouble() * Math.PI * 2;
-        float radius = (float) (level.random.nextDouble() * vehicleRadius * 0.3);
-        double x = center.x + Math.cos(angle) * radius;
-        double y = center.y + (level.random.nextDouble() - 0.5) * Math.max(1, vehicleHeight * 0.25);
-        double z = center.z + Math.sin(angle) * radius;
-        float heat = level.random.nextFloat();
-        float startR = 0.45f + heat * 0.45f;
-        float startG = 0.24f + heat * 0.18f;
-        float startB = 0.12f + heat * 0.04f;
-        float end = 0.06f + heat * 0.08f;
-        float size = Math.max(1.5f, vehicleRadius * (0.3f + heat * 0.2f));
-        double vx = Math.cos(angle) * (0.1 + level.random.nextDouble() * 0.08);
-        double vz = Math.sin(angle) * (0.1 + level.random.nextDouble() * 0.08);
-        double vy = vehicleRadius / 30 + level.random.nextDouble() * 0.12;
-        level.addParticle(new SmokeCloudOption(startR, startG, startB, end, end, end,
-                        (int) (60 + level.random.nextDouble() * 30), size, -0.002f),
-                true, x, y, z, vx, vy, vz);
+        RandomSource random = level.random;
+        double angle = random.nextDouble() * Math.PI * 2;
+        double radius = random.nextDouble() * vehicleRadius * 0.3;
+        double y = center.y + (random.nextDouble() - 0.5) * Math.max(1, vehicleHeight * 0.25);
+        float size = Math.max(1.5f, vehicleRadius * (0.3f + random.nextFloat() * 0.2f));
+        double vx = Math.cos(angle) * (0.1 + random.nextDouble() * 0.08);
+        double vz = Math.sin(angle) * (0.1 + random.nextDouble() * 0.08);
+        double vy = vehicleRadius / 30 + random.nextDouble() * 0.12;
+        FireCloudParticle.spawn(center.x + Math.cos(angle) * radius, y, center.z + Math.sin(angle) * radius,
+                vx, vy, vz, size, 60 + random.nextInt(30));
     }
 
     public static void spawnDestroyedPartCloud(Level level, Vec3 center, double partDepth) {
-        double angle = level.random.nextDouble() * Math.PI * 2;
-        float radius = (float) (level.random.nextDouble() * partDepth / 2 * 0.5);
-        double x = center.x + Math.cos(angle) * radius;
-        double y = center.y + (level.random.nextDouble() - 0.5) * 0.5;
-        double z = center.z + Math.sin(angle) * radius;
-        float heat = level.random.nextFloat();
-        float startR = 0.45f + heat * 0.45f;
-        float startG = 0.24f + heat * 0.18f;
-        float startB = 0.12f + heat * 0.04f;
-        float end = 0.06f + heat * 0.08f;
-        double vx = Math.cos(angle) * (0.02 + level.random.nextDouble() * 0.06);
-        double vz = Math.sin(angle) * (0.02 + level.random.nextDouble() * 0.06);
-        double vy = 0.05 + level.random.nextDouble() * 0.12;
-        level.addParticle(new SmokeCloudOption(startR, startG, startB, end, end, end,
-                        (int) (40 + level.random.nextDouble() * 20), radius + heat, -0.002f),
-                true, x, y, z, vx, vy, vz);
+        RandomSource random = level.random;
+        double angle = random.nextDouble() * Math.PI * 2;
+        double radius = random.nextDouble() * partDepth * 0.25;
+        double y = center.y + (random.nextDouble() - 0.5) * 0.5;
+        float size = (float) radius + random.nextFloat();
+        double vx = Math.cos(angle) * (0.02 + random.nextDouble() * 0.06);
+        double vz = Math.sin(angle) * (0.02 + random.nextDouble() * 0.06);
+        double vy = 0.05 + random.nextDouble() * 0.12;
+        FireCloudParticle.spawn(center.x + Math.cos(angle) * radius, y, center.z + Math.sin(angle) * radius,
+                vx, vy, vz, size, 40 + random.nextInt(20));
     }
 
     public static void spawnWreckageSmoke(Level level, AABB boundingBox, int count) {

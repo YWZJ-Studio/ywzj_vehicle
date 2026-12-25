@@ -1,8 +1,11 @@
 package org.ywzj.vehicle.custom;
 
-import io.netty.buffer.Unpooled;
+import com.google.gson.JsonElement;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.profiling.InactiveProfiler;
+import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.OnDatapackSyncEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -15,43 +18,56 @@ import org.ywzj.vehicle.api.custom.IVehicleDataManager;
 import org.ywzj.vehicle.api.custom.IVehicleWeaponManager;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.SliceReassembler;
+import org.ywzj.vehicle.network.message.ServerSlicedPacket;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.util.zip.GZIPInputStream;
-import java.util.zip.GZIPOutputStream;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 @Mod.EventBusSubscriber(bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class CommonAssetsManager {
 
-    public static CommonAssetsManager INSTANCE;
+    public static volatile CommonAssetsManager INSTANCE;
     private final StructureModelManager structureModelManager = new StructureModelManager();
     private final VehicleWeaponManager vehicleWeaponManager = new VehicleWeaponManager();
     private final VehicleDataManager vehicleDataManager = new VehicleDataManager();
     private final ScriptManager scriptManager = new ScriptManager();
+    private byte[][] compressedSlices;
 
     @SubscribeEvent
     public static void onReload(AddReloadListenerEvent event) {
-        CommonAssetsManager manager = new CommonAssetsManager();
-        event.addListener(manager.structureModelManager);
-        event.addListener(manager.vehicleWeaponManager);
-        event.addListener(manager.vehicleDataManager);
-        event.addListener(manager.scriptManager);
-        event.addListener((barrier, resourceManager, preparationProfiler,
-                           reloadProfiler, backgroundExecutor, gameExecutor)
-                -> barrier.wait(Void.TYPE).thenRunAsync(() -> INSTANCE = manager, gameExecutor));
-        // 首次加载时设置实例，避免重载步骤中无法访问前置的数据
-        if (INSTANCE == null) {
-            INSTANCE = manager;
-        }
+        var next = new CommonAssetsManager();
+        event.addListener(next.structureModelManager);
+        event.addListener(next.vehicleWeaponManager);
+        event.addListener(next.scriptManager);
+        event.addListener((barrier, resources, preparationProfiler, reloadProfiler, backgroundExecutor, gameExecutor) ->
+                CompletableFuture.supplyAsync(() -> next.vehicleDataManager.prepare(resources, preparationProfiler), backgroundExecutor)
+                        .thenCompose(barrier::wait)
+                        .thenAcceptAsync(vehicles -> next.finishReload(vehicles, resources, reloadProfiler), gameExecutor));
     }
 
-    public void reload(ResourceManager resourceManager) {
-        structureModelManager.apply(structureModelManager.prepare(resourceManager, null), null, null);
-        vehicleWeaponManager.apply(vehicleWeaponManager.prepare(resourceManager, null), null, null);
-        vehicleDataManager.apply(vehicleDataManager.prepare(resourceManager, null), null, null);
-        scriptManager.apply(scriptManager.prepare(resourceManager, null), null, null);
+    public void reload(ResourceManager resources) {
+        var next = new CommonAssetsManager();
+        var profiler = InactiveProfiler.INSTANCE;
+        next.structureModelManager.apply(next.structureModelManager.prepare(resources, profiler), resources, profiler);
+        next.vehicleWeaponManager.apply(next.vehicleWeaponManager.prepare(resources, profiler), resources, profiler);
+        next.scriptManager.apply(next.scriptManager.prepare(resources, profiler), resources, profiler);
+        next.finishReload(next.vehicleDataManager.prepare(resources, profiler), resources, profiler);
+        next.sendTo(PacketDistributor.ALL.noArg());
+    }
+
+    private void finishReload(Map<ResourceLocation, JsonElement> vehicles, ResourceManager resources, ProfilerFiller profiler) {
+        var payload = new CommonAssetsPayload(structureModelManager.getModelCache(), structureModelManager.getAnimationCache(),
+                vehicleWeaponManager.getCache(), vehicleDataManager.getCache());
+        compressedSlices = SliceReassembler.sliceData(payload.compress());
+        var previous = INSTANCE;
+        INSTANCE = this;
+        try {
+            vehicleDataManager.apply(vehicles, resources, profiler);
+        } catch (RuntimeException | Error e) {
+            INSTANCE = previous;
+            throw e;
+        }
     }
 
     @SubscribeEvent
@@ -61,67 +77,43 @@ public class CommonAssetsManager {
 
     @SubscribeEvent
     public static void onDatapackSync(OnDatapackSyncEvent event) {
-        if (INSTANCE != null) {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-            buf.writeMap(INSTANCE.structureModelManager.getCache(),
-                    FriendlyByteBuf::writeResourceLocation,
-                    FriendlyByteBuf::writeUtf);
-            buf.writeMap(INSTANCE.vehicleWeaponManager.getCache(),
-                    FriendlyByteBuf::writeResourceLocation,
-                    FriendlyByteBuf::writeUtf);
-            buf.writeMap(INSTANCE.vehicleDataManager.getCache(),
-                    FriendlyByteBuf::writeResourceLocation,
-                    FriendlyByteBuf::writeUtf);
-            byte[] data = new byte[buf.readableBytes()];
-            buf.getBytes(buf.readerIndex(), data);
-            try (ByteArrayOutputStream output = new ByteArrayOutputStream();
-                 GZIPOutputStream gzip = new GZIPOutputStream(output)) {
-                gzip.write(data);
-                gzip.finish();
-                buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(output.toByteArray()));
-            } catch (IOException exception) {
-                throw new IllegalStateException("Failed to gzip common assets", exception);
-            }
-            var packets = SliceReassembler.sliceData(buf);
-            for (var packet : packets) {
-                if (event.getPlayer() != null) {
-                    Channel.CHANNEL.send(PacketDistributor.PLAYER.with(event::getPlayer), packet);
-                } else {
-                    Channel.CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
-                }
-            }
+        var assets = INSTANCE;
+        if (assets != null) {
+            assets.sendTo(event.getPlayer() == null ? PacketDistributor.ALL.noArg() : PacketDistributor.PLAYER.with(event::getPlayer));
+        }
+    }
+
+    private void sendTo(PacketDistributor.PacketTarget target) {
+        UUID id = UUID.randomUUID();
+        for (int i = 0; i < compressedSlices.length; i++) {
+            Channel.CHANNEL.send(target, new ServerSlicedPacket(id, i, compressedSlices.length, compressedSlices[i]));
         }
     }
 
     public static void fromNetwork(FriendlyByteBuf buf) {
         try {
-            byte[] compressed = new byte[buf.readableBytes()];
-            buf.getBytes(buf.readerIndex(), compressed);
-            try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(compressed))) {
-                compressed = gzip.readAllBytes();
-            }
-            FriendlyByteBuf data = new FriendlyByteBuf(Unpooled.wrappedBuffer(compressed));
-            var structureModelMap = data.readMap(FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readUtf);
-            var vehicleWeaponMap = data.readMap(FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readUtf);
-            var vehicleDataMap = data.readMap(FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readUtf);
-            StructureModelManager.fromNetwork(structureModelMap);
-            VehicleWeaponManager.fromNetwork(vehicleWeaponMap);
-            VehicleDataManager.fromNetwork(vehicleDataMap);
+            var payload = CommonAssetsPayload.decompress(buf);
+            StructureModelManager.fromNetwork(payload.models(), payload.animations());
+            VehicleWeaponManager.fromNetwork(payload.weapons());
+            VehicleDataManager.fromNetwork(payload.vehicles());
         } catch (Exception exception) {
             YwzjVehicle.LOGGER.error("Failed to read common assets from network", exception);
         }
     }
 
     public static IStructureModelManager structureModelManager() {
-        return INSTANCE != null ? INSTANCE.structureModelManager : StructureModelManager.ClientCache.INSTANCE;
+        var assets = INSTANCE;
+        return assets != null ? assets.structureModelManager : StructureModelManager.ClientCache.INSTANCE;
     }
 
     public static IVehicleWeaponManager vehicleWeaponManager() {
-        return INSTANCE != null ? INSTANCE.vehicleWeaponManager : VehicleWeaponManager.ClientCache.INSTANCE;
+        var assets = INSTANCE;
+        return assets != null ? assets.vehicleWeaponManager : VehicleWeaponManager.ClientCache.INSTANCE;
     }
 
     public static IVehicleDataManager vehicleDataManager() {
-        return INSTANCE != null ? INSTANCE.vehicleDataManager : VehicleDataManager.ClientCache.INSTANCE;
+        var assets = INSTANCE;
+        return assets != null ? assets.vehicleDataManager : VehicleDataManager.ClientCache.INSTANCE;
     }
 
     public ScriptManager vehicleScriptManager() {

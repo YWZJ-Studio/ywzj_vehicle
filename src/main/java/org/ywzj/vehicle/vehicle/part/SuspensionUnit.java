@@ -397,7 +397,11 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         visualOffsetPartialTick = Float.NaN;
         structureGroup.offsetO = structureGroup.offset;
         structureGroup.rotationO = new Quaternionf(structureGroup.rotation);
-        setOffset(new Vec3(0, compression - restLength, 0));
+        double offset = compression - restLength;
+        if (basePartUnit instanceof LandingGearUnit gear) {
+            offset *= gear.level();
+        }
+        setOffset(new Vec3(0, offset, 0));
         structureGroup.rotation = new Quaternionf(structureGroup.baseRotation);
     }
 
@@ -452,13 +456,15 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         if (Float.floatToIntBits(partialTick) == Float.floatToIntBits(visualOffsetPartialTick)) {
             return visualOffsetCache;
         }
+        // 收放由父骨骼动画处理，只补沿支架方向的悬挂位移
+        if (basePartUnit instanceof LandingGearUnit) {
+            Vec3 offset = structureGroup.offsetO.lerp(structureGroup.offset, partialTick);
+            var rotation = getViewGroupTransform(structureGroup.parent.pivotOffset, structureGroup.parent, partialTick).rotation();
+            return new Vec3(rotation.transform(offset.toVector3f()));
+        }
         float interpolatedCompression = (float) Mth.lerp(partialTick, structureGroup.offsetO.y + restLength, compression);
         float visualCompression = clampCompression(interpolatedCompression);
         Vec3 visualOffset = new Vec3(0, visualCompression - restLength, 0);
-        // 收放由父骨骼动画处理
-        if (basePartUnit instanceof LandingGearUnit gear) {
-            return visualOffset.scale(gear.level());
-        }
         Vec3 position = structureGroup.globalTransform(Vec3.ZERO, false,
                 group -> getViewGroupRotation(group, partialTick),
                 group -> group == structureGroup ? visualOffset

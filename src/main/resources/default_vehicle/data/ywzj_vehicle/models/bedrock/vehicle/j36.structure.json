@@ -326,11 +326,35 @@
 				},
 				{
 					"name": "landing_gear",
-					"pivot": [-0.8, 0, 0],
+					"pivot": [-0.8, 0, 0]
+				},
+				{
+					"name": "ctr_front_landing1",
+					"parent": "landing_gear",
+					"pivot": [0, 37.74863, 97.10997],
+					"cubes": [
+						{
+							"origin": [-3.75, 18.17971, 108.925],
+							"size": [7.075, 12.77029, 8.675],
+							"uv": {
+								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
+								"south": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"west": {"uv": [0, 0], "uv_size": [7.625, 9.875]},
+								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
+								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
+							}
+						}
+					]
+				},
+				{
+					"name": "ctr_front_landing2",
+					"parent": "ctr_front_landing1",
+					"pivot": [0.13459, 18.17971, 109.8968],
 					"cubes": [
 						{
 							"origin": [-3.75, 2.4, 108.925],
-							"size": [7.075, 28.55, 8.675],
+							"size": [7.075, 15.77971, 8.675],
 							"uv": {
 								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
 								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
@@ -339,10 +363,17 @@
 								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
 								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
 							}
-						},
+						}
+					]
+				},
+				{
+					"name": "ctr_back_landing_l",
+					"parent": "landing_gear",
+					"pivot": [-36.96016, 43.00439, -41.21778],
+					"cubes": [
 						{
-							"origin": [30.35, 6.4, -56.6],
-							"size": [7.075, 24.55, 31.175],
+							"origin": [-37.525, 12, -56.6],
+							"size": [7.075, 18.95, 31.175],
 							"uv": {
 								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
 								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
@@ -351,10 +382,60 @@
 								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
 								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
 							}
-						},
+						}
+					]
+				},
+				{
+					"name": "ctr_back_landing_l2",
+					"parent": "ctr_back_landing_l",
+					"pivot": [-37.16023, 8.47879, -41.29896],
+					"cubes": [
 						{
 							"origin": [-37.525, 6.4, -56.6],
-							"size": [7.075, 24.55, 31.175],
+							"size": [7.075, 5.6, 31.175],
+							"uv": {
+								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
+								"south": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"west": {"uv": [0, 0], "uv_size": [7.625, 9.875]},
+								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
+								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
+							}
+						}
+					]
+				},
+				{
+					"name": "ctr_wheel_back_l2",
+					"parent": "ctr_back_landing_l2",
+					"pivot": [-34.60551, 8.46456, -31.57479]
+				},
+				{
+					"name": "ctr_back_landing_r",
+					"parent": "landing_gear",
+					"pivot": [36.96016, 43.00439, -41.21778],
+					"cubes": [
+						{
+							"origin": [30.35, 12, -56.6],
+							"size": [7.075, 18.95, 31.175],
+							"uv": {
+								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
+								"south": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"west": {"uv": [0, 0], "uv_size": [7.625, 9.875]},
+								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
+								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
+							}
+						}
+					]
+				},
+				{
+					"name": "ctr_back_landing_r2",
+					"parent": "ctr_back_landing_r",
+					"pivot": [37.16023, 8.47879, -41.29896],
+					"cubes": [
+						{
+							"origin": [30.35, 6.4, -56.6],
+							"size": [7.075, 5.6, 31.175],
 							"uv": {
 								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
 								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
@@ -398,7 +479,7 @@
 				},
 				{
 					"name": "suspension_nose",
-					"parent": "landing_gear",
+					"parent": "ctr_front_landing2",
 					"pivot": [0, 5.68667, 112.80617],
 					"cubes": [
 						{
@@ -410,7 +491,7 @@
 				},
 				{
 					"name": "suspension_left_1",
-					"parent": "landing_gear",
+					"parent": "ctr_wheel_back_l2",
 					"pivot": [-34.60551, 8.46456, -31.57479],
 					"cubes": [
 						{
@@ -422,7 +503,7 @@
 				},
 				{
 					"name": "suspension_left_2",
-					"parent": "landing_gear",
+					"parent": "ctr_back_landing_l2",
 					"pivot": [-34.71366, 8.46473, -51.72956],
 					"cubes": [
 						{
@@ -434,7 +515,7 @@
 				},
 				{
 					"name": "suspension_right_1",
-					"parent": "landing_gear",
+					"parent": "ctr_back_landing_r2",
 					"pivot": [34.60551, 8.46456, -31.57479],
 					"cubes": [
 						{
@@ -446,7 +527,7 @@
 				},
 				{
 					"name": "suspension_right_2",
-					"parent": "landing_gear",
+					"parent": "ctr_back_landing_r2",
 					"pivot": [34.71366, 8.46473, -51.72956],
 					"cubes": [
 						{

@@ -36,6 +36,14 @@ public class AllParticleTypes {
             () -> new SimpleParticleType(false)
     );
 
+    public static final RegistryObject<SimpleParticleType> FIRE_CLOUD = PARTICLE_TYPES.register("fire_cloud",
+            () -> new SimpleParticleType(false)
+    );
+
+    public static final RegistryObject<SimpleParticleType> MUZZLE_BLAST = PARTICLE_TYPES.register("muzzle_blast",
+            () -> new SimpleParticleType(false)
+    );
+
     public static final RegistryObject<SimpleParticleType> TRACK = PARTICLE_TYPES.register("track",
             () -> new SimpleParticleType(false)
     );

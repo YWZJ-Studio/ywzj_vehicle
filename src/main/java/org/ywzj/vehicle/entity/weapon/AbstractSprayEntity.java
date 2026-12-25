@@ -13,6 +13,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.ywzj.vehicle.all.AllParticleTypes;
+import org.ywzj.vehicle.client.particle.FireCloudParticle;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.util.BulletHitResult;
 import org.ywzj.vehicle.util.EntityUtil;
@@ -74,6 +76,16 @@ public abstract class AbstractSprayEntity extends AmmoEntity {
     }
 
     private void spawnTrail(Vec3 from, Vec3 to) {
+        if (trailParticle == AllParticleTypes.FIRE_CLOUD.get()) {
+            Vec3 drift = to.subtract(from).scale(0.12);
+            int clouds = Math.min(4, (int) Math.ceil(from.distanceTo(to) / 0.9));
+            for (int i = 1; i <= clouds; i++) {
+                Vec3 point = from.lerp(to, (double) i / clouds);
+                FireCloudParticle.spawn(point.x, point.y, point.z, drift.x, drift.y, drift.z,
+                        0.55f + random.nextFloat() * 0.25f, 16 + random.nextInt(5));
+            }
+            return;
+        }
         Vec3 motion = to.subtract(from).scale(0.35);
         int steps = Math.max(1, Math.min(24, (int) Math.ceil(from.distanceTo(to) / 0.18)));
         for (int i = 1; i <= steps; i++) {

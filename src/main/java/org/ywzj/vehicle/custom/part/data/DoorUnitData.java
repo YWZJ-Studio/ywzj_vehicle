@@ -1,8 +1,11 @@
 package org.ywzj.vehicle.custom.part.data;
 
-public class DoorUnitData extends PartUnitData {
+import net.minecraft.world.phys.Vec3;
+
+public class DoorUnitData extends SwitchableUnitData {
 
     protected String doorForSeatId;
+    protected Vec3 doorDismountOffset;
 
     public DoorUnitData(String id) {
         super(id);
@@ -11,6 +14,7 @@ public class DoorUnitData extends PartUnitData {
     public DoorUnitData(DoorUnitPojo pojo) {
         super(pojo);
         this.doorForSeatId = pojo.doorForSeatId;
+        this.doorDismountOffset = pojo.doorDismountOffset;
     }
 
     public String getDoorForSeatId() {
@@ -19,6 +23,10 @@ public class DoorUnitData extends PartUnitData {
 
     public void setDoorForSeatId(String doorForSeatId) {
         this.doorForSeatId = doorForSeatId;
+    }
+
+    public Vec3 getDoorDismountOffset() {
+        return doorDismountOffset;
     }
 
 }

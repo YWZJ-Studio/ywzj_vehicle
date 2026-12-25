@@ -788,8 +788,10 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         if (weaponIndex < indexedWeapons.size()) {
             AbstractVehicleWeapon<?> weapon = indexedWeapons.get(weaponIndex);
             WeaponBayUnit weaponBayUnit = weaponBayUnits.get(weapon);
-            if (weaponBayUnit != null && !weaponBayUnit.isOn()) {
-                weaponBayUnit.setOn(true);
+            if (weaponBayUnit != null && !weaponBayUnit.isFullyOn()) {
+                if (!weaponBayUnit.isOn()) {
+                    weaponBayUnit.setOn(true);
+                }
                 return;
             }
             if (MinecraftForge.EVENT_BUS.post(new VehicleFireEvent.Pre(vehicle, weapon, operator))) {
@@ -985,9 +987,9 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         }
         Quaternionf rotation = globalTransform.rotation();
         Vec3 boltPosition = worldBoltPosition(bolt, globalTransform, partialTick);
-        Vector3f worldRot = new Vector3f();
-        vehicle.rotYXZ(partialTick).mul(rotation).getEulerAnglesYXZ(worldRot);
-        aimContext.direction = new Vec2((float) Math.toDegrees(worldRot.x) + bolt.xRot, (float) Math.toDegrees(-worldRot.y) + bolt.yRot);
+        Vector3f forward = vehicle.rotYXZ(partialTick).mul(rotation).transformPositiveZ(new Vector3f());
+        Vec2 worldRot = VectorUtil.vecToRot(new Vec3(forward));
+        aimContext.direction = new Vec2(worldRot.x + bolt.xRot, worldRot.y + bolt.yRot);
         Vec3 direction = VectorUtil.rotToVec(aimContext.direction.x, aimContext.direction.y);
         aimContext.from = boltPosition.add(direction.scale(bolt.barrelLength));
         return aimContext;

@@ -3,7 +3,7 @@ package org.ywzj.vehicle.custom.part.data;
 import com.google.gson.annotations.SerializedName;
 import net.minecraft.world.phys.Vec3;
 
-public class LightUnitPojo extends PartUnitPojo {
+public class LightUnitPojo extends SwitchableUnitPojo {
 
     @SerializedName("offset")
     public Vec3 offset;

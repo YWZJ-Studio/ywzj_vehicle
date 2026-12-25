@@ -132,11 +132,15 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
             }
         }
         for (PartUnit<?> partUnit : partUnitsView.values()) {
-            if (structureGroup != null && structureGroup.children.contains(partUnit.structureGroup)) {
+            if (partUnit.structureGroup != null && ownsGroup(partUnit.structureGroup.parent)) {
                 attPartUnits.add(partUnit);
                 partUnit.basePartUnit = this;
             }
         }
+    }
+
+    protected boolean ownsGroup(VehicleCubeGroup group) {
+        return structureGroup != null && structureGroup == group;
     }
 
     public void onRemoved() {}

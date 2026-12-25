@@ -1,22 +1,16 @@
 package org.ywzj.vehicle.entity.vehicle.custom;
 
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.WheeledVehicle;
 import org.ywzj.vehicle.vehicle.part.WeaponBayUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
-import org.ywzj.vehicle.vehicle.pojo.AimContext;
-
-import java.util.List;
 
 public class HTF5980 extends WheeledVehicle {
 
     private WeaponBayUnit pipe;
-    private WeaponUnit missile;
 
     public HTF5980(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
@@ -28,25 +22,15 @@ public class HTF5980 extends WheeledVehicle {
         if (partUnitMap.get("pipe") instanceof WeaponBayUnit pipe) {
             this.pipe = pipe;
         }
+        // 发射筒的俯仰由弹舱动画控制
         if (partUnitMap.get("missile") instanceof WeaponUnit missile) {
-            this.missile = missile;
-        }
-        if (level().isClientSide()) {
             missile.rotByAim = false;
         }
     }
 
     @Override
-    public void tick() {
-        super.tick();
-        if (!level().isClientSide()) {
-            missile.setXAimRot(pipe.isOn() ? -90 : 0);
-        }
-    }
-
-    @Override
     public Vec3 tickMove() {
-        if (pipe.isOn()) {
+        if (!pipe.isFullyOff()) {
             controlUnit.reset();
         }
         return super.tickMove();
@@ -54,18 +38,10 @@ public class HTF5980 extends WheeledVehicle {
 
     @Override
     protected void tickEngineSpeed() {
-        if (pipe.isOn()) {
+        if (!pipe.isFullyOff()) {
             controlUnit.reset();
         }
         super.tickEngineSpeed();
-    }
-
-    @Override
-    public void shoot(int partUnitIndex, int weaponIndex, List<AimContext> aimContexts, @Nullable LivingEntity operator) {
-        if (missile.getXRot() > -90) {
-            return;
-        }
-        super.shoot(partUnitIndex, weaponIndex, aimContexts, operator);
     }
 
 }

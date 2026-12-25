@@ -44,7 +44,13 @@ public class ReloadCommand {
         StopWatch watch = StopWatch.createStarted();
         CommandSourceStack source = context.getSource();
         MinecraftServer server = source.getServer();
-        CommonAssetsManager.INSTANCE.reload(server.getResourceManager());
+        try {
+            CommonAssetsManager.INSTANCE.reload(server.getResourceManager());
+        } catch (RuntimeException e) {
+            YwzjVehicle.LOGGER.error("Failed to reload common vehicle assets", e);
+            source.sendFailure(Component.translatable("commands.reload.failure"));
+            return 0;
+        }
         AllConfigs.loadExternal();
         CompletableFuture<Void> clientReload = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> () -> {
             Minecraft client = Minecraft.getInstance();

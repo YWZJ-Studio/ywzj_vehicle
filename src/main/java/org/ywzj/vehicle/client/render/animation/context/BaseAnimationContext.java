@@ -64,7 +64,7 @@ public abstract class BaseAnimationContext {
     public void tick() {
         animationRunnerHolder.tick();
         for (SwitchableRunner runner : switchableRunners.values()) {
-            runner.tick();
+            runner.tick(getScriptContext().getPartialTick());
         }
         for (LoopAnimationRunner runner : loopRunners.values()) {
             runner.tick();

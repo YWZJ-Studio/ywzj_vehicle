@@ -1,7 +1,6 @@
 package org.ywzj.vehicle.entity.weapon;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +24,7 @@ import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.network.PlayMessages;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllEntities;
+import org.ywzj.vehicle.all.AllParticleTypes;
 import org.ywzj.vehicle.util.BulletHitResult;
 
 public class FireEntity extends AbstractSprayEntity {
@@ -32,7 +32,7 @@ public class FireEntity extends AbstractSprayEntity {
     private static final int BURN_SECONDS = 5;
 
     public FireEntity(EntityType<? extends FireEntity> type, Level level, ResourceLocation weaponId) {
-        super(type, level, weaponId, ParticleTypes.FLAME);
+        super(type, level, weaponId, AllParticleTypes.FIRE_CLOUD.get());
         name = Component.translatable("weapon.ywzj_vehicle.flamethrower");
         life = 60;
     }
@@ -93,7 +93,7 @@ public class FireEntity extends AbstractSprayEntity {
     }
 
     private static void impact(ServerLevel level, Vec3 pos) {
-        level.sendParticles(ParticleTypes.FLAME, pos.x, pos.y, pos.z, 16, 0.2, 0.2, 0.2, 0.04);
+        level.sendParticles(AllParticleTypes.FIRE_CLOUD.get(), pos.x, pos.y, pos.z, 1, 0.2, 0.2, 0.2, 0.04);
     }
 
 }

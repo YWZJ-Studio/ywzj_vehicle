@@ -25,8 +25,7 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.ywzj.vehicle.YwzjVehicle;
-import org.ywzj.vehicle.client.particle.MissileTrailParticle;
-import org.ywzj.vehicle.client.particle.SmokeCloudParticle;
+import org.ywzj.vehicle.client.particle.*;
 import org.ywzj.vehicle.mixin.client.ParticleEngineAccessor;
 
 import java.util.Queue;
@@ -76,7 +75,7 @@ public class ThermalHandler implements ResourceManagerReloadListener {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             prepareAndRenderEntities(event.getPoseStack(), event.getPartialTick(), event.getFrustum(), event.getCamera());
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            renderSmokeCloudParticles(event.getPoseStack(), event.getPartialTick(), event.getFrustum(), event.getCamera());
+            renderThermalParticles(event.getPoseStack(), event.getPartialTick(), event.getFrustum(), event.getCamera());
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             applyPostProcess(event.getPartialTick());
         }
@@ -165,7 +164,16 @@ public class ThermalHandler implements ResourceManagerReloadListener {
         mc.getMainRenderTarget().bindWrite(true);
     }
 
-    private static void renderSmokeCloudParticles(PoseStack poseStack, float partialTick, Frustum frustum, Camera camera) {
+    private static boolean isThermalParticle(Particle particle) {
+        return particle instanceof SmokeCloudParticle
+                || particle instanceof MissileTrailParticle
+                || particle instanceof ExplosionParticle
+                || particle instanceof ExplosionSplashParticle
+                || particle instanceof FireCloudParticle
+                || particle instanceof MuzzleBlastParticle;
+    }
+
+    private static void renderThermalParticles(PoseStack poseStack, float partialTick, Frustum frustum, Camera camera) {
         Minecraft mc = Minecraft.getInstance();
         if (thermalChain == null || mc.level == null || mc.player == null) {
             return;
@@ -197,7 +205,7 @@ public class ThermalHandler implements ResourceManagerReloadListener {
             RenderSystem.depthMask(false);
             Vec3 cameraPos = camera.getPosition();
             for (Particle particle : particles) {
-                if (!(particle instanceof SmokeCloudParticle || particle instanceof MissileTrailParticle) || !particle.isAlive()) {
+                if (!isThermalParticle(particle) || !particle.isAlive()) {
                     continue;
                 }
                 if (particle.getBoundingBox().getCenter().distanceToSqr(cameraPos) > THERMAL_RANGE_SQ) {

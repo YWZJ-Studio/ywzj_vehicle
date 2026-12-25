@@ -1,6 +1,6 @@
 package org.ywzj.vehicle.custom.part.data;
 
-public class AirbrakeUnitData extends PartUnitData {
+public class AirbrakeUnitData extends SwitchableUnitData {
 
     protected float dragK;
 

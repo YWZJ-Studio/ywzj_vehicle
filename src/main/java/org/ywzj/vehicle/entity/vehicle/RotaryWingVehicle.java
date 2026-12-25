@@ -511,7 +511,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             }
             Vec3 dismountLocation;
             if (fastRopingDoorId != null && partUnitMap.get(fastRopingDoorId) instanceof DoorUnit doorUnit) {
-                dismountLocation = doorUnit.worldPosition(doorUnit.getPivotOffset()).subtract(0, pPassenger.getEyeHeight() / 2, 0);
+                dismountLocation = doorUnit.worldDoorExitPosition().subtract(0, pPassenger.getEyeHeight() / 2, 0);
                 doorUnit.setOn(true);
             } else {
                 dismountLocation = getDismountLocationForPassenger(pPassenger);

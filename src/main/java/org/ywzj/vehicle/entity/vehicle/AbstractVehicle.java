@@ -993,7 +993,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             if (dismountLocation == null) {
                 DoorUnit doorUnit = getNearestDoorUnit(livingEntity);
                 if (doorUnit != null) {
-                    dismountLocation = doorUnit.worldPosition(doorUnit.getPivotOffset()).subtract(0, pPassenger.getEyeHeight() / 2, 0);
+                    dismountLocation = doorUnit.worldDoorExitPosition().subtract(0, pPassenger.getEyeHeight() / 2, 0);
                 }
             }
             if (dismountLocation == null) {
@@ -1325,7 +1325,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 if (doorUnit.getSeatUnitOfDoor() != null && doorUnit.getSeatUnitOfDoor() == seatUnit) {
                     return doorUnit;
                 }
-                double distance = partUnit.worldPosition(partUnit.getPivotOffset()).distanceTo(livingEntity.position());
+                Vec3 doorPosition = seatUnit == null ? doorUnit.worldPosition(doorUnit.getPivotOffset()) : doorUnit.worldDoorExitPosition();
+                double distance = doorPosition.distanceTo(livingEntity.position());
                 if (distance < minDistance) {
                     minDistance = distance;
                     nearestDoorUnit = doorUnit;

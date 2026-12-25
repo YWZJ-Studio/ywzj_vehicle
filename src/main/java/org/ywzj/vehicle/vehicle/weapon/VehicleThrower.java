@@ -13,6 +13,8 @@ import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.items.wrapper.InvWrapper;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.all.AllParticleTypes;
+import org.ywzj.vehicle.client.particle.FireCloudParticle;
 import org.ywzj.vehicle.custom.weapon.data.VehicleThrowerWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.weapon.AmmoEntity;
@@ -117,6 +119,11 @@ public class VehicleThrower extends AbstractVehicleWeapon<VehicleThrowerWeaponDa
         for (AimContext aim : aimContexts) {
             Vec3 muzzle = aim.from;
             Vec3 motion = VectorUtil.rotToVec(aim.direction.x, aim.direction.y).scale(getData().getVelocity() * 0.35);
+            if (muzzleParticle == AllParticleTypes.FIRE_CLOUD.get()) {
+                FireCloudParticle.spawn(muzzle.x, muzzle.y, muzzle.z, motion.x * 0.25, motion.y * 0.25, motion.z * 0.25,
+                        0.38f, 12);
+                continue;
+            }
             for (int i = 0; i < 8; i++) {
                 vehicle.level().addParticle(muzzleParticle,
                         muzzle.x, muzzle.y, muzzle.z,

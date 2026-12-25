@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.vehicle.part;
 
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.UnmodifiableView;
 import org.ywzj.vehicle.custom.part.data.DoorUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -20,6 +21,14 @@ public class DoorUnit extends SwitchableUnit<DoorUnitData> {
 
     public PartUnit<?> getSeatUnitOfDoor() {
         return seatUnitOfDoor;
+    }
+
+    public Vec3 worldDoorExitPosition() {
+        Vec3 offset = data.getDoorDismountOffset();
+        if (offset == null) {
+            return worldPosition(pivotOffset);
+        }
+        return worldPositionWithBaseRot(pivotOffset.add(offset));
     }
 
 }

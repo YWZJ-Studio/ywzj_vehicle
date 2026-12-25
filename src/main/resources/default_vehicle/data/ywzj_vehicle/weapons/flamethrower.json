@@ -2,7 +2,7 @@
     "type": "ywzj_vehicle:thrower",
     "name": "weapon.ywzj_vehicle.flamethrower",
     "entity_id": "ywzj_vehicle:fire",
-    "muzzle_particle": "minecraft:flame",
+    "muzzle_particle": "ywzj_vehicle:fire_cloud",
     "velocity": 2.4,
     "inaccuracy": 0.3,
     "life": 60,

@@ -312,7 +312,7 @@
 				},
 				{
 					"name": "door",
-					"pivot": [0.2375, 57.55247, 62.44416],
+					"pivot": [6.64462, 51.19576, 57.28509],
 					"cubes": [
 						{
 							"origin": [-8, 48.87747, 31.21916],
@@ -330,7 +330,12 @@
 				},
 				{
 					"name": "landing_gear",
-					"pivot": [-0.8, 0, 0],
+					"pivot": [-0.8, 0, 0]
+				},
+				{
+					"name": "front_lander_1",
+					"parent": "landing_gear",
+					"pivot": [0, 32.225, 47.5625],
 					"cubes": [
 						{
 							"origin": [-3.75, 3.4, 53.15],
@@ -343,19 +348,26 @@
 								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
 								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
 							}
-						},
-						{
-							"origin": [15.2, 6, -27.15],
-							"size": [7.075, 24.025, 12.975],
-							"uv": {
-								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
-								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
-								"south": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
-								"west": {"uv": [0, 0], "uv_size": [7.625, 9.875]},
-								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
-								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
-							}
-						},
+						}
+					]
+				},
+				{
+					"name": "back_lander_l",
+					"parent": "landing_gear",
+					"pivot": [-11.50095, 32.62179, -20.75],
+					"rotation": [0, 0, 5]
+				},
+				{
+					"name": "gear_left_base",
+					"parent": "back_lander_l",
+					"pivot": [-11.50095, 32.62179, -20.75],
+					"rotation": [0, 0, -5]
+				},
+				{
+					"name": "gear_left",
+					"parent": "gear_left_base",
+					"pivot": [-11.50095, 32.62179, -20.75],
+					"cubes": [
 						{
 							"origin": [-21.8, 6, -27.15],
 							"size": [7.075, 24.025, 12.975],
@@ -371,8 +383,39 @@
 					]
 				},
 				{
-					"name": "suspension_nose",
+					"name": "back_lander_r",
 					"parent": "landing_gear",
+					"pivot": [11.50095, 32.62179, -20.75],
+					"rotation": [0, 0, -5]
+				},
+				{
+					"name": "gear_right_base",
+					"parent": "back_lander_r",
+					"pivot": [11.50095, 32.62179, -20.75],
+					"rotation": [0, 0, 5]
+				},
+				{
+					"name": "gear_right",
+					"parent": "gear_right_base",
+					"pivot": [11.50095, 32.62179, -20.75],
+					"cubes": [
+						{
+							"origin": [15.2, 6, -27.15],
+							"size": [7.075, 24.025, 12.975],
+							"uv": {
+								"north": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"east": {"uv": [0, 0], "uv_size": [11.525, 9.875]},
+								"south": {"uv": [0, 0], "uv_size": [7.075, 9.875]},
+								"west": {"uv": [0, 0], "uv_size": [7.625, 9.875]},
+								"up": {"uv": [7.075, 7.625], "uv_size": [-7.075, -7.625]},
+								"down": {"uv": [7.075, 11.525], "uv_size": [-7.075, -11.525]}
+							}
+						}
+					]
+				},
+				{
+					"name": "suspension_nose",
+					"parent": "front_lander_1",
 					"pivot": [0, 2.83957, 58.39358],
 					"cubes": [
 						{
@@ -384,7 +427,7 @@
 				},
 				{
 					"name": "suspension_left",
-					"parent": "landing_gear",
+					"parent": "gear_left",
 					"pivot": [-18.69198, 10.66498, -20.75],
 					"cubes": [
 						{
@@ -396,7 +439,7 @@
 				},
 				{
 					"name": "suspension_right",
-					"parent": "landing_gear",
+					"parent": "gear_right",
 					"pivot": [18.69198, 10.66498, -20.75],
 					"cubes": [
 						{

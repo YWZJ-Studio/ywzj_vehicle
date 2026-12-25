@@ -15,7 +15,7 @@ public class AllPartUnitType {
 
     public static final RegistryObject<PartUnitType<PartUnit<PartUnitData>, PartUnitData>> GENERIC = register(PartUnitTypes.GENERIC);
 
-    public static final RegistryObject<PartUnitType<SwitchableUnit<PartUnitData>, PartUnitData>> SWITCHABLE = register(PartUnitTypes.SWITCHABLE);
+    public static final RegistryObject<PartUnitType<SwitchableUnit<SwitchableUnitData>, SwitchableUnitData>> SWITCHABLE = register(PartUnitTypes.SWITCHABLE);
 
     public static final RegistryObject<PartUnitType<RotatableUnit<RotatableUnitData>, RotatableUnitData>> ROTATABLE = register(PartUnitTypes.ROTATABLE);
 
@@ -25,7 +25,7 @@ public class AllPartUnitType {
 
     public static final RegistryObject<PartUnitType<AirbrakeUnit, AirbrakeUnitData>> AIRBRAKE = register(PartUnitTypes.AIRBRAKE);
 
-    public static final RegistryObject<PartUnitType<WeaponBayUnit, PartUnitData>> WEAPON_BAY = register(PartUnitTypes.WEAPON_BAY);
+    public static final RegistryObject<PartUnitType<WeaponBayUnit, SwitchableUnitData>> WEAPON_BAY = register(PartUnitTypes.WEAPON_BAY);
 
     public static final RegistryObject<PartUnitType<WeaponUnit, WeaponUnitData>> WEAPON = register(PartUnitTypes.WEAPON);
 

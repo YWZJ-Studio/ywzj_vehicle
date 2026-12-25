@@ -37,6 +37,7 @@
         "engine_particle_offsets": [[-0.5, 0.5, -3]]
     },
     "structure_model": "ywzj_vehicle:vehicle/hiace",
+    "structure_animations": "ywzj_vehicle:entity/hiace.animation",
     "scripts": ["ywzj_vehicle:hiace"],
     "parts": [
         {
@@ -96,6 +97,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "front_door_left",
+            "switch_animation": "front_door_left",
+            "door_dismount_offset": [1.175, -0.5, -1.65],
             "is_seat": false,
             "door_for_seat_id": "seat0"
         },
@@ -104,6 +107,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "front_door_right",
+            "switch_animation": "front_door_right",
+            "door_dismount_offset": [-1.24375, -0.5, -1.65],
             "is_seat": false
         },
         {
@@ -111,6 +116,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "side_door_left",
+            "switch_animation": "side_door_left",
+            "door_dismount_offset": [0.3, -0.27, -0.3],
             "is_seat": false
         },
         {
@@ -118,6 +125,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "side_door_right",
+            "switch_animation": "side_door_right",
+            "door_dismount_offset": [-0.3, -0.27, -0.3],
             "is_seat": false
         },
         {

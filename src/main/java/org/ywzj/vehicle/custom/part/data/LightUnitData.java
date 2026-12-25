@@ -2,7 +2,7 @@ package org.ywzj.vehicle.custom.part.data;
 
 import net.minecraft.world.phys.Vec3;
 
-public class LightUnitData extends PartUnitData {
+public class LightUnitData extends SwitchableUnitData {
 
     public static final int MAX_RANGE = 256;
     protected Vec3 offset;

@@ -16,12 +16,12 @@ public class PartUnitTypes {
                     })
                     .build();
 
-    public static final PartUnitType<SwitchableUnit<PartUnitData>, PartUnitData> SWITCHABLE =
-            PartUnitType.Builder.<SwitchableUnit<PartUnitData>, PartUnitData>of(YwzjVehicle.modLocation("switchable"))
+    public static final PartUnitType<SwitchableUnit<SwitchableUnitData>, SwitchableUnitData> SWITCHABLE =
+            PartUnitType.Builder.<SwitchableUnit<SwitchableUnitData>, SwitchableUnitData>of(YwzjVehicle.modLocation("switchable"))
                     .setFactory(SwitchableUnit::new)
                     .setDataSerializer((json) -> {
-                        var pojo = GsonUtil.GSON.fromJson(json, PartUnitPojo.class);
-                        return new PartUnitData(pojo);
+                        var pojo = GsonUtil.GSON.fromJson(json, SwitchableUnitPojo.class);
+                        return new SwitchableUnitData(pojo);
                     })
                     .build();
 
@@ -61,12 +61,12 @@ public class PartUnitTypes {
                     })
                     .build();
 
-    public static final PartUnitType<WeaponBayUnit, PartUnitData> WEAPON_BAY =
-            PartUnitType.Builder.<WeaponBayUnit, PartUnitData>of(YwzjVehicle.modLocation("weapon_bay"))
+    public static final PartUnitType<WeaponBayUnit, SwitchableUnitData> WEAPON_BAY =
+            PartUnitType.Builder.<WeaponBayUnit, SwitchableUnitData>of(YwzjVehicle.modLocation("weapon_bay"))
                     .setFactory(WeaponBayUnit::new)
                     .setDataSerializer((json) -> {
-                        var pojo = GsonUtil.GSON.fromJson(json, PartUnitPojo.class);
-                        return new PartUnitData(pojo);
+                        var pojo = GsonUtil.GSON.fromJson(json, SwitchableUnitPojo.class);
+                        return new SwitchableUnitData(pojo);
                     })
                     .build();
 

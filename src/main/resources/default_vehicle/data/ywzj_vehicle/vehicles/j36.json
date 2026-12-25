@@ -47,6 +47,7 @@
     "with_warning_receiver": true,
     "center_offset": [0, 1.625, 0],
     "structure_model": "ywzj_vehicle:vehicle/j36",
+    "structure_animations": "ywzj_vehicle:entity/j36.animation",
     "parts": [
         {
             "id": "sighting_system",
@@ -162,9 +163,9 @@
             "name": "part.ywzj_vehicle.landing_gear",
             "type": "ywzj_vehicle:landing_gear",
             "structure_bone": "landing_gear",
+            "switch_animation": "landing_gear",
             "is_seat": false,
-            "drag_k": 0.5,
-            "deployment_ticks": 20
+            "drag_k": 0.5
         },
         {
             "id": "airbrake",

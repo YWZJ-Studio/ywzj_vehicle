@@ -37,6 +37,7 @@
         "engine_particle_offsets": [[1.6, 3, 2]]
     },
     "structure_model": "ywzj_vehicle:vehicle/dump_truck",
+    "structure_animations": "ywzj_vehicle:entity/dump_truck.animation",
     "scripts": ["ywzj_vehicle:brake_lights", "ywzj_vehicle:reverse_lights", "ywzj_vehicle:air_brake"],
     "parts": [
         {
@@ -77,6 +78,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "door_left",
+            "switch_animation": "door_left",
+            "door_dismount_offset": [1.4, -0.35, -1.65],
             "is_seat": false
         },
         {
@@ -84,6 +87,8 @@
             "name": "part.ywzj_vehicle.door",
             "type": "ywzj_vehicle:door",
             "structure_bone": "door_right",
+            "switch_animation": "door_right",
+            "door_dismount_offset": [-1.4, -0.35, -1.65],
             "is_seat": false
         },
         {

@@ -15,8 +15,8 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
-import org.ywzj.vehicle.custom.part.data.PartUnitData;
-import org.ywzj.vehicle.custom.part.data.PartUnitPojo;
+import org.ywzj.vehicle.custom.part.data.SwitchableUnitData;
+import org.ywzj.vehicle.custom.part.data.SwitchableUnitPojo;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.structure.OBB;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
@@ -27,7 +27,7 @@ import java.util.Map;
 
 import static org.ywzj.vehicle.client.render.animation.util.PoseBlenders.BLENDER;
 
-public class AfterburnerUnit extends SwitchableUnit<PartUnitData> {
+public class AfterburnerUnit extends SwitchableUnit<SwitchableUnitData> {
 
     private final Vec3 afterburnerOffset;
     private final float scale;
@@ -45,12 +45,12 @@ public class AfterburnerUnit extends SwitchableUnit<PartUnitData> {
         this.setPivotOffset(afterburnerOffset);
     }
 
-    private static PartUnitData createData(int index) {
-        PartUnitPojo pojo = new PartUnitPojo();
+    private static SwitchableUnitData createData(int index) {
+        SwitchableUnitPojo pojo = new SwitchableUnitPojo();
         pojo.id = "afterburner_" + index;
         pojo.name = "afterburner_" + index;
         pojo.isSeat = false;
-        return new PartUnitData(pojo);
+        return new SwitchableUnitData(pojo);
     }
 
     @Nullable

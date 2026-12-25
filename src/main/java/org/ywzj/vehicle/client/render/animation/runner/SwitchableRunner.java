@@ -21,7 +21,7 @@ public class SwitchableRunner {
     private final SwitchableUnit<?> unit;
     private AnimationRunner runner;
     private boolean lastState;
-    private boolean invert;
+    private final boolean invert;
 
     public SwitchableRunner(SwitchableUnit<?> unit, BedrockAnimation animation, boolean invert) {
         this.unit = unit;
@@ -40,33 +40,35 @@ public class SwitchableRunner {
             animContext.setProgress(0);
         }
         runner.setState(new PauseState());
-        lastState = unit.isOn();
     }
 
     public void setRunner(AnimationRunner runner) {
         this.runner = runner;
     }
 
-    public void tick() {
+    public void tick(float partialTick) {
+        boolean followStructure = unit.getData().getSwitchAnimation() != null;
         if (runner != null) {
-            runner.tick();
-        }
-        if (unit == null) {
-            return;
+            if (followStructure) {
+                // 结构动画按游戏刻推进，渲染只做帧间插值
+                float progress = unit.getSwitchProgress(partialTick);
+                var context = runner.getAnimationContext();
+                context.setProgress((long) (context.getMaxProgress() * (invert ? 1 - progress : progress)));
+            } else {
+                runner.tick();
+            }
         }
         if (unit.isOn() != lastState) {
             AbstractVehicle vehicle = unit.getVehicle();
             vehicle.level().playSound(LocalVehiclePlayer.instance.getPlayer(), vehicle.blockPosition(),
                     unit.isOn() ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS,
                     1f, 1f);
-            float speed = unit.isOn() ? 1.0f : -1.0f;
-            if (invert) {
-                speed = -speed;
-            }
-            PlayingState playingState = new PlayingState(System::nanoTime, PauseState::new);
-            playingState.setSpeed(speed);
-            runner.setState(playingState);
             lastState = unit.isOn();
+            if (runner != null && !followStructure) {
+                PlayingState playingState = new PlayingState(System::nanoTime, PauseState::new);
+                playingState.setSpeed(unit.isOn() != invert ? 1.0f : -1.0f);
+                runner.setState(playingState);
+            }
         }
     }
 

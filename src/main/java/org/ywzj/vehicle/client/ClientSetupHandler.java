@@ -116,6 +116,8 @@ public class ClientSetupHandler {
         event.registerSpriteSet(AllParticleTypes.EXPLOSION_BURST.get(), ExplosionParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.EXPLOSION_SPLASH.get(), ExplosionSplashParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.EXPLOSION_SMOKE.get(), ExplosionParticle.Provider::new);
+        event.registerSpriteSet(AllParticleTypes.FIRE_CLOUD.get(), FireCloudParticle.Provider::new);
+        event.registerSpriteSet(AllParticleTypes.MUZZLE_BLAST.get(), MuzzleBlastParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.TRACK.get(), TrackParticle.Factory::new);
         event.registerSpriteSet(AllParticleTypes.TRACK_DUST.get(), TrackDustParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.CHANGING_CLOUD.get(), SmokeCloudParticle::provider);

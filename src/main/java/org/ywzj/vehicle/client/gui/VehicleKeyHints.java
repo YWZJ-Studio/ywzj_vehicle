@@ -37,19 +37,6 @@ final class VehicleKeyHints {
     private record Item(String label, float keyScale, int button, ResourceLocation texture, String description,
                         float descriptionScale, int slotWidth, boolean down) {}
 
-    private static final class Row {
-
-        final List<Item> items = new ArrayList<>();
-        int width;
-        int iconHeight;
-        int descriptionHeight;
-
-        int height() {
-            return KEY_HEIGHT + iconHeight + descriptionHeight;
-        }
-
-    }
-
     static void render(GuiGraphics graphics, List<VehicleKeyHint> hints) {
         if (hints.isEmpty()) {
             return;
@@ -216,6 +203,19 @@ final class VehicleKeyHints {
         } finally {
             graphics.pose().popPose();
         }
+    }
+
+    private static final class Row {
+
+        final List<Item> items = new ArrayList<>();
+        int width;
+        int iconHeight;
+        int descriptionHeight;
+
+        int height() {
+            return KEY_HEIGHT + iconHeight + descriptionHeight;
+        }
+
     }
 
 }

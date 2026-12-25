@@ -23,6 +23,7 @@ import org.ywzj.vehicle.api.custom.sync.SyncDataSerializers;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.audio.VehicleWeaponLoopSound;
+import org.ywzj.vehicle.client.particle.MuzzleBlastParticle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.AmmoDisplay;
 import org.ywzj.vehicle.client.screen.CoordinateInputScreen;
@@ -34,7 +35,6 @@ import org.ywzj.vehicle.custom.weapon.data.BaseVehicleWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
-import org.ywzj.vehicle.particle.SmokeCloudOption;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.AutoWeaponUnit;
@@ -157,8 +157,10 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
         WeaponUnit parentWeaponUnit = weaponUnit.getParentWeaponUnit();
         if (parentWeaponUnit != null) {
             WeaponBayUnit weaponBayUnit = parentWeaponUnit.weaponBayUnits.get(this);
-            if (weaponBayUnit != null && !weaponBayUnit.isOn()) {
-                parentWeaponUnit.toggleCurrentWeaponBay();
+            if (weaponBayUnit != null && !weaponBayUnit.isFullyOn()) {
+                if (!weaponBayUnit.isOn()) {
+                    parentWeaponUnit.toggleCurrentWeaponBay();
+                }
                 return false;
             }
         }
@@ -276,25 +278,16 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
 
     @OnlyIn(Dist.CLIENT)
     protected void spawnMuzzleParticles(List<AimContext> aimContexts, float scale) {
-        Level level = vehicle.level();
+        var random = vehicle.level().random;
         float recoil = data.getRecoil();
         for (AimContext aim : aimContexts) {
-            Vec3 muzzlePos = aim.from;
+            Vec3 direction = VectorUtil.rotToVec(aim.direction.x, aim.direction.y);
             for (int i = 0; i < 3 * recoil + 1; i++) {
-                double dx = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                double dy = (level.random.nextDouble() - 0.5) * 0.2 * recoil;
-                double dz = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                level.addParticle(new SmokeCloudOption(1f, 0.35f + (float) level.random.nextDouble() * 0.3f, 0f, 0.5f, 0f, 5, 0.18f * scale, 0.1f), true,
-                        muzzlePos.x + dx, muzzlePos.y + dy, muzzlePos.z + dz,
-                        0.015, 0.015, 0.015);
-            }
-            for (int i = 0; i < 3 * recoil + 1; i++) {
-                double dx = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                double dy = (level.random.nextDouble() - 0.5) * 0.2 * recoil;
-                double dz = (level.random.nextDouble() - 0.5) * 0.4 * recoil;
-                level.addParticle(new SmokeCloudOption(0.7f, 0.7f, 0.7f, 0.5f, 0f, 10, 0.3f * scale, 0.1f), true,
-                        muzzlePos.x + dx, muzzlePos.y + dy, muzzlePos.z + dz,
-                        0.015, 0.015, 0.015);
+                double dx = (random.nextDouble() - 0.5) * 0.4 * recoil;
+                double dy = (random.nextDouble() - 0.5) * 0.2 * recoil;
+                double dz = (random.nextDouble() - 0.5) * 0.4 * recoil;
+                double speed = scale * (0.04 + random.nextDouble() * 0.05);
+                MuzzleBlastParticle.spawn(aim.from.add(dx, dy, dz), direction.scale(speed), scale);
             }
         }
     }

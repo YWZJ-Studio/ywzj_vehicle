@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.custom.vehicle;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockBone;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockCube;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
@@ -19,6 +20,7 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.part.PartUnitEntry;
+import org.ywzj.vehicle.custom.part.data.SwitchableUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.NoneVehicle;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
@@ -118,16 +120,31 @@ public class BaseVehicleData<T extends AbstractVehicle> {
         this.structureModel = pojo.structureModel;
         this.scripts = pojo.scripts == null ? List.of() : List.copyOf(pojo.scripts);
         this.scriptLibraries = pojo.scriptLibraries == null ? List.of() : List.copyOf(pojo.scriptLibraries);
-        var model = CommonAssetsManager.structureModelManager()
-                .getStructureModel(pojo.structureModel).orElseThrow();
+        var manager = CommonAssetsManager.structureModelManager();
+        var model = manager.getStructureModel(pojo.structureModel).orElseThrow();
+        Map<String, BedrockAnimation> animations = new HashMap<>();
+        if (pojo.structureAnimations != null) {
+            manager.getStructureAnimation(pojo.structureAnimations).ifPresentOrElse(file -> {
+                for (var animation : BedrockAnimation.createAnimation(file, model)) {
+                    animations.put(animation.getName(), animation);
+                }
+            }, () -> YwzjVehicle.LOGGER.warn("Missing structure animations: {}", pojo.structureAnimations));
+        }
         // 构建OBB
         buildOBBs(model);
         buildEngineParticleGroups(model);
         // 构建部件结构
         this.parts = pojo.parts;
+        Set<BedrockBone> partBones = new HashSet<>();
+        for (var entry : parts) {
+            partBones.add(model.getBoneMap().get(entry.data().getStructureBone()));
+        }
         for (var entry : this.parts) {
             var partData = entry.data();
             partData.initStructureModel(model, vehiclePartGroups);
+            if (partData instanceof SwitchableUnitData switchableData) {
+                switchableData.initSwitchAnimation(model, animations, vehiclePartGroups, partBones);
+            }
         }
         // 构建物理结构
         buildMainCube(model);

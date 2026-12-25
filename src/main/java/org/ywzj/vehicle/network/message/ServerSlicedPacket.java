@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.network.message;
 
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.network.NetworkEvent;
 import org.ywzj.vehicle.network.SliceReassembler;
@@ -22,6 +23,10 @@ public record ServerSlicedPacket(UUID id, int index, int total, byte[] data) {
         int index = buf.readInt();
         int total = buf.readInt();
         int len = buf.readVarInt();
+        SliceReassembler.validateSlice(index, total, len);
+        if (len != buf.readableBytes()) {
+            throw new DecoderException("Vehicle asset slice length mismatch");
+        }
         byte[] data = new byte[len];
         buf.readBytes(data);
         return new ServerSlicedPacket(id, index, total, data);

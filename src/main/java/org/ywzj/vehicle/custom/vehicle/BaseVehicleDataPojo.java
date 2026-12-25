@@ -52,6 +52,9 @@ public class BaseVehicleDataPojo {
     @SerializedName("structure_model")
     public ResourceLocation structureModel = null;
 
+    @SerializedName("structure_animations")
+    public ResourceLocation structureAnimations;
+
     @SerializedName("parts")
     public List<PartUnitEntry<?, ?>> parts = List.of();
 
