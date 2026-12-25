@@ -464,8 +464,9 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         boolean airborne = !onGround && !supported && !isInWater();
         if (airborne && angleOfAttackLimiterEnabled && !manualPitch && !controlUnit.xRotKeep
                 && getDriver() instanceof Player && xRotInput != 0 && aRaw > 0) {
+            boolean dive = xRotInput > 0 && upDirection.y > 0 && aimVec.y < 0 && aimVec.y < forwardDirection.y;
             xRotInput = limitPitchInput(xRotInput, zRotInput, degreeX, q, upDirection, airDirection,
-                    aRaw, pitchDrag, scaleAir, thrustDirection.scale(a));
+                    aRaw, pitchDrag, scaleAir, thrustDirection.scale(a), dive);
         }
         airSpeed = airDirection.scale(aRaw - Math.abs(xRotInput) * pitchDrag);
         double ke = scaleAir * airSpeed.length() * turnRateBySpeed;
@@ -522,7 +523,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
     }
 
     private float limitPitchInput(float xRotInput, float zRotInput, double degreeX, Quaternionf q, Vec3 upDirection,
-                                  Vec3 airDirection, double speed, double pitchDrag, float scaleAir, Vec3 thrust) {
+                                  Vec3 airDirection, double speed, double pitchDrag, float scaleAir, Vec3 thrust, boolean dive) {
         Vector3f localUp = q.transformInverse(upDirection.toVector3f());
         Vector3f localThrust = q.transformInverse(thrust.toVector3f());
         // 按下一刻的空速和机翼朝向预测攻角
@@ -534,7 +535,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
             return Math.toDegrees(VectorUtil.angleBetween(new Vec3(nextSpeed), new Vec3(localUp)) - Math.PI / 2);
         };
         double angle = predictAngle.applyAsDouble(xRotInput);
-        if (angle >= angleOfAttackMin && angle <= angleOfAttackMax) {
+        if (angle <= angleOfAttackMax && (dive || angle >= angleOfAttackMin)) {
             return xRotInput;
         }
         // 已失速时允许改出，不主动反向打杆
