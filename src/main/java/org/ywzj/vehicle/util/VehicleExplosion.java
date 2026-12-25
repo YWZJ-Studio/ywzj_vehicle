@@ -44,6 +44,7 @@ import org.ywzj.vehicle.all.AllDamageTypes;
 import org.ywzj.vehicle.all.AllParticleTypes;
 import org.ywzj.vehicle.client.handler.FirstPersonHandler;
 import org.ywzj.vehicle.client.particle.ExplosionParticle;
+import org.ywzj.vehicle.client.particle.NuclearExplosionParticle;
 import org.ywzj.vehicle.client.shader.light.DynamicLightManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
@@ -435,7 +436,7 @@ public class VehicleExplosion {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        Level level = minecraft.level;
+        var level = minecraft.level;
         if (level == null) {
             return;
         }
@@ -448,21 +449,25 @@ public class VehicleExplosion {
         Vec3 position = new Vec3(x, y, z);
         DynamicLightManager.explosionFlash(position, radius);
         if (radius > 1) {
-            spawnFireball(level, x, y, z, radius);
             FirstPersonHandler.addExplosionShake(position, radius);
         }
-        if (radius <= 2) {
-            level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0f, 1.0f);
-        } else if (radius <= 8) {
-            level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 4.0f, 0.7f);
-        } else if (radius <= 32) {
-            largeExplosionEffect(level, player, x, y, z, radius);
+        if (radius > 32) {
+            level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 14.0f, 0.35f);
+            minecraft.particleEngine.add(new NuclearExplosionParticle(level, x, y, z, radius));
         } else {
-            nuclearExplosionEffect(level, player, x, y, z, radius);
-        }
-
-        if (radius >= 3) {
-            spawnExplosionSmoke(level, x, y, z, Math.min(radius, 160));
+            if (radius > 1) {
+                spawnFireball(level, x, y, z, radius);
+            }
+            if (radius <= 2) {
+                level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0f, 1.0f);
+            } else if (radius <= 8) {
+                level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 4.0f, 0.7f);
+            } else {
+                largeExplosionEffect(level, player, x, y, z, radius);
+            }
+            if (radius >= 3) {
+                spawnExplosionSmoke(level, x, y, z, radius);
+            }
         }
         if (radius > 2 && level.getBlockState(BlockPos.containing(x, y, z)).is(Blocks.WATER)) {
             spawnWaterSplash(level, x, y, z, radius);
@@ -490,24 +495,6 @@ public class VehicleExplosion {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private static void nuclearExplosionEffect(Level level, Player player, double x, double y, double z, double radius) {
-        double cappedRadius = Math.min(radius, 160.0);
-        double stemHeight = Math.min(28.0 + cappedRadius * 0.35, 72.0);
-        double capRadius = Math.min(12.0 + cappedRadius * 0.45, 60.0);
-        int stemCount = Math.min(420, 180 + (int) (cappedRadius * 1.4));
-        int capCount = Math.min(720, 320 + (int) (cappedRadius * 2.3));
-        int falloutCount = Math.min(260, 120 + (int) cappedRadius);
-
-        level.playSound(player, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 14.0f, 0.35f);
-
-        spawnExplosionRing(x, y, z, 1, Math.min(260, (int) (cappedRadius * 4)), cappedRadius * 0.2,
-                0.5, 0, 400, (float) (3 + cappedRadius * 0.04), 0, -0.004f);
-        spawnMushroomStem(level, x, y - stemHeight * 0.7, z, stemHeight * 1.4f, capRadius * 0.22, stemCount);
-        spawnMushroomCap(level, x, y + stemHeight, z, capRadius, capCount);
-        spawnMushroomFallout(level, x, y + stemHeight * 0.82, z, capRadius, falloutCount);
-    }
-
-    @OnlyIn(Dist.CLIENT)
     private static void spawnWaterSplash(Level level, double x, double y, double z, float radius) {
         double spread = Math.min(8, radius * 0.25);
         double height = Math.min(16, radius * 0.6);
@@ -532,56 +519,6 @@ public class VehicleExplosion {
                 ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), x, y + yOff, z,
                         Math.cos(angle) * waveSpeed, vyBase, Math.sin(angle) * waveSpeed, size, life, gravity);
             }
-        }
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private static void spawnMushroomStem(Level level, double x, double y, double z, double stemHeight, double stemRadius, int count) {
-        for (int i = 0; i < count; i++) {
-            double angle = level.random.nextDouble() * Math.PI * 2;
-            double radial = stemRadius * Math.sqrt(level.random.nextDouble());
-            double px = x + Math.cos(angle) * radial;
-            double pz = z + Math.sin(angle) * radial;
-            double py = y + stemHeight * level.random.nextDouble();
-            double vx = Math.cos(angle) * (0.03 + level.random.nextDouble() * 0.08) + (level.random.nextDouble() - 0.5) * 0.02;
-            double vz = Math.sin(angle) * (0.03 + level.random.nextDouble() * 0.08) + (level.random.nextDouble() - 0.5) * 0.02;
-            double vy = 0.18 + (1.0 - (py - y) / stemHeight) * 0.45 + level.random.nextDouble() * 0.08;
-            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), px, py, pz, vx, vy, vz,
-                    5.0f + level.random.nextFloat() * 2.8f, 350 + level.random.nextInt(200), -0.004f);
-        }
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private static void spawnMushroomCap(Level level, double x, double y, double z, double capRadius, int count) {
-        for (int i = 0; i < count; i++) {
-            double angle = level.random.nextDouble() * Math.PI * 2;
-            double radial = capRadius * Math.sqrt(level.random.nextDouble());
-            double rimBias = 0.45 + 0.55 * level.random.nextDouble();
-            double px = x + Math.cos(angle) * radial;
-            double pz = z + Math.sin(angle) * radial;
-            double py = y + (level.random.nextDouble() - 0.5) * capRadius * 0.35 + Math.max(0, 1.0 - radial / capRadius) * capRadius * 0.22;
-            double outward = 0.12 + rimBias * 0.22;
-            double vx = Math.cos(angle) * outward + (level.random.nextDouble() - 0.5) * 0.04;
-            double vz = Math.sin(angle) * outward + (level.random.nextDouble() - 0.5) * 0.04;
-            double vy = 0.06 + Math.max(0, 1.0 - radial / capRadius) * 0.18 + (level.random.nextDouble() - 0.5) * 0.04;
-            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), px, py, pz, vx, vy, vz,
-                    7.0f + level.random.nextFloat() * 4.5f, 550 + level.random.nextInt(250), -0.002f);
-        }
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private static void spawnMushroomFallout(Level level, double x, double y, double z, double capRadius, int count) {
-        for (int i = 0; i < count; i++) {
-            double angle = level.random.nextDouble() * Math.PI * 2;
-            double radial = capRadius * (0.6 + level.random.nextDouble() * 0.55);
-            double px = x + Math.cos(angle) * radial;
-            double pz = z + Math.sin(angle) * radial;
-            double py = y + (level.random.nextDouble() - 0.5) * capRadius * 0.3;
-            double vx = Math.cos(angle) * (0.03 + level.random.nextDouble() * 0.06);
-            double vz = Math.sin(angle) * (0.03 + level.random.nextDouble() * 0.06);
-            double vy = -0.02 - level.random.nextDouble() * 0.05;
-            ExplosionParticle.spawn(AllParticleTypes.EXPLOSION_SMOKE.get(), px, py, pz, vx, vy, vz,
-                    4.5f + level.random.nextFloat() * 2.5f, 450 + level.random.nextInt(200), 0.002f);
         }
     }
 

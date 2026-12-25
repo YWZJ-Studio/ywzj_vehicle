@@ -36,6 +36,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllDamageTypes;
+import org.ywzj.vehicle.api.scripts.ParticleUtil.ParticleOptionsWrapper;
 import org.ywzj.vehicle.api.scripts.math.ScriptVec3;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.control.ControlUnit;
@@ -830,6 +831,39 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
             }
         }
         return 0;
+    }
+
+    // 粒子
+
+    /**
+     * 服务端向附近玩家发送一批粒子，返回接收玩家数。世界坐标以格为单位，每次最多 256 个。
+     * spreadX/Y/Z 是各轴位置的标准差，speed 是各轴随机初速度的标准差（格/刻）。
+     * 粒子大小等专属参数由 ParticleUtil 构造，具体运动由对应粒子实现决定。
+     */
+    public int sendParticles(ParticleOptionsWrapper particle, double x, double y, double z, int count,
+                             float spreadX, float spreadY, float spreadZ, float speed) {
+        if (count <= 0 || spreadX < 0 || spreadY < 0 || spreadZ < 0 || speed < 0) {
+            return 0;
+        }
+        return emitParticles(particle, x, y, z, Math.min(count, 256), spreadX, spreadY, spreadZ, speed);
+    }
+
+    /**
+     * 服务端在指定世界坐标发送单个粒子，提供定向初速度（格/刻），返回接收玩家数。
+     */
+    public int sendParticle(ParticleOptionsWrapper particle, double x, double y, double z, float vx, float vy, float vz) {
+        // 原版协议中 count = 0 表示只生成一个粒子，初速度为三个偏移量乘以 speed。
+        return emitParticles(particle, x, y, z, 0, vx, vy, vz, 1);
+    }
+
+    private int emitParticles(ParticleOptionsWrapper particle, double x, double y, double z, int count,
+                              float dx, float dy, float dz, float speed) {
+        if (!(entity.level() instanceof ServerLevel level) || particle == null
+                || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(dx) || !Float.isFinite(dy) || !Float.isFinite(dz) || !Float.isFinite(speed)) {
+            return 0;
+        }
+        return level.sendParticles(particle.options(), x, y, z, count, dx, dy, dz, speed);
     }
 
     // 音效
