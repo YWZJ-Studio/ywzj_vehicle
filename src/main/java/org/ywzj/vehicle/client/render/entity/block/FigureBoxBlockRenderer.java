@@ -28,14 +28,14 @@ public class FigureBoxBlockRenderer implements BlockEntityRenderer<FigureBoxBloc
         if (level == null) {
             return;
         }
-        if (figureBoxBlockEntity.getEntity() == null) {
-            return;
-        }
         renderEntity(poseStack, figureBoxBlockEntity, bufferSource, packedLight);
     }
 
     public static void renderEntity(PoseStack poseStack, FigureBoxBlockEntity figureBoxBlockEntity, MultiBufferSource bufferSource, int packedLight) {
         Entity entity = figureBoxBlockEntity.getEntity();
+        if (entity == null) {
+            return;
+        }
         entity.moveTo(figureBoxBlockEntity.getBlockPos().getX() + 0.5,
                 figureBoxBlockEntity.getBlockPos().getY(),
                 figureBoxBlockEntity.getBlockPos().getZ() + 0.5,
