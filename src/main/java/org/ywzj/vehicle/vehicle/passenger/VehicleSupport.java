@@ -5,9 +5,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.LevelEvent;
@@ -20,39 +20,30 @@ import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleSupport;
 import org.ywzj.vehicle.network.message.ServerVehicleSupport;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
-import org.ywzj.vehicle.vehicle.structure.OBB;
 
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
 
 @Mod.EventBusSubscriber
-public class VehicleSupport {
+public final class VehicleSupport {
 
     private static final Map<Entity, VehicleSupport> CLIENT = new IdentityHashMap<>();
     private static final Map<Entity, VehicleSupport> SERVER = new IdentityHashMap<>();
-    private static final Map<AbstractVehicle, VehicleSupport> VEHICLES = new IdentityHashMap<>();
     private static final Map<AbstractVehicle, VehicleSupport> CLIENT_VEHICLES = new IdentityHashMap<>();
-    private static final double SKIN = 0.06;
+    private static final Map<AbstractVehicle, VehicleSupport> SERVER_VEHICLES = new IdentityHashMap<>();
     private static final int INTERVAL = 3;
-    // 落点每刻的速度变化（格/刻²），平稳行驶时静摩擦足以保持吸附。
-    private static final double SLIP_ACCELERATION = 0.12;
-    private static final double EJECT_ACCELERATION = 0.6;
-    private static final double SLIDE_SLOPE = Math.sin(Math.toRadians(15));
-    // 限制单次自主位移，载具本身的速度不计入。
+    // 限制单次自主位移，载具本身的速度不计入
     private static final double MAX_MOVE_SQR = 4 * 4;
-
     private final AbstractVehicle vehicle;
     private Vec3 local;
     private Vec3 world;
-    private Vec3 supportVelocity;
     private Quaternionf rotation;
     private float yaw;
     private int ticks;
     private ServerVehicleSupport target;
+    private Vec3 supportVelocity;
+    private boolean ejected;
     private PhysicsEngine.VehicleBox carrierBox;
-
-    private record Floor(double lift, Vec3 normal) {}
 
     private VehicleSupport(AbstractVehicle vehicle, Vec3 position, float partialTick) {
         this.vehicle = vehicle;
@@ -70,110 +61,57 @@ public class VehicleSupport {
         return vehicle.position().add(vehicle.centerOffset).add(vehicle.relativeRotDirection(local, false));
     }
 
+    private Vec3 updateWorldPosition() {
+        rotation = vehicle.rotYXZ();
+        Vec3 offset = new Vec3(rotation.transform(local.toVector3f()));
+        world = vehicle.position().add(vehicle.centerOffset).add(offset);
+        return offset;
+    }
+
+    private float updateYaw() {
+        float turn = Mth.wrapDegrees(vehicle.getYRot() - yaw);
+        yaw = vehicle.getYRot();
+        return turn;
+    }
+
     private static Map<Entity, VehicleSupport> supports(Level level) {
         return level.isClientSide() ? CLIENT : SERVER;
     }
 
+    private static Map<AbstractVehicle, VehicleSupport> carriedVehicles(Level level) {
+        return level.isClientSide() ? CLIENT_VEHICLES : SERVER_VEHICLES;
+    }
+
     public static boolean isSupportedBy(Entity entity, AbstractVehicle vehicle) {
-        VehicleSupport support = entity instanceof AbstractVehicle
-                ? (entity.level().isClientSide() ? CLIENT_VEHICLES : VEHICLES).get(entity)
-                : supports(entity.level()).get(entity);
-        return support != null && support.vehicle == vehicle;
+        Level level = entity.level();
+        VehicleSupport support = entity instanceof AbstractVehicle ? carriedVehicles(level).get(entity) : supports(level).get(entity);
+        return support != null && !support.ejected && support.vehicle == vehicle;
     }
 
-    public static boolean isInterpolating(AbstractVehicle carried) {
-        return carried.level().isClientSide() && CLIENT_VEHICLES.containsKey(carried);
-    }
-
-    public static void setCarrier(AbstractVehicle carried, AbstractVehicle carrier) {
-        if (carrier == null || carried.isPassenger() || isSupportedBy(carrier, carried)) {
-            if (VEHICLES.remove(carried) != null) {
-                detach(carried);
-            }
-        } else if (!isSupportedBy(carried, carrier)) {
-            VEHICLES.put(carried, new VehicleSupport(carrier, carried.position().add(carried.centerOffset), 1));
-        }
-    }
-
-    public static PhysicsEngine.VehicleBox carrierBox(AbstractVehicle carried) {
-        VehicleSupport support = VEHICLES.get(carried);
-        return support != null && support.canCarry(carried) ? support.carrierBox : null;
-    }
-
-    private boolean canCarry(AbstractVehicle carried) {
-        return carried.isAlive() && !carried.isPassenger() && carried.collision && !carried.noPhysics
-                && vehicle.isAlive() && vehicle.collision && !vehicle.noPhysics && vehicle.level() == carried.level();
-    }
-
-    private boolean followVehicle(AbstractVehicle carried) {
-        if (!canCarry(carried)) {
-            if (!carried.isRemoved()) {
-                detach(carried);
-            }
-            return false;
-        }
-        Vec3 center = carried.position().add(carried.centerOffset);
-        local = local.add(toLocal(center.subtract(world)));
-        rotation = vehicle.rotYXZ();
-        world = vehicle.position().add(vehicle.centerOffset).add(new Vec3(rotation.transform(local.toVector3f())));
-        float turn = Mth.wrapDegrees(vehicle.getYRot() - yaw);
-        yaw = vehicle.getYRot();
-        if (turn != 0) {
-            carried.setYRot(carried.getYRot() + turn);
-            carried.afterVehicleRot(0, turn, 0);
-        }
-        if (turn != 0 || world.distanceToSqr(center) > 1.0E-12) {
-            carried.physicsEngine.applyPositionCorrection(world.subtract(center));
-        }
-        // 下一刻先按搬运前的相对位置检测支撑，避免两车更新顺序影响接地。
-        carrierBox = new PhysicsEngine.VehicleBox(vehicle, vehicle.getMainCubeOBB().obb().copy());
-        if (ticks++ % INTERVAL == 0) {
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> carried),
-                    new ServerVehicleSupport(carried.getId(), vehicle.getId(), local, carried.getYRot() - yaw, 0, 0));
-        }
-        return true;
-    }
-
-    private static void detach(AbstractVehicle carried) {
-        Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> carried),
-                new ServerVehicleSupport(carried.getId(), -1, Vec3.ZERO, 0, 0, 0));
-    }
-
-    public static void receive(AbstractVehicle carried, ServerVehicleSupport message) {
-        if (!(carried.level().getEntity(message.vehicleId()) instanceof AbstractVehicle vehicle)) {
-            if (CLIENT_VEHICLES.remove(carried) != null) {
-                carried.resumeInterpolation(INTERVAL);
-            }
+    @SubscribeEvent
+    public static void onLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
             return;
         }
-        if (!isSupportedBy(carried, vehicle)) {
-            CLIENT_VEHICLES.put(carried, new VehicleSupport(vehicle, carried.position().add(carried.centerOffset), 1));
-        }
-        VehicleSupport support = CLIENT_VEHICLES.get(carried);
-        support.target = message;
-        support.ticks = 0;
+        Level level = event.level;
+        // 先搬运被承载的载具，再用更新后的车体姿态处理其上的实体
+        carriedVehicles(level).entrySet().removeIf(entry -> entry.getValue().vehicle.level() == level
+                && !entry.getValue().tickVehicle(entry.getKey()));
+        supports(level).entrySet().removeIf(entry -> entry.getValue().vehicle.level() == level
+                && !entry.getValue().tickEntity(entry.getKey()));
     }
 
-    private boolean interpolateVehicle(AbstractVehicle carried) {
-        if (!canCarry(carried)) {
-            carried.resumeInterpolation(INTERVAL);
-            return false;
+    @SubscribeEvent
+    public static void onUnload(LevelEvent.Unload event) {
+        if (event.getLevel() instanceof Level level) {
+            carriedVehicles(level).values().removeIf(support -> support.vehicle.level() == level);
+            supports(level).values().removeIf(support -> support.vehicle.level() == level);
         }
-        // 只插值相对位移和航向，平台运动直接使用本刻已插值的姿态。
-        float step = 1.0F / Math.max(1, INTERVAL - ticks++);
-        local = local.lerp(target.position(), step);
-        float turn = Mth.wrapDegrees(vehicle.getYRot() - yaw)
-                + Mth.wrapDegrees(target.yaw() + yaw - carried.getYRot()) * step;
-        yaw = vehicle.getYRot();
-        carried.setYRot(carried.getYRot() + turn);
-        carried.afterVehicleRot(carried.getXRot() - carried.xRotO, turn, carried.getZRot() - carried.zRotO);
-        Vec3 center = carried.position().add(carried.centerOffset);
-        carried.physicsEngine.applyPositionCorrection(toWorld(vehicle, local).subtract(center));
-        return true;
     }
 
-    public static boolean isFloor(Vec3 mtv) {
-        return mtv.y > 0 && mtv.y * mtv.y >= mtv.horizontalDistanceSqr();
+    private static boolean canSupport(AbstractVehicle vehicle, Entity entity) {
+        return vehicle.isAlive() && vehicle.collision && !vehicle.noPhysics
+                && entity.isAlive() && !entity.isPassenger() && entity.level() == vehicle.level();
     }
 
     public static void attach(Entity entity, AbstractVehicle vehicle) {
@@ -181,104 +119,53 @@ public class VehicleSupport {
                 && !(entity instanceof Player player && player.isLocalPlayer())) {
             return;
         }
-        // pushEntities 在 updateOBBs 之前执行，碰撞盒仍对应上一刻的车体姿态。
-        supports(entity.level()).computeIfAbsent(entity, e -> new VehicleSupport(vehicle, e.position(), 0));
-    }
-
-    @SubscribeEvent
-    public static void onLevelTick(TickEvent.LevelTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) {
-            if (event.level.isClientSide()) {
-                CLIENT_VEHICLES.entrySet().removeIf(entry -> entry.getValue().vehicle.level() == event.level
-                        && !entry.getValue().interpolateVehicle(entry.getKey()));
-            } else {
-                VEHICLES.entrySet().removeIf(entry -> entry.getValue().vehicle.level() == event.level
-                        && !entry.getValue().followVehicle(entry.getKey()));
+        // pushEntities 在 updateOBBs 之前执行，碰撞盒仍对应上一刻的车体姿态
+        Map<Entity, VehicleSupport> map = supports(entity.level());
+        VehicleSupport current = map.get(entity);
+        if (current == null || current.ejected) {
+            if (entity instanceof ItemEntity) {
+                // 掉落物可能在载具之后更新，先消除下落速度，避免穿过车板
+                entity.setDeltaMovement(entity.getDeltaMovement().multiply(1, 0, 1));
             }
-            supports(event.level).entrySet().removeIf(entry -> entry.getValue().vehicle.level() == event.level
-                    && !entry.getValue().tick(entry.getKey()));
+            map.put(entity, new VehicleSupport(vehicle, entity.position(), 0));
         }
     }
 
-    @SubscribeEvent
-    public static void onUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof Level level) {
-            supports(level).values().removeIf(support -> support.vehicle.level() == level);
-            (level.isClientSide() ? CLIENT_VEHICLES : VEHICLES).values().removeIf(support -> support.vehicle.level() == level);
-        }
-    }
-
-    private boolean tick(Entity entity) {
-        boolean attached = entity.isAlive() && entity.level() == vehicle.level() && !entity.isPassenger()
-                && vehicle.isAlive() && vehicle.collision && !vehicle.noPhysics
+    private boolean tickEntity(Entity entity) {
+        boolean active = canSupport(vehicle, entity)
                 && (target != null || !entity.noPhysics && !(entity instanceof LivingEntity living && living.isSleeping()));
-        if (attached) {
-            attached = follow(entity);
+        // 甩离车板后不再随车移动，离开车厢前仍要检查侧壁
+        if (ejected) {
+            if (!active || entity.onGround() || !vehicle.getBoundingBox().intersects(entity.getBoundingBox())) {
+                return false;
+            }
+            new SupportCollision(entity, vehicle).clipInertia(vehicle.getDeltaMovement());
+            return true;
         }
-        if (entity instanceof LivingEntity living && !living.level().isClientSide() && !living.isRemoved()
-                && (ticks % INTERVAL == 0 || !attached)) {
-            var message = new ServerVehicleSupport(living.getId(), attached ? vehicle.getId() : -1,
-                    local, living.getYRot() - yaw, living.getYHeadRot() - yaw, living.getXRot());
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> living), message);
+        boolean grounded = active && followEntity(entity);
+        if (entity instanceof LivingEntity || entity instanceof ItemEntity) {
+            sync(entity, grounded);
         }
         ticks++;
-        return attached;
+        return grounded || ejected;
     }
 
-    private boolean follow(Entity entity) {
-        // 先在上一刻的车体系累积自主位移，再用本刻姿态还原。此时原版已算完步行动画，
-        // 保留 xo 和 xOld 供相机和渲染插值，载具位移不会计入下一刻的步幅。
+    private boolean followEntity(Entity entity) {
+        // 客户端掉落物按车内坐标插值，不累加原版重力位移
+        if (target != null && entity instanceof ItemEntity) {
+            local = local.lerp(target.position(), interpolationStep());
+            entity.setDeltaMovement(Vec3.ZERO);
+            return moveWithVehicle(entity);
+        }
+        // 先按上一刻姿态累积自主位移，保留 xo 和 xOld 供原版插值
         Vec3 delta = entity.position().subtract(world);
         if (target == null && delta.lengthSqr() > MAX_MOVE_SQR) {
             return false;
         }
         local = local.add(toLocal(delta));
-        // 用同一局部落点计算旋转带来的速度，排除行走和脚底高度修正。
-        Vec3 previousOffset = new Vec3(rotation.transform(local.toVector3f()));
-        rotation = vehicle.rotYXZ();
-        Vec3 offset = new Vec3(rotation.transform(local.toVector3f()));
-        world = vehicle.position().add(vehicle.centerOffset).add(offset);
-        boolean grounded = target != null;
-        if (!grounded && entity.getDeltaMovement().y <= 0) {
-            List<OBB> obbs = vehicle.getOBBs();
-            AABB box = entity.getBoundingBox().move(world.subtract(entity.position()));
-            Floor floor = findFloor(obbs, box);
-            grounded = Double.isFinite(floor.lift);
-            if (grounded) {
-                Vec3 correction = new Vec3(0, floor.lift, 0);
-                // 超过 15° 后沿重力在支撑面上的投影缓慢下滑，玩家由本机计算。
-                double slope = floor.normal.horizontalDistance();
-                if (slope > SLIDE_SLOPE && !(entity instanceof ServerPlayer)) {
-                    Vec3 downhill = floor.normal.scale(floor.normal.y).subtract(0, 1, 0);
-                    correction = correction.add(downhill.scale(0.08 * (1 - SLIDE_SLOPE / slope)));
-                }
-                Vec3 velocity = entity.getDeltaMovement();
-                entity.setDeltaMovement(velocity.x, 0, velocity.z);
-                // 用本刻落点处理侧碰，修正量也要记入车内坐标。
-                correction = correction.add(vehicle.collideEntity(entity, box.move(correction), obbs));
-                world = world.add(correction);
-                local = local.add(toLocal(correction));
-            }
-        }
-        if (grounded) {
-            float turn = Mth.wrapDegrees(vehicle.getYRot() - yaw);
-            yaw = vehicle.getYRot();
-            entity.setPos(world);
-            entity.setYRot(entity.getYRot() + turn);
-            if (entity instanceof LivingEntity living) {
-                living.yBodyRot += turn;
-                living.yHeadRot += turn;
-            }
-            // 玩家由本机计算惯性，其他实体由服务端计算，旁观端只插值结果。
-            if (target == null && !(entity instanceof ServerPlayer)) {
-                grounded = !applyInertia(entity, vehicle.getDeltaMovement().add(offset.subtract(previousOffset)));
-            }
-            entity.setOnGround(grounded);
-            entity.verticalCollisionBelow = grounded;
-            entity.fallDistance = 0;
-        }
+        boolean grounded = moveWithVehicle(entity);
         if (entity.level().isClientSide() && target == null) {
-            // 离车时沿用最后一次接触的局部坐标和朝向，避免把车速算入玩家位移。
+            // 离车时沿用最后一次接触的局部坐标和朝向，避免把车速算入玩家位移
             Channel.CHANNEL.sendToServer(new ClientVehicleSupport(vehicle.getId(), local,
                     entity.getYRot() - yaw, entity.getXRot(), grounded));
         } else if (entity instanceof ServerPlayer player) {
@@ -288,55 +175,116 @@ public class VehicleSupport {
         return grounded;
     }
 
-    private boolean applyInertia(Entity entity, Vec3 velocity) {
-        Vec3 previous = supportVelocity;
-        supportVelocity = velocity;
-        if (previous == null) {
+    private boolean moveWithVehicle(Entity entity) {
+        // 同一落点旋转前后的偏移差，排除行走和脚底高度修正
+        boolean simulateInertia = target == null && !(entity instanceof ServerPlayer);
+        Vec3 previousOffset = simulateInertia ? new Vec3(rotation.transform(local.toVector3f())) : Vec3.ZERO;
+        Vec3 offset = updateWorldPosition();
+        SupportCollision collision = new SupportCollision(entity, vehicle);
+        if (!collision.follow(world.subtract(entity.position()), ticks > 0, target != null)) {
             return false;
         }
-        Vec3 inertia = previous.subtract(velocity);
-        double acceleration = inertia.length();
-        if (acceleration >= EJECT_ACCELERATION) {
-            // 脱离时恢复世界速度，保留冲击前的大部分动量，稍微抬起避免立即重新吸附。
-            Vec3 launch = previous.lerp(velocity, 0.2);
-            double lift = Math.min(0.4, acceleration * 0.3);
-            entity.addDeltaMovement(new Vec3(launch.x, Math.max(previous.y, velocity.y) + lift, launch.z));
-            return true;
+        float turn = updateYaw();
+        // 车内坐标只计入实际修正量
+        local = local.add(toLocal(entity.position().subtract(world)));
+        world = entity.position();
+        entity.setYRot(entity.getYRot() + turn);
+        if (entity instanceof LivingEntity living) {
+            living.yBodyRot += turn;
+            living.yHeadRot += turn;
         }
-        double horizontal = inertia.horizontalDistance();
-        if (horizontal > SLIP_ACCELERATION) {
-            // 超过静摩擦的部分交给原版移动，保留碰撞和摩擦衰减。
-            entity.addDeltaMovement(inertia.multiply(1, 0, 1).scale(1 - SLIP_ACCELERATION / horizontal));
+        if (simulateInertia) {
+            Vec3 velocity = vehicle.getDeltaMovement().add(offset.subtract(previousOffset));
+            ejected = collision.applyInertia(supportVelocity, velocity);
+            supportVelocity = velocity;
         }
-        return false;
+        entity.setOnGround(!ejected);
+        entity.verticalCollisionBelow = !ejected;
+        entity.fallDistance = 0;
+        return !ejected;
     }
 
-    // 脚底稍向下探，恰好相切也算接触。取最高支撑面的高度和法线。
-    private static Floor findFloor(List<OBB> obbs, AABB box) {
-        AABB probe = box.expandTowards(0, -SKIN, 0);
-        double lift = Double.NEGATIVE_INFINITY;
-        Vec3 normal = Vec3.ZERO;
-        for (OBB obb : obbs) {
-            if (!OBB.isColliding(obb, probe)) {
-                continue;
+    public static boolean isInterpolating(AbstractVehicle carried) {
+        return carried.level().isClientSide() && CLIENT_VEHICLES.containsKey(carried);
+    }
+
+    public static void setCarrier(AbstractVehicle carried, AbstractVehicle carrier) {
+        if (carrier == null || carried.isPassenger() || isSupportedBy(carrier, carried)) {
+            if (SERVER_VEHICLES.remove(carried) != null) {
+                sendDetach(carried);
             }
-            Vec3 mtv = new Vec3(obb.calculateMTV(probe));
-            if (isFloor(mtv)) {
-                double height = mtv.lengthSqr() / mtv.y - SKIN;
-                if (height > lift) {
-                    lift = height;
-                    normal = mtv.normalize();
-                }
-            }
+        } else if (!isSupportedBy(carried, carrier)) {
+            SERVER_VEHICLES.put(carried, new VehicleSupport(carrier, carried.position().add(carried.centerOffset), 1));
         }
-        return new Floor(lift, normal);
+    }
+
+    public static PhysicsEngine.VehicleBox carrierBox(AbstractVehicle carried) {
+        VehicleSupport support = SERVER_VEHICLES.get(carried);
+        return support != null && support.canCarry(carried) ? support.carrierBox : null;
+    }
+
+    private boolean canCarry(AbstractVehicle carried) {
+        return canSupport(vehicle, carried) && carried.collision && !carried.noPhysics;
+    }
+
+    private boolean tickVehicle(AbstractVehicle carried) {
+        boolean attached = canCarry(carried);
+        if (attached) {
+            if (carried.level().isClientSide()) {
+                interpolateVehicle(carried);
+            } else {
+                followVehicle(carried);
+            }
+        } else if (carried.level().isClientSide()) {
+            carried.resumeInterpolation(INTERVAL);
+        }
+        sync(carried, attached);
+        ticks++;
+        return attached;
+    }
+
+    private void followVehicle(AbstractVehicle carried) {
+        Vec3 center = carried.position().add(carried.centerOffset);
+        local = local.add(toLocal(center.subtract(world)));
+        updateWorldPosition();
+        float turn = updateYaw();
+        if (turn != 0) {
+            carried.setYRot(carried.getYRot() + turn);
+            carried.afterVehicleRot(0, turn, 0);
+        }
+        if (turn != 0 || world.distanceToSqr(center) > 1.0E-12) {
+            carried.physicsEngine.applyPositionCorrection(world.subtract(center));
+        }
+        // 下一刻先按搬运前的相对位置检测支撑，避免两车更新顺序影响接地
+        carrierBox = new PhysicsEngine.VehicleBox(vehicle, vehicle.getMainCubeOBB().obb().copy());
+    }
+
+    private void interpolateVehicle(AbstractVehicle carried) {
+        // 只插值相对位移和航向，平台运动直接使用本刻已插值的姿态
+        float step = interpolationStep();
+        local = local.lerp(target.position(), step);
+        float turn = Mth.wrapDegrees(vehicle.getYRot() - yaw)
+                + Mth.wrapDegrees(target.yaw() + yaw - carried.getYRot()) * step;
+        yaw = vehicle.getYRot();
+        carried.setYRot(carried.getYRot() + turn);
+        carried.afterVehicleRot(carried.getXRot() - carried.xRotO, turn, carried.getZRot() - carried.zRotO);
+        Vec3 center = carried.position().add(carried.centerOffset);
+        carried.physicsEngine.applyPositionCorrection(toWorld(vehicle, local).subtract(center));
+    }
+
+    public static boolean isSupported(Player player) {
+        VehicleSupport support = CLIENT.get(player);
+        return support != null && !support.ejected;
+    }
+
+    public static void onTeleport(Player player) {
+        CLIENT.remove(player);
     }
 
     public static void movePlayer(ServerPlayer player, ClientVehicleSupport message) {
         if (!(player.level().getEntity(message.vehicleId()) instanceof AbstractVehicle vehicle)
-                || !vehicle.isAlive() || player.isSleeping()
-                || !vehicle.collision || vehicle.noPhysics || player.noPhysics || player.isPassenger()
-                || !player.isAlive() || !Float.isFinite(message.yaw()) || !Float.isFinite(message.pitch())) {
+                || !canSupport(vehicle, player) || player.noPhysics || player.isSleeping()
+                || !Float.isFinite(message.yaw()) || !Float.isFinite(message.pitch())) {
             return;
         }
         VehicleSupport support = SERVER.get(player);
@@ -344,17 +292,21 @@ public class VehicleSupport {
             return;
         }
         Vec3 pos = toWorld(vehicle, message.position());
-        Vec3 delta = pos.subtract(player.position());
-        if (!Double.isFinite(delta.lengthSqr()) || delta.lengthSqr() > MAX_MOVE_SQR
-                || message.onGround() && Math.abs(findFloor(vehicle.getOBBs(), player.getBoundingBox().move(delta)).lift) > SKIN) {
+        // 限制原始请求和修正后的位移，拒绝非有限值
+        boolean valid = pos.distanceToSqr(player.position()) <= MAX_MOVE_SQR;
+        if (valid && message.onGround()) {
+            pos = SupportCollision.playerLanding(player, vehicle.getOBBs(), pos, support != null && support.ticks > 0);
+            valid = pos != null && pos.distanceToSqr(player.position()) <= MAX_MOVE_SQR;
+        }
+        if (!valid) {
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
             return;
         }
-        // 原版在 move 前读取脚下碰撞判断悬浮，此处只认服务端已验证的支撑面。
+        // 原版在 move 前读取脚下碰撞判断悬浮，此处只认服务端已验证的支撑面
         if (message.onGround()) {
             player.verticalCollisionBelow = true;
         }
-        // 交还原版校验碰撞、移动速度和待确认的传送，客户端不能直接指定服务端落点。
+        // 交还原版校验碰撞、移动速度和待确认的传送，客户端不能直接指定服务端落点
         player.connection.handleMovePlayer(new ServerboundMovePlayerPacket.PosRot(pos.x, pos.y, pos.z,
                 message.yaw() + vehicle.getYRot(), message.pitch(), message.onGround()));
         if (player.position().distanceToSqr(pos) > 1.0E-6) {
@@ -364,34 +316,64 @@ public class VehicleSupport {
             SERVER.computeIfAbsent(player, entity -> new VehicleSupport(vehicle, entity.position(), 1));
         } else {
             SERVER.remove(player);
-            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> player),
-                    new ServerVehicleSupport(player.getId(), -1, Vec3.ZERO, 0, 0, 0));
+            sendDetach(player);
         }
     }
 
-    public static boolean isSupported(Player player) {
-        return CLIENT.containsKey(player);
+    private void sync(Entity entity, boolean attached) {
+        if (entity.level().isClientSide() || entity.isRemoved()) {
+            return;
+        }
+        if (!attached) {
+            sendDetach(entity);
+        } else if (ticks % INTERVAL == 0) {
+            float headYaw = entity instanceof LivingEntity living ? living.getYHeadRot() - yaw : 0;
+            float pitch = entity instanceof LivingEntity ? entity.getXRot() : 0;
+            Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity),
+                    new ServerVehicleSupport(entity.getId(), vehicle.getId(), local, entity.getYRot() - yaw, headYaw, pitch));
+        }
     }
 
-    public static void onTeleport(Player player) {
-        CLIENT.remove(player);
+    private static void sendDetach(Entity entity) {
+        Channel.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(() -> entity),
+                new ServerVehicleSupport(entity.getId(), -1, Vec3.ZERO, 0, 0, 0));
     }
 
     public static void receive(LivingEntity living, ServerVehicleSupport message) {
-        if (living instanceof Player player && player.isLocalPlayer()) {
+        if (!(living instanceof Player player && player.isLocalPlayer())) {
+            receive(living, message, CLIENT);
+        }
+    }
+
+    public static void receive(ItemEntity item, ServerVehicleSupport message) {
+        receive(item, message, CLIENT);
+    }
+
+    public static void receive(AbstractVehicle carried, ServerVehicleSupport message) {
+        receive(carried, message, CLIENT_VEHICLES);
+    }
+
+    private static <T extends Entity> void receive(T entity, ServerVehicleSupport message, Map<T, VehicleSupport> supports) {
+        if (!(entity.level().getEntity(message.vehicleId()) instanceof AbstractVehicle vehicle)) {
+            if (supports.remove(entity) != null && entity instanceof AbstractVehicle carried) {
+                carried.resumeInterpolation(INTERVAL);
+            }
             return;
         }
-        if (!(living.level().getEntity(message.vehicleId()) instanceof AbstractVehicle vehicle)) {
-            CLIENT.remove(living);
-            return;
+        VehicleSupport support = supports.get(entity);
+        if (support == null || support.vehicle != vehicle || support.ejected) {
+            // 首次接触从当前位置过渡，被承载载具使用车体中心
+            Vec3 position = entity instanceof AbstractVehicle carried
+                    ? carried.position().add(carried.centerOffset) : entity.position();
+            support = new VehicleSupport(vehicle, position, 1);
+            supports.put(entity, support);
         }
-        if (!isSupportedBy(living, vehicle)) {
-            // 首次接触从实体当前位置过渡，不覆盖上一帧的渲染位置。
-            CLIENT.put(living, new VehicleSupport(vehicle, living.position(), 1));
-        }
-        VehicleSupport support = CLIENT.get(living);
         support.target = message;
         support.ticks = 0;
+    }
+
+    private float interpolationStep() {
+        return 1.0F / Math.max(1, INTERVAL - ticks);
     }
 
     public static void interpolate(LivingEntity living) {
@@ -402,8 +384,8 @@ public class VehicleSupport {
         // 只插值车内的行走和转头。原版相对移动包照常更新编解码基准，离车后可直接接续。
         ServerVehicleSupport target = support.target;
         Vec3 delta = target.position().subtract(support.local);
-        // 每刻只交给原版本次的插值步长，离车后不会继续追逐旧的车内目标。
-        float step = 1.0F / Math.max(1, INTERVAL - support.ticks);
+        // 每刻只交给原版本次的插值步长，离车后不会继续追逐旧的车内目标
+        float step = support.interpolationStep();
         Vec3 pos = support.world.add(new Vec3(support.rotation.transform(delta.toVector3f())).scale(step));
         float yaw = Mth.rotLerp(step, living.getYRot(), target.yaw() + support.yaw);
         float pitch = Mth.lerp(step, living.getXRot(), target.pitch());

@@ -35,7 +35,7 @@ public final class ScriptContextFactory extends ContextFactory {
     }
 
     public static Scriptable wrapContext(Object context, Scriptable scope) {
-        // 仅开放当前工厂实际绑定的上下文和载具类型，不放行附属的整个包。
+        // 仅开放当前工厂实际绑定的上下文和载具类型，不放行附属的整个包
         if (Context.getCurrentContext().getFactory() instanceof ScriptContextFactory factory
                 && factory.classShutter instanceof ScriptClassShutter shutter) {
             shutter.contextClasses.add(context.getClass().getName());

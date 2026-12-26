@@ -44,7 +44,7 @@ public class LightUnit extends SwitchableUnit<LightUnitData> {
                 }
             }
         }
-        // 车灯直接挂在其他部件的骨骼上时，不接管该骨骼的方块和子节点。
+        // 车灯直接挂在其他部件的骨骼上时，不接管该骨骼的方块和子节点
         if (mount != null && mount.getStructureGroup() == structureGroup) {
             partCubeOBBs = List.of();
             return;

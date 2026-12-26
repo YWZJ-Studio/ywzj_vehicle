@@ -37,7 +37,7 @@ public final class VehiclePartSpawner {
     }
 
     /**
-     * 部件初速度：沿自身 pivot 相对载具 center 的方向，附加少量随机与向上的分量。
+     * 部件初速度：沿自身 pivot 相对载具 center 的方向，附加少量随机与向上的分量
      */
     private static Vec3 flingVelocity(AbstractVehicle vehicle, PartUnit<?> partUnit) {
         Vec3 center = vehicle.position().add(vehicle.centerOffset);

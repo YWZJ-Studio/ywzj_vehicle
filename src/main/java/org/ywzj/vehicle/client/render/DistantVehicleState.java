@@ -122,7 +122,7 @@ public final class DistantVehicleState {
                 Vec3 delta = next.snapshot.position().subtract(previous.snapshot.position());
                 Vec3 startTangent = tangent(previous.snapshot.velocity(), delta, span);
                 Vec3 endTangent = tangent(next.snapshot.velocity(), delta, span);
-                // 使用速度约束三次插值，避免低频同步时匀速航行忽快忽慢。
+                // 使用速度约束三次插值，避免低频同步时匀速航行忽快忽慢
                 double t2 = t * t;
                 double t3 = t2 * t;
                 Vec3 position = previous.snapshot.position()
@@ -137,7 +137,7 @@ public final class DistantVehicleState {
             }
             previous = next;
         }
-        // 迟包时只做短时、逐渐减速的外推，避免断流后载具一直飞走。
+        // 迟包时只做短时、逐渐减速的外推，避免断流后载具一直飞走
         double limit = Math.min(interval, 10);
         double elapsed = Mth.clamp(time - previous.tick, 0, limit);
         double travel = elapsed - elapsed * elapsed / (2 * limit);

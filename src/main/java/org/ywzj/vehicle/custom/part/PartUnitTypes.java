@@ -115,15 +115,12 @@ public class PartUnitTypes {
                     })
                     .build();
 
-    public static final PartUnitType<HookUnit, PartUnitData> HOOK =
-            PartUnitType.Builder.<HookUnit, PartUnitData>of(YwzjVehicle.modLocation("hook"))
+    public static final PartUnitType<HookUnit, HookUnitData> HOOK =
+            PartUnitType.Builder.<HookUnit, HookUnitData>of(YwzjVehicle.modLocation("hook"))
                     .setFactory(HookUnit::new)
-                    .setDataSerializer(json -> {
-                        var pojo = GsonUtil.GSON.fromJson(json, PartUnitPojo.class);
-                        if (!json.getAsJsonObject().has("is_seat")) {
-                            pojo.isSeat = false;
-                        }
-                        return new PartUnitData(pojo);
+                    .setDataSerializer((json) -> {
+                        var pojo = GsonUtil.GSON.fromJson(json, HookUnitPojo.class);
+                        return new HookUnitData(pojo);
                     })
                     .build();
 

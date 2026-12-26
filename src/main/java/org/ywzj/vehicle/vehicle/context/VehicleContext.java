@@ -76,7 +76,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 自载具实体创建以来经过的游戏刻数。
+     * 自载具实体创建以来经过的游戏刻数
      */
     public int tickCount() {
         return entity.tickCount;
@@ -87,14 +87,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 当前质量包含燃料。
+     * 当前质量包含燃料
      */
     public float getMass() {
         return entity.physicsEngine.physicsInfo.mass;
     }
 
     /**
-     * 返回座位总数，包含已占用的座位。
+     * 返回座位总数，包含已占用的座位
      */
     public int passengerCapacity() {
         return entity.passengerCapacity();
@@ -141,14 +141,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 三维速度的大小，包含竖直分量，倒车时也为正值。
+     * 三维速度的大小，包含竖直分量，倒车时也为正值
      */
     public double getSpeed() {
         return entity.getDeltaMovement().length();
     }
 
     /**
-     * 沿车体上方的过载倍数，接地时为 1。
+     * 沿车体上方的过载倍数，接地时为 1
      */
     public float getOverload() {
         return entity.getOverload();
@@ -199,7 +199,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 按当前插值进度读取车身偏航角，跨越 ±180° 时沿短弧插值。
+     * 按当前插值进度读取车身偏航角，跨越 ±180° 时沿短弧插值
      */
     public float getViewYRot() {
         return entity.getViewYRot(getPartialTick());
@@ -244,7 +244,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 动力值大于 20 时返回 {@code true}，发动机开关状态见 {@link #isEngineOn()}。
+     * 动力值大于 20 时返回 {@code true}，发动机开关状态见 {@link #isEngineOn()}
      */
     public boolean hasPower() {
         return entity.hasPower();
@@ -270,7 +270,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 传入 {@code true} 启动，{@code false} 关闭，{@code null} 等同于无参调用。
+     * 传入 {@code true} 启动，{@code false} 关闭，{@code null} 等同于无参调用
      */
     public void toggleEngine(Boolean on) {
         if (entity.level().isClientSide()) {
@@ -295,7 +295,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 自动换挡时，正数表示前进挡，负数表示倒挡，0 表示空挡。
+     * 自动换挡时，正数表示前进挡，负数表示倒挡，0 表示空挡
      */
     public int getGear() {
         return entity.getGear();
@@ -540,7 +540,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 读取脚本通过 {@link #setContainerLoad} 设置的装载量，与槽位占用率相互独立。
+     * 读取脚本通过 {@link #setContainerLoad} 设置的装载量，与槽位占用率相互独立
      */
     public float getContainerLoad() {
         return entity.getContainerLoad();
@@ -657,7 +657,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 按注册名检查方块标签，{@code tagId} 写作 {@code minecraft:logs}，省略开头的 {@code #}。
+     * 按注册名检查方块标签，{@code tagId} 写作 {@code minecraft:logs}，省略开头的 {@code #}
      */
     public boolean isBlockInTag(String blockId, String tagId) {
         ResourceLocation id = blockId == null ? null : ResourceLocation.tryParse(blockId);
@@ -678,7 +678,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 空气、纯流体、不可破坏的方块或不可访问的位置均返回负值。
+     * 空气、纯流体、不可破坏的方块或不可访问的位置均返回负值
      */
     public float getBlockHardness(double x, double y, double z) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -740,7 +740,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 将上方为空气的草方块、泥土或土径耕成耕地，成功时返回 {@code true}。
+     * 将上方为空气的草方块、泥土或土径耕成耕地，成功时返回 {@code true}
      */
     public boolean tillBlock(double x, double y, double z) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -759,7 +759,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 灯光
 
     /**
-     * 组内至少有一盏手动控制的灯且这些灯全部开启时返回 {@code true}。
+     * 组内至少有一盏手动控制的灯且这些灯全部开启时返回 {@code true}
      */
     public boolean areAllLightsOn(String group) {
         return entity.areAllLightsOn(group);
@@ -813,7 +813,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 部件或武器索引无效时返回 0，与弹药耗尽时相同。
+     * 部件或武器索引无效时返回 0，与弹药耗尽时相同
      */
     public int getWeaponRemainAmmo(String id, int weaponIndex) {
         Optional<PartUnit<?>> partUnitOptional = entity.getPartUnit(id);
@@ -849,10 +849,10 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 服务端在指定世界坐标发送单个粒子，提供定向初速度（格/刻），返回接收玩家数。
+     * 服务端在指定世界坐标发送单个粒子，提供定向初速度（格/刻），返回接收玩家数
      */
     public int sendParticle(ParticleOptionsWrapper particle, double x, double y, double z, float vx, float vy, float vz) {
-        // 原版协议中 count = 0 表示只生成一个粒子，初速度为三个偏移量乘以 speed。
+        // 原版协议中 count = 0 表示只生成一个粒子，初速度为三个偏移量乘以 speed
         return emitParticles(particle, x, y, z, 0, vx, vy, vz, 1);
     }
 
@@ -876,14 +876,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 循环播放时，可用 {@link #stopSound} 和同一声音 ID 停止播放。
+     * 循环播放时，可用 {@link #stopSound} 和同一声音 ID 停止播放
      */
     public void playSound(String soundId, float volume, float pitch, boolean loop) {
         playSound(soundId, volume, pitch, loop, 0, false, false);
     }
 
     /**
-     * 播放一次音效，{@code fadeTicks} 指定淡入或淡出持续的游戏刻数。
+     * 播放一次音效，{@code fadeTicks} 指定淡入或淡出持续的游戏刻数
      */
     public void playSound(String soundId, float volume, float pitch, int fadeTicks, boolean fadeIn, boolean fadeOut) {
         playSound(soundId, volume, pitch, false, fadeTicks, fadeIn, fadeOut);
@@ -915,7 +915,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 脚本返回类型
 
     /**
-     * 部件俯仰角的上下限以度为单位，{@code speed()} 为每刻可转动的度数。
+     * 部件俯仰角的上下限以度为单位，{@code speed()} 为每刻可转动的度数
      */
     public record RotationRange(float min, float max, float speed) {}
 
@@ -936,14 +936,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         }
 
         /**
-         * 按世界坐标轴平移指定距离，三个参数均为相对位移。
+         * 按世界坐标轴平移指定距离，三个参数均为相对位移
          */
         public ScriptBox move(double x, double y, double z) {
             return new ScriptBox(center.add(x, y, z), local);
         }
 
         /**
-         * 绕经过世界坐标点 {@code pivot} 的轴 {@code axis} 旋转，正角度遵循右手定则。
+         * 绕经过世界坐标点 {@code pivot} 的轴 {@code axis} 旋转，正角度遵循右手定则
          */
         public ScriptBox rotateAround(ScriptVec3 pivot, ScriptVec3 axis, float degrees) {
             Vec3 origin = vector(pivot);
@@ -978,7 +978,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         }
 
         /**
-         * 查询时的穿透深度，单位为格。
+         * 查询时的穿透深度，单位为格
          */
         public double depth() {
             return depth;
@@ -1011,7 +1011,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 一次查询命中的非载具实体，可沿 {@link #next()} 遍历，直到返回 {@code null}。
+     * 一次查询命中的非载具实体，可沿 {@link #next()} 遍历，直到返回 {@code null}
      */
     public static final class EntityContact {
         private final AbstractVehicle source;
@@ -1036,7 +1036,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         }
 
         /**
-         * 目标能否被准星选中。
+         * 目标能否被准星选中
          */
         public boolean isPickable() {
             return target.isPickable();
@@ -1064,7 +1064,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
 
     private static Vector3f vehicleOverlap(ScriptBox box, VehicleCubeOBB body) {
         var inverse = new Quaternionf(body.rotation).conjugate();
-        // 先用双精度求相对位置，再转到目标车的碰撞盒坐标系，避免远离原点时丢失精度。
+        // 先用双精度求相对位置，再转到目标车的碰撞盒坐标系，避免远离原点时丢失精度
         var center = inverse.transform(box.center.subtract(body.position).toVector3f());
         var local = new OBB(center, box.local.extents(), inverse.mul(box.local.rotation()));
         var e = body.obb().extents();
@@ -1090,7 +1090,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
                 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
             return null;
         }
-        // 脚本探测方块时不能触发区块加载。
+        // 脚本探测方块时不能触发区块加载
         BlockPos pos = BlockPos.containing(x, y, z);
         return level.isInWorldBounds(pos) && level.getWorldBorder().isWithinBounds(pos)
                 && level.hasChunkAt(pos) ? pos : null;

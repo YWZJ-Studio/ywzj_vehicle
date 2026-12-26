@@ -4,12 +4,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 脚本参数随上下文实例保存，逻辑脚本与动画脚本各自维护状态。
+ * 脚本参数随上下文实例保存，逻辑脚本与动画脚本各自维护状态
  */
 public class BaseScriptContext {
 
     private final Map<String, Object> parameters = new ConcurrentHashMap<>();
-    // 逻辑脚本默认读取当前刻，动画脚本在每帧更新插值进度。
+    // 逻辑脚本默认读取当前刻，动画脚本在每帧更新插值进度
     protected float partialTick = 1f;
 
     public float getPartialTick() {

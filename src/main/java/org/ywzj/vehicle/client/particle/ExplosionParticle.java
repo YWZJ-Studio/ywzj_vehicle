@@ -24,7 +24,7 @@ public final class ExplosionParticle extends TextureSheetParticle {
         yd = vy;
         zd = vz;
         hasPhysics = false;
-        // 按直角旋转，保持像素对齐。
+        // 按直角旋转，保持像素对齐
         roll = oRoll = random.nextInt(4) * Mth.HALF_PI;
         burst = type == AllParticleTypes.EXPLOSION_BURST.get();
         if (burst) {

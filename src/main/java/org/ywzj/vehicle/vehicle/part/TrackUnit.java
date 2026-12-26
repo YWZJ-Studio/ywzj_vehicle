@@ -199,7 +199,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
                 normal = normal.add(points.get(index).subtract(origin)
                         .cross(points.get(index + 1).subtract(origin)));
             }
-            // 由绑定路径的绕行方向固定内侧，避免下垂或悬挂起伏时翻面。
+            // 由绑定路径的绕行方向固定内侧，避免下垂或悬挂起伏时翻面
             return normal.lengthSqr() > 1.0E-12 ? normal.normalize() : new Vec3(1, 0, 0);
         }
 
@@ -221,7 +221,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
                 points.add(new SuspensionPoint(suspension, reference, distance));
                 int zDirection = suspension == positiveEndSuspension ? 1 : suspension == negativeEndSuspension ? -1 : 0;
                 if (zDirection != 0) {
-                    // 首尾保留底面中心点，并额外接管前方或后方最近的下行段结构点。
+                    // 首尾保留底面中心点，并额外接管前方或后方最近的下行段结构点
                     int nearestIndex = nearestLowerPointIndex(reference, zDirection);
                     if (nearestIndex >= 0) {
                         points.add(new SuspensionPoint(suspension, basePoints.get(nearestIndex),
@@ -285,7 +285,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
             floatingPathActive = true;
             for (int index = 0; index < basePoints.size(); index++) {
                 Vec3 point = basePoints.get(index);
-                // 下行段由悬挂点接管；同一 Z 范围内的上方回程路径仍由结构模型定义。
+                // 下行段由悬挂点接管；同一 Z 范围内的上方回程路径仍由结构模型定义
                 if (point.z >= floatingMinZ - 1.0E-6 && point.z <= floatingMaxZ + 1.0E-6
                         && point.y <= trackAxisYAtZ(point.z) + 1.0E-6) {
                     continue;
@@ -529,7 +529,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
         }
 
         private void setModuleLength(double moduleLength) {
-            // 按绑定姿态固定节数，避免悬挂起伏跨过取整阈值时整圈履带跳变。
+            // 按绑定姿态固定节数，避免悬挂起伏跨过取整阈值时整圈履带跳变
             linkCount = Math.max(1, (int) Math.round(baseCurveLength / moduleLength));
             spacing = length / linkCount;
         }

@@ -188,7 +188,7 @@ public final class ParticleUtil {
                         .getBlockModel(state).getParticleIcon();
                 int pixel = sprite.getPixelRGBA(0, random.nextInt(sprite.contents().width()),
                         random.nextInt(sprite.contents().height()));
-                // ABGR 转 RGB。
+                // ABGR 转 RGB
                 int color = (pixel & 255) << 16 | (pixel & 0xFF00) | (pixel >> 16 & 255);
                 float scale = 1 + 7 * speed + (float) Math.random() * 2;
                 float gravity = (float) Math.random() * -0.12f;
@@ -238,7 +238,7 @@ public final class ParticleUtil {
     }
 
     public static void spawnWingVortices(AbstractVehicle vehicle, Iterable<Vec3> offsets) {
-        // 跳过传送或位置校正产生的长线。
+        // 跳过传送或位置校正产生的长线
         if (vehicle.position(0).distanceToSqr(vehicle.position()) > 32 * 32) {
             return;
         }

@@ -198,7 +198,7 @@ public class WeaponUnitData extends RotatableUnitData {
     private void buildBolts(BedrockBone xTurnBone, BedrockBone barrelBone, Vec3 offset, Set<BedrockBone> namedBones) {
         for (BedrockCube cube : barrelBone.cubes) {
             // 使用单个Cube来描述一根炮管
-            // 以Cube的Z轴正方向作为炮管轴线，起始端对应炮闩位置，终止端对应炮口位置，Cube在该方向上的整体长度即为炮管长度。
+            // 以Cube的Z轴正方向作为炮管轴线，起始端对应炮闩位置，终止端对应炮口位置，Cube在该方向上的整体长度即为炮管长度
             float x = cube.x() + cube.width() / 2;
             float y = cube.y() + cube.height() / 2;
             float z = cube.z();

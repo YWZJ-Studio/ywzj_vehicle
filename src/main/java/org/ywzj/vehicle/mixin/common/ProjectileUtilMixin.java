@@ -42,7 +42,7 @@ public class ProjectileUtilMixin {
     )
     private static boolean wrapContains(AABB aabb, Vec3 start, Operation<Boolean> original,
                                         @Local(ordinal = 2) Entity candidate) {
-        // OBB.clip 已处理起点在碰撞体内的情况，外包围盒不能单独判定命中。
+        // OBB.clip 已处理起点在碰撞体内的情况，外包围盒不能单独判定命中
         return !(candidate instanceof OBBEntity) && original.call(aabb, start);
     }
 

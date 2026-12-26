@@ -82,7 +82,7 @@ public final class DistantVehicleRenderHandler {
     }
 
     private static double renderTime(double now) {
-        // 留出一个同步周期及少量抖动余量，按服务端时间在已知快照间播放。
+        // 留出一个同步周期及少量抖动余量，按服务端时间在已知快照间播放
         return lastServerTick + (now - lastReceiveTime) * clockRate - interval - Math.min(2, interval * 0.25);
     }
 
@@ -178,7 +178,7 @@ public final class DistantVehicleRenderHandler {
                     continue;
                 }
                 float radius = state.latest().radius();
-                // 远处模型等比例压入原投影的远裁剪面，保留屏幕尺寸和已渲染地形的深度遮挡。
+                // 远处模型等比例压入原投影的远裁剪面，保留屏幕尺寸和已渲染地形的深度遮挡
                 float scale = (float) Math.min(1, far * 0.8 / (offset.length() + radius));
                 Vec3 renderOffset = offset.scale(scale);
                 AABB bounds = AABB.ofSize(camera.add(renderOffset), radius * scale * 2,

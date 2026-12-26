@@ -27,7 +27,7 @@ float attenuation(float x, float z) {
 }
 
 float airLight(vec3 start, vec3 end) {
-    // 终点已由场景深度和光束背面截断，求视线进入光束六个面的最晚时刻。
+    // 终点已由场景深度和光束背面截断，求视线进入光束六个面的最晚时刻
     vec3 ray = end - start;
     vec3 center = vec3(0.0, 0.0, Beam.x * 0.5);
     vec3 extent = vec3(beamRadius(start.z), center.z);
@@ -37,11 +37,11 @@ float airLight(vec3 start, vec3 end) {
     float t = max(0.0, max(entry.x, max(entry.y, entry.z)));
     if (t >= 1.0) return 0.0;
 
-    // 按距离衰减将视线分成四个等比区间，避免长射程探照灯漏采灯源附近的散射光。
+    // 按距离衰减将视线分成四个等比区间，避免长射程探照灯漏采灯源附近的散射光
     vec3 pos = mix(start, end, t);
     float ratio = sqrt(sqrt((1.0 + 0.35 * end.z) / (1.0 + 0.35 * pos.z)));
     vec3 stepVec = (end - pos) / ((1.0 + ratio) * (1.0 + ratio * ratio));
-    // 每段长度与中点的衰减分母按相同比例变化，四段可以共用一个权重。
+    // 每段长度与中点的衰减分母按相同比例变化，四段可以共用一个权重
     float weight = length(stepVec) / (1.0 + 0.35 * (pos.z + 0.5 * stepVec.z));
     float density = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -52,7 +52,7 @@ float airLight(vec3 start, vec3 end) {
         pos += stepVec;
         stepVec *= ratio;
     }
-    // 限制沿光束方向观察时的累积亮度。
+    // 限制沿光束方向观察时的累积亮度
     float opticalDepth = density * weight;
     return 0.75 * opticalDepth / (1.0 + opticalDepth);
 }
@@ -70,7 +70,7 @@ void main() {
         return;
     }
 
-    // 还原车灯局部坐标中的可见线段，天空背景也能看到空气中的散射光。
+    // 还原车灯局部坐标中的可见线段，天空背景也能看到空气中的散射光
     float endDepth = min(depth, gl_FragCoord.z);
     vec4 local = ClipToLight * vec4(vec3(uv, endDepth) * 2.0 - 1.0, 1.0);
     vec4 nearPoint = local - ClipToLight[2] * (2.0 * endDepth);
@@ -78,7 +78,7 @@ void main() {
     float light = airLight(nearPoint.xyz / nearPoint.w, p);
     if (depth < gl_FragCoord.z && p.z > 0.0 && p.z < Beam.x) {
         vec2 q = p.xy / beamRadius(p.z);
-        // 加宽光束下缘，照亮保险杠前方的路面。
+        // 加宽光束下缘，照亮保险杠前方的路面
         float falloff = 1.0 - smoothstep(0.0, 1.0, length(q));
         falloff = mix(falloff, sqrt(falloff), 1.0 - smoothstep(-0.75, 0.0, q.y));
         light += falloff * attenuation(q.x, p.z);

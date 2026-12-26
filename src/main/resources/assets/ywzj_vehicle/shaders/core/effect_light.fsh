@@ -24,7 +24,7 @@ void main() {
     float t = distanceSq / (emitter.w * emitter.w);
     if (depth >= 1.0 || t >= 1.0) discard;
 
-    // 跳过背向光源的表面，避免墙背面被照亮。
+    // 跳过背向光源的表面，避免墙背面被照亮
     float facing = (sourceRadius * length(normal) - dot(normal, delta)) * inversesqrt(max(dot(normal, normal) * distanceSq, 1e-18));
     float falloff = (1.0 - t) * (1.0 - t) / (1.0 + 3.0 * t);
     fragColor = vec4(radiance * falloff * smoothstep(-0.04, 0.24, facing), 0.0);

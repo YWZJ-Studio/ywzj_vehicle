@@ -648,7 +648,6 @@ public class MachineMaxScreen extends ApricityScreen {
         if (previewAnchor == null || document == null) {
             return null;
         }
-        // AUI 可能分多帧完成初始布局；布局完成前，不能用尚未确定的边界绘制预览或处理交互。
         if (document.getLayout().needsInitialFullCommit()) {
             return null;
         }

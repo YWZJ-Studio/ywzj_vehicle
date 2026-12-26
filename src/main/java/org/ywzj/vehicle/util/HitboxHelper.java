@@ -99,7 +99,7 @@ public final class HitboxHelper {
             }
             boundingBox = boundingBox.move(velocity.multiply(playerHitboxOffset, playerHitboxOffset, playerHitboxOffset));
         }
-        // 给所有实体统一应用的 Hitbox 偏移，其数值为实验得出的定值。
+        // 给所有实体统一应用的 Hitbox 偏移，其数值为实验得出的定值
         if (entity.getVehicle() != null) {
             boundingBox = boundingBox.move(velocity.multiply(-2.5, -2.5, -2.5));
         }

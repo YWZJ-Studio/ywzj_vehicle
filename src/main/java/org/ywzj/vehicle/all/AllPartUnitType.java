@@ -37,7 +37,7 @@ public class AllPartUnitType {
 
     public static final RegistryObject<PartUnitType<RopeUnit, RopeUnitData>> ROPE = register(PartUnitTypes.ROPE);
 
-    public static final RegistryObject<PartUnitType<HookUnit, PartUnitData>> HOOK = register(PartUnitTypes.HOOK);
+    public static final RegistryObject<PartUnitType<HookUnit, HookUnitData>> HOOK = register(PartUnitTypes.HOOK);
 
     public static final RegistryObject<PartUnitType<TrackUnit, TrackUnitData>> TRACK = register(PartUnitTypes.TRACK);
 

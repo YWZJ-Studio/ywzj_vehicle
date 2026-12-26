@@ -54,7 +54,7 @@ public final class NuclearExplosionParticle extends Particle {
         super(level, x, y, z);
         lifetime = DURATION_SECONDS * 20;
         scale = 12 + Math.min(radius, 160) * 0.45f;
-        // 裁剪范围包含远离爆心的冲击环和升高后的云顶。
+        // 裁剪范围包含远离爆心的冲击环和升高后的云顶
         setBoundingBox(getBoundingBox().inflate(scale * 3.5));
 
         Minecraft minecraft = Minecraft.getInstance();
@@ -83,7 +83,7 @@ public final class NuclearExplosionParticle extends Particle {
         float phase = random.nextFloat() * Mth.TWO_PI;
         for (int i = 0; i < count; i++) {
             float angle = phase + (i + random.nextFloat() * 0.6f) * Mth.TWO_PI / count;
-            // 分层采样烟柱高度，低粒子档也能保持连续。
+            // 分层采样烟柱高度，低粒子档也能保持连续
             float u = layer == Layer.STEM ? (i * 0.618034f) % 1 : random.nextFloat();
             puffs.add(new Puff(layer, sprites[random.nextInt(sprites.length)], angle, u, random));
         }
@@ -135,7 +135,7 @@ public final class NuclearExplosionParticle extends Particle {
                     p.smoke(0.62f + 0.14f * p.jitter, heat * 0.35f);
                 }
                 case STEM -> {
-                    // 烟从底部卷入，沿中段收束，上端随云帽向外翻开。
+                    // 烟从底部卷入，沿中段收束，上端随云帽向外翻开
                     float h = (p.u + t * 0.065f) % 1;
                     float waist = 2 * h - 1;
                     float radius = 0.09f + 0.16f * waist * waist + 0.05f * p.jitter;
@@ -160,7 +160,7 @@ public final class NuclearExplosionParticle extends Particle {
                     p.smoke(0.91f - 0.2f * p.u + 0.07f * p.jitter, heat * heat);
                 }
                 case RIM -> {
-                    // 环形截面向外翻滚，外沿冷却下沉。
+                    // 环形截面向外翻滚，外沿冷却下沉
                     float angle = Mth.TWO_PI * p.u - 3.8f * spread - 4 * drift;
                     float roll = 0.10f + 0.12f * spread;
                     float r = 0.32f + 0.41f * spread + 0.26f * drift + roll * Mth.cos(angle);
@@ -171,7 +171,7 @@ public final class NuclearExplosionParticle extends Particle {
                     p.smoke(0.66f + rise * 0.8f + 0.08f * p.jitter, heat * heat);
                 }
                 case COLLAR -> {
-                    // 上升气柱周围短暂凝结的薄云环。
+                    // 上升气柱周围短暂凝结的薄云环
                     p.place(0.28f + collar * (0.44f + 0.06f * p.jitter), height * 0.53f + 0.03f * p.jitter,
                             0.20f * size, 0.69f * collar);
                     p.halfHeight *= ringAspect;
@@ -192,7 +192,7 @@ public final class NuclearExplosionParticle extends Particle {
         int light = level.hasChunkAt(top) ? LevelRenderer.getLightColor(level, top)
                 : LightTexture.pack(0, level.dimensionType().hasSkyLight() ? 15 : 0);
 
-        // 半透明粒子会写入深度，按相机方向从后向前绘制整朵云。
+        // 半透明粒子会写入深度，按相机方向从后向前绘制整朵云
         puffs.sort(BACK_TO_FRONT);
         Vec3 eye = camera.getPosition();
         float ox = (float) (x - eye.x);

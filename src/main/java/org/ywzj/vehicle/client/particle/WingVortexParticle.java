@@ -56,7 +56,7 @@ public final class WingVortexParticle extends Particle {
     }
 
     private Vec3 point(float t, float elapsed) {
-        // 按释放时刻衔接相邻两段，左右翼反向卷起。
+        // 按释放时刻衔接相邻两段，左右翼反向卷起
         double phase = (emissionTick + (double) t) * 0.72 + side * 0.8;
         double angle = phase - elapsed * 0.18 + 0.35 * Math.sin(phase * 1.7);
         double radius = elapsed * 0.022;
@@ -69,7 +69,7 @@ public final class WingVortexParticle extends Particle {
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-        // 每段只记录一刻的翼尖轨迹，新的一段画到当前帧的翼尖。
+        // 每段只记录一刻的翼尖轨迹，新的一段画到当前帧的翼尖
         float limit = age == 0 ? partialTick : 1;
         int light = getLightColor(partialTick);
         Vec3 eye = camera.getPosition();
@@ -83,7 +83,7 @@ public final class WingVortexParticle extends Particle {
             Vec3 to = point(t, elapsed - t).subtract(eye);
             Vec3 normal = to.cross(from).normalize();
             float nextProgress = (elapsed - t) / lifetime;
-            // 沿尾迹看时，急弯处重新取朝向，避免带面翻折。
+            // 沿尾迹看时，急弯处重新取朝向，避免带面翻折
             double width = 0.075 + 0.09 * progress;
             if (fromWidth == null || fromWidth.dot(normal) < width * 0.85) {
                 fromWidth = normal.scale(width);

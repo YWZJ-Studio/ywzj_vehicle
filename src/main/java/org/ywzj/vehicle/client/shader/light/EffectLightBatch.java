@@ -14,7 +14,6 @@ import java.util.PriorityQueue;
 final class EffectLightBatch {
 
     private static final int LIMIT = 32;
-    // 每个光源占一个 mat4，顶点着色器只向片元着色器传递当前光源的数据。
     private static final float[] DATA = new float[LIMIT * 16];
     private final PriorityQueue<Entry> visible = new PriorityQueue<>(Comparator.comparingDouble(Entry::score));
     private final Vec3 camera;

@@ -78,7 +78,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
             min.min(lower);
             max.max(upper);
 
-            // 沿各局部轴取更高的一端，水平轴取中点，使喷嘴落在最高的面、边或顶点上。
+            // 沿各局部轴取更高的一端，水平轴取中点，使喷嘴落在最高的面、边或顶点上
             Vector3f top = new Vector3f(
                     topCoordinate(cube.x(), cube.width(), transform.m01()),
                     topCoordinate(cube.y(), cube.height(), transform.m11()),
@@ -177,7 +177,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
             if (!blockEntity.crafting) {
                 return;
             }
-            // 错开相邻打印机的工作声，收尾时给完成音留出空隙。
+            // 错开相邻打印机的工作声，收尾时给完成音留出空隙
             if ((level.getGameTime() + pos.asLong()) % 14 == 0 && blockEntity.progress + blockEntity.step * 12 < 1) {
                 float pitch = 1.2F + level.random.nextFloat() * 0.15F;
                 level.playLocalSound(pos, SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.BLOCKS, 0.22F, pitch, false);
@@ -226,7 +226,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
         if (printingPoints.length == 0) {
             return printingLayout.meshTop();
         }
-        // 喷嘴沿相邻落点直线移动，到达时再显示对应零件。
+        // 喷嘴沿相邻落点直线移动，到达时再显示对应零件
         float frameProgress = Mth.lerp(partialTicks, previousAnimationProgress, animationProgress);
         int last = printingPoints.length - 1;
         float position = Mth.clamp(frameProgress, 0, 1) * last;
@@ -321,7 +321,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
                 bounds.includeMesh(mesh, new Matrix4f(boneTransform).rotateLocalY(PRINTING_YAW));
             }
         }
-        // 按顶面高度稳定排序，平台只随已打印部分的最高点下降。
+        // 按顶面高度稳定排序，平台只随已打印部分的最高点下降
         cubes.sort(Comparator.comparingDouble(cube -> cube.top().y));
 
         printingLayout = bounds.build();
@@ -333,7 +333,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
             staticPrintingCubes[i] = part.cube();
             printingPoints[i] = part.top();
         }
-        // 网格随最后一块出现，喷嘴取两者中更高的落点。
+        // 网格随最后一块出现，喷嘴取两者中更高的落点
         int last = printingPoints.length - 1;
         if (last >= 0 && bounds.meshTop != null && bounds.meshTop.y > printingPoints[last].y) {
             printingPoints[last] = bounds.meshTop;
@@ -374,7 +374,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
     }
 
     /**
-     * Tree 的绑定姿势只有平移与旋转；将该刚体变换编码回 SBM 原生 cube，避免运行时骨骼变换。
+     * Tree 的绑定姿势只有平移与旋转；将该刚体变换编码回 SBM 原生 cube，避免运行时骨骼变换
      */
     private static ICube bakeStaticCube(ICube cube, Matrix4f transform) {
         Quaternionf rotation = transform.getUnnormalizedRotation(new Quaternionf()).normalize();

@@ -12,9 +12,13 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
-import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.HasCustomInventoryScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
@@ -166,15 +170,18 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
                     .forEach(entity -> entity.push(this));
         } else {
             var pushable = EntitySelector.pushableBy(this);
-            List<Entity> list = this.level().getEntities(this, this.getBoundingBox(), pushable.or(entity ->
-                    entity instanceof LivingEntity && entity.canBeCollidedWith() && !entity.isPushable()
-                            && entity.isAlive() && !entity.isSpectator() && !isPassengerOfSameVehicle(entity)));
-            if (!list.isEmpty()) {
+            List<Entity> entities = this.level().getEntities(this, this.getBoundingBox(), pushable.or(entity ->
+                    !entity.isPushable() && !entity.noPhysics
+                            && !(entity instanceof ContainerCraft)
+                            && !(entity instanceof Projectile)
+                            && entity.isAlive() && !entity.isSpectator()
+                            && !isPassengerOfSameVehicle(entity)));
+            if (!entities.isEmpty()) {
                 int i = this.level().getGameRules().getInt(GameRules.RULE_MAX_ENTITY_CRAMMING);
-                if (i > 0 && list.size() > i - 1 && this.random.nextInt(4) == 0) {
+                if (i > 0 && entities.size() > i - 1 && this.random.nextInt(4) == 0) {
                     int j = 0;
-                    for (int k = 0; k < list.size(); ++k) {
-                        if (list.get(k).isPushable() && !list.get(k).isPassenger()) {
+                    for (int k = 0; k < entities.size(); ++k) {
+                        if (entities.get(k).isPushable() && !entities.get(k).isPassenger()) {
                             ++j;
                         }
                     }
@@ -182,7 +189,7 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
                         this.hurt(this.damageSources().cramming(), 6.0F);
                     }
                 }
-                for (Entity entity : list) {
+                for (Entity entity : entities) {
                     if (entity.isPushable()) {
                         entity.push(this);
                     } else {

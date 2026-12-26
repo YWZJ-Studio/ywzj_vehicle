@@ -23,7 +23,7 @@ void main() {
         vec2 size = Lens.x * vec2(Lens.z, 1.0) * vec2(length(axes[0]), length(axes[1]));
         float ndcZ = center.z / center.w;
         float lensDepth = ndcZ * 0.5 + 0.5;
-        // 用投影深度的局部变化率换算渐隐宽度，避免远处的灯光穿透车身。
+        // 用投影深度的局部变化率换算渐隐宽度，避免远处的灯光穿透车身
         vec3 wAxis = vec3(LightToClip[0].w, LightToClip[1].w, LightToClip[2].w);
         float depthPerBlock = 0.5 * length(axes[2] - ndcZ * wAxis) / center.w;
         float fadeWidth = clamp(Lens.x * 0.4, 0.005, 0.04);

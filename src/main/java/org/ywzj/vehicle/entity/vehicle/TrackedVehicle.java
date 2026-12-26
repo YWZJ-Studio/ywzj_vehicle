@@ -213,7 +213,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         float maxMeanSpeed = Math.abs(applyThrottle(meanSpeed, throttle, powerScale));
         boolean poweredDrive = powerScale > 0 && throttle != 0;
         if (!controlUnit.holdGear && throttle == 0 && steering != 0 && turn != 0 && outerSpeed >= 0) {
-            // 仅打方向时，外履带也能带动车辆从静止起转。
+            // 仅打方向时，外履带也能带动车辆从静止起转
             float pivotSpeed = Math.min(maxSpeedForward, (float) (Math.toRadians(maxTurn * powerScale) * gauge));
             poweredDrive = outerSpeed <= pivotSpeed;
             if (outerSpeed < pivotSpeed) {
@@ -221,14 +221,14 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
                 maxMeanSpeed += forwardAcceleration * powerScale;
             }
         }
-        // 高速时限制履带速差，保证实际偏航和动画使用同一个制动比例。
+        // 高速时限制履带速差，保证实际偏航和动画使用同一个制动比例
         float brake = innerTrackBrake(turn);
         if (outerSpeed != 0) {
             float maxDifference = (float) (Math.toRadians(maxTurn * powerScale) * Math.max(0, gauge));
             brake = Math.min(brake, maxDifference / Math.abs(outerSpeed));
         }
         float meanRatio = 1 - 0.5f * brake;
-        // 松开内侧制动或反打方向时，车体只能按可用驱动力恢复速度。
+        // 松开内侧制动或反打方向时，车体只能按可用驱动力恢复速度
         meanSpeed = Mth.clamp(outerSpeed * meanRatio, -maxMeanSpeed, maxMeanSpeed);
         outerSpeed = meanSpeed / meanRatio;
         double yaw = brake > 0 ? Math.signum(turn) * outerSpeed * brake / gauge : 0;
@@ -237,7 +237,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         if (yaw != 0) {
             Vec3 midpoint = leftTrackPivot.add(rightTrackPivot).scale(0.5).subtract(centerOffset);
             Vec3 offset = relativeRotDirection(midpoint, false);
-            // 均速给出中点弧长，换成弦位移，再扣除中点绕实体原点的偏移。
+            // 均速给出中点弧长，换成弦位移，再扣除中点绕实体原点的偏移
             double halfYaw = yaw * 0.5;
             Vec3 travel = VectorUtil.rotToVec(0, getYRot() + yawDegrees * 0.5f)
                     .scale(meanSpeed * Math.sin(halfYaw) / halfYaw);

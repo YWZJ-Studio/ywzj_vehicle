@@ -119,7 +119,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         Quaternionf parentRotation = structureGroup.parent == null ? new Quaternionf()
                 : structureGroup.parent.globalTransform().rotation();
         Quaternionf inverseParentRotation = new Quaternionf(parentRotation).invert();
-        // 以轮底采样，兼容轮心和轮底枢轴。
+        // 以轮底采样，兼容轮心和轮底枢轴
         List<AABB> bounds = new ArrayList<>();
         AABB totalBounds = null;
         for (VehicleCubeOBB cube : partCubeOBBs) {
@@ -172,7 +172,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         return List.copyOf(offsets);
     }
 
-    /** 初始化时按空载重力及力矩平衡标定自由长度，不随燃油或轮组损坏重新标定。 */
+    /** 初始化时按空载重力及力矩平衡标定自由长度，不随燃油或轮组损坏重新标定 */
     public static void calibrateRestLengths(AbstractVehicle vehicle) {
         List<SuspensionUnit<?>> suspensionUnits = vehicle.getSuspensionUnits().stream()
                 .filter(suspensionUnit -> suspensionUnit.structureGroup != null && suspensionUnit.data.getSpringStiffness() > 0).toList();
@@ -212,18 +212,18 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         double[] staticCompression = new double[points.size()];
         for (int i = 0; i < points.size(); i++) {
             staticCompression[i] = points.get(i).arm().dot(deflection);
-            // 无法仅靠向上支撑平衡的布局继续使用包内参数。
+            // 无法仅靠向上支撑平衡的布局继续使用包内参数
             if (!Double.isFinite(staticCompression[i]) || staticCompression[i] < 0) {
                 return;
             }
         }
-        // 留 0.01 格间隙，避免绑定轮底或车体恰好贴地时重复托底。
+        // 留 0.01 格间隙，避免绑定轮底或车体恰好贴地时重复托底
         ground -= 0.01;
         for (int i = 0; i < points.size(); i++) {
             CalibrationPoint point = points.get(i);
             SuspensionUnit<?> suspensionUnit = point.unit();
             suspensionUnit.restLength = (float) (staticCompression[i] + (point.bottom().y - ground) * point.arm().x);
-            // 保留配置的压缩行程，但至少保证空载标定点位于行程内。
+            // 保留配置的压缩行程，但至少保证空载标定点位于行程内
             suspensionUnit.maxCompression = (float) Math.max(suspensionUnit.data.getMaxCompression(), staticCompression[i] + 0.01);
         }
         for (SuspensionUnit<?> suspensionUnit : suspensionUnits) {
@@ -238,7 +238,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     }
 
     public float getMinCompression() {
-        // 压缩量以自由长度为零点；总下垂量则以模型绑定位置为零点。
+        // 压缩量以自由长度为零点；总下垂量则以模型绑定位置为零点
         return (float) getMinCompression(restLength);
     }
 
@@ -256,7 +256,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         return !isDestroyed() && super.isDetachable();
     }
 
-    /** 绑定姿态下相对安装枢轴的接地采样点，使用父组坐标系。 */
+    /** 绑定姿态下相对安装枢轴的接地采样点，使用父组坐标系 */
     protected List<Vec3> getSupportOffsets() {
         return supportOffsets;
     }
@@ -288,7 +288,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     }
 
     private void advanceCompression(float target) {
-        // 物理解算前、角积分后都会采样；一个 tick 只能推进一次行程。
+        // 物理解算前、角积分后都会采样；一个 tick 只能推进一次行程
         if (extensionTick == vehicle.tickCount) {
             return;
         }
@@ -379,7 +379,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         if (vehicle.level().isClientSide()) {
             compression = clampCompression(remoteCompression);
         } else {
-            // 角积分后重新采样安装轴。
+            // 角积分后重新采样安装轴
             simulate();
         }
         updateTransform();
@@ -533,7 +533,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
         }
         poseStack.pushPose();
         try {
-            // 仅补结构链的动态平移，姿态与转向沿用车身和骨骼动画。
+            // 仅补结构链的动态平移，姿态与转向沿用车身和骨骼动画
             Vec3 offset = getVisualOffset(partialTick);
             poseStack.translate(offset.x, offset.y, offset.z);
             model.renderPart(modelInstance, boneIndex, poseStack, bufferSource, texture, packedLight);

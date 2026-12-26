@@ -46,7 +46,7 @@ public final class DynamicLightManager {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
-            // Forge 1.20.1 在 AFTER_LEVEL 阶段传入的是投影矩阵栈。
+            // Forge 1.20.1 在 AFTER_LEVEL 阶段传入的是投影矩阵栈
             WORLD_TO_CLIP.set(event.getProjectionMatrix()).mul(event.getPoseStack().last().pose());
             frameLights = new EffectLightBatch(event.getCamera().getPosition(), WORLD_TO_CLIP);
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL && frameLights != null) {
@@ -70,14 +70,14 @@ public final class DynamicLightManager {
         }
     }
 
-    /** 方块实体渲染时提交的光源只在当前帧生效。 */
+    /** 方块实体渲染时提交的光源只在当前帧生效 */
     public static void submit(DynamicLight light, float sourceRadius) {
         if (frameLights != null) {
             frameLights.add(light, 1, sourceRadius);
         }
     }
 
-    /** 仅在客户端线程调用，持续时间按游戏刻计算，世界暂停时停止计时。 */
+    /** 仅在客户端线程调用，持续时间按游戏刻计算，世界暂停时停止计时 */
     public static void emit(DynamicLight light, float duration) {
         var level = Minecraft.getInstance().level;
         if (level == null || !light.isValid() || !(duration > 0) || !Float.isFinite(duration)) {
@@ -94,7 +94,7 @@ public final class DynamicLightManager {
         float scale = Mth.sqrt(Math.min(radius, 64));
         float range = Math.min(64, 6 + 2 * radius);
         float duration = Math.min(200, 4 + 3 * radius + 2 * Math.max(0, radius - 8));
-        // 抬高光源，让地面朝向光源。
+        // 抬高光源，让地面朝向光源
         Vec3 center = position.add(0, Math.min(4, range * 0.1), 0);
         emit(DynamicLight.point(center, new Vec3(1, 0.62, 0.24), range, 0.5f + 0.16f * scale), duration);
     }
@@ -122,7 +122,7 @@ public final class DynamicLightManager {
             effects.add(flash.light, remaining * remaining);
         }
 
-        // 屏幕外的光源仍可能照亮视野内的物体。
+        // 屏幕外的光源仍可能照亮视野内的物体
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof AbstractVehicle vehicle) {
                 vehicles.collect(vehicle, camera, partialTick, WORLD_TO_CLIP, sky, effects);
@@ -171,7 +171,7 @@ public final class DynamicLightManager {
     }
 
     private static void begin(RenderTarget target) {
-        // 复制深度纹理，避免同时读写同一帧缓冲的深度附件。
+        // 复制深度纹理，避免同时读写同一帧缓冲的深度附件
         if (depthCopy == null || depthCopy.isStencilEnabled() != target.isStencilEnabled()) {
             if (depthCopy != null) depthCopy.destroyBuffers();
             depthCopy = new TextureTarget(target.width, target.height, true, Minecraft.ON_OSX);

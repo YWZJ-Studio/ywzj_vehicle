@@ -55,7 +55,7 @@ public abstract class BaseAnimationContext {
     public abstract BaseScriptContext getScriptContext();
 
     public Scriptable toScriptObject(Scriptable scope) {
-        // 载具字段和方法属于脚本上下文，动画方法通过原型提供。
+        // 载具字段和方法属于脚本上下文，动画方法通过原型提供
         Scriptable context = ScriptContextFactory.wrapContext(getScriptContext(), scope);
         context.setPrototype(ScriptContextFactory.wrapContext(this, scope));
         return context;

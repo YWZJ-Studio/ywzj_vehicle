@@ -195,14 +195,13 @@ public final class CollisionQuery {
     public Map<Vec3, List<WallContact>> collectWallContacts(List<VehicleCubeOBB.CubePoint> touchPoints, Vector3f[] axes) {
         Map<Vec3, List<WallContact>> walls = new LinkedHashMap<>();
         VehicleCubeOBB cube = vehicle.getMainCubeOBB();
-        boolean fastFall = !vehicle.hasSuspension() && vehicle.deltaMovementO.y < -HARD_IMPACT_SPEED;
         for (VehicleCubeOBB.CubePoint point : touchPoints) {
-            VehicleCubeOBB.CubeFace face = point.cubeFace();
-            boolean groundOnly = face == VehicleCubeOBB.CubeFace.BOTTOM || face == VehicleCubeOBB.CubeFace.TOP
-                    || (!climbBlocked && point.obbLocalPos().y < -cube.height * 0.5 + cube.spaceY);
-            if (vehicleContactPoints.contains(point) || (groundOnly && !fastFall)) {
+            if (vehicleContactPoints.contains(point)) {
                 continue;
             }
+            VehicleCubeOBB.CubeFace face = point.cubeFace();
+            boolean supportPoint = face == VehicleCubeOBB.CubeFace.BOTTOM || face == VehicleCubeOBB.CubeFace.TOP
+                    || (!climbBlocked && point.obbLocalPos().y < -cube.height * 0.5 + cube.spaceY);
             Vec3 position = new Vec3(point.cachedWorldPos());
             Vec3 normal = Vec3.ZERO;
             double depth = 0;
@@ -212,22 +211,24 @@ public final class CollisionQuery {
                 AABB box = new AABB(0, 0, 0, 1, blockHeight(point.cubePointContext.blockState()), 1);
                 BlockHitResult hit = AABB.clip(List.of(box), position.subtract(vehicle.deltaMovementO), position, pos);
                 if (hit != null) {
-                    // 高速下落时保留方块顶面的接触，沿法线修正穿透和下落速度
-                    if (hit.getDirection().getAxis() == Direction.Axis.Y && !(fastFall && hit.getDirection() == Direction.UP)) {
+                    // 撞地保留方块顶面的法线，接地时底部采样点仍用于越障
+                    Direction direction = hit.getDirection();
+                    if (direction == Direction.DOWN || (supportPoint && vehicle.onGround() && direction != Direction.UP)) {
                         continue;
                     }
-                    BlockState adjacent = vehicle.level().getBlockState(pos.relative(hit.getDirection()));
+                    BlockState adjacent = vehicle.level().getBlockState(pos.relative(direction));
                     if (adjacent.isSolid() && (!isHalfBlock(adjacent) || hit.getLocation().y < pos.getY() + 0.5)) {
                         continue;
                     }
-                    normal = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+                    normal = Vec3.atLowerCornerOf(direction.getNormal());
                     depth = hit.getLocation().subtract(position).dot(normal);
                 }
             }
-            if (groundOnly && normal.y == 0) {
-                continue;
-            }
             if (normal == Vec3.ZERO) {
+                // 支撑点没有命中方块面时，不推算墙面法线
+                if (supportPoint) {
+                    continue;
+                }
                 boolean lateral = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.RIGHT;
                 int sign = face == VehicleCubeOBB.CubeFace.LEFT || face == VehicleCubeOBB.CubeFace.FRONT ? -1 : 1;
                 normal = new Vec3(axes[lateral ? 0 : 2]).multiply(sign, 0, sign).normalize();

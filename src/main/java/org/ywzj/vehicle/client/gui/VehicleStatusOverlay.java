@@ -178,7 +178,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             poseStack.translate(left + width / 2, top + height / 2, 0);
             poseStack.scale(scale, scale, 1);
             poseStack.translate(-(minX + maxX) / 2, -(minY + maxY) / 2, 0);
-            // 先填充所有受损结构，再绘制轮廓，避免重叠结构的填色遮住边线。
+            // 先填充所有受损结构，再绘制轮廓，避免重叠结构的填色遮住边线
             for (HeadingCube cube : cubes) {
                 renderHeadingCube(guiGraphics, cube, stroke / scale, true);
             }

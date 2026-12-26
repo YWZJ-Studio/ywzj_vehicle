@@ -3,6 +3,7 @@ package org.ywzj.vehicle.network.message;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkEvent;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -40,6 +41,8 @@ public record ServerVehicleSupport(int entityId, int vehicleId, Vec3 position, f
                 var entity = level.getEntity(message.entityId);
                 if (entity instanceof LivingEntity living) {
                     VehicleSupport.receive(living, message);
+                } else if (entity instanceof ItemEntity item) {
+                    VehicleSupport.receive(item, message);
                 } else if (entity instanceof AbstractVehicle carried) {
                     VehicleSupport.receive(carried, message);
                 }

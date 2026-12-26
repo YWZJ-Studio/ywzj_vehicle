@@ -121,11 +121,11 @@ public class Ztl11Renderer extends EntityRenderer<Ztl11> {
             VehicleRender.applyVehicleRotation(vehicle, pPartialTick, pPoseStack);
 
             VehicleRender.applyAnimationPose(vehicle.getAnimationInstance(), pPartialTick, modelInstance, modelInstance.getPose(), new RenderContext(pPoseStack, bufferSource, modelLight));
-            // 悬挂接管轮组绘制，车体普通和特殊材质渲染都需要排除这些骨骼。
+            // 悬挂接管轮组绘制，车体普通和特殊材质渲染都需要排除这些骨骼
             var invisibleBones = VehicleRender.applyDetachedPart(vehicle, modelInstance);
             model.renderToBuffer(modelInstance, pPoseStack, bufferSource, display.getTexture(), modelLight);
             model.renderSpecialBones(modelInstance, pPoseStack, bufferSource, display.getTexture(), modelLight, OverlayTexture.NO_OVERLAY, invisibleBones, vehicle == LocalVehiclePlayer.instance.vehicle);
-            // 使用已应用程序动画的模型实例，保留轮子的转向和自转。
+            // 使用已应用程序动画的模型实例，保留轮子的转向和自转
             for (PartUnit<?> partUnit : vehicle.getPartUnits()) {
                 if (!partUnit.isDetached()) {
                     partUnit.render(pPoseStack, bufferSource, modelLight, pPartialTick);

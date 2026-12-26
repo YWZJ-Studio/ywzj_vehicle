@@ -33,13 +33,13 @@ public enum ParticleUtil {
         if (type == null) {
             return null;
         }
-        // 命令解析器从粒子名后的分隔空格开始读。
+        // 命令解析器从粒子名后的分隔空格开始读
         StringReader reader = new StringReader(params == null || params.isBlank() ? "" : " " + params.strip());
         try {
             ParticleOptions options = readParticle(reader, type);
             return !reader.canRead() && isValid(options) ? new ParticleOptionsWrapper(options) : null;
         } catch (CommandSyntaxException | RuntimeException e) {
-            // 第三方粒子也可能直接抛出运行时异常，避免因此停用整份载具脚本。
+            // 第三方粒子也可能直接抛出运行时异常，避免因此停用整份载具脚本
             return null;
         }
     }

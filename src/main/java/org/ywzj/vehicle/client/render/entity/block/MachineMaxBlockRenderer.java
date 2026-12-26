@@ -74,7 +74,7 @@ public class MachineMaxBlockRenderer implements BlockEntityRenderer<MachineMaxBl
         BedrockBone lamps = machineMaxBlockModel.getBone("illum_lamps");
         if (lamps != null) {
             lamps.illuminated = true;
-            // 光源贴着灯管下沿，光面向内收拢以照到侧壁。
+            // 光源贴着灯管下沿，光面向内收拢以照到侧壁
             Vec3 center = Vec3.atBottomCenterOf(machineMaxBlockEntity.getBlockPos()).add(0, 14.75 / 16, 0);
             Vec3 across = Vec3.atLowerCornerOf(facing.getClockWise().getNormal()).scale(4.5 / 16);
             Vec3 along = Vec3.atLowerCornerOf(facing.getNormal()).scale(4.0 / 16);
@@ -93,7 +93,7 @@ public class MachineMaxBlockRenderer implements BlockEntityRenderer<MachineMaxBl
                 && machineMaxBlockEntity.vehicleDisplay.getTexture() != null;
         float bedY = PrintingLayout.BED_Y;
         if (hasPrintingPreview) {
-            // 喷嘴只动 X、Z，平台和模型一起下降。
+            // 喷嘴只动 X、Z，平台和模型一起下降
             boneX.x = (float) (point.x - layout.origin().x) * layout.scale();
             boneZ.z = (float) (point.z - layout.origin().z) * layout.scale();
             bedY = PrintingLayout.PRINT_Y - (float) (point.y - layout.origin().y) * layout.scale();
@@ -136,7 +136,7 @@ public class MachineMaxBlockRenderer implements BlockEntityRenderer<MachineMaxBl
         }
         poseStack.pushPose();
         try {
-            // 带倾角的面板是 screen 下的旋转方块，以正面中心为原点。
+            // 带倾角的面板是 screen 下的旋转方块，以正面中心为原点
             Matrix4f panel = screen.getChildren().get(0).getGlobalTransform();
             poseStack.mulPoseMatrix(panel);
             poseStack.last().normal().mul(new Matrix3f(panel));
@@ -171,7 +171,7 @@ public class MachineMaxBlockRenderer implements BlockEntityRenderer<MachineMaxBl
                 return;
             }
             poseStack.translate(-materialsWidth / 2, 0, 1.5F);
-            // 只压缩屏幕法线方向的深度，保留模型自身的光照和遮挡。
+            // 只压缩屏幕法线方向的深度，保留模型自身的光照和遮挡
             poseStack.last().pose().scale(1, 1, 0.015F);
             poseStack.mulPose(Axis.XP.rotation(PREVIEW_PITCH));
             poseStack.mulPose(Axis.YP.rotation(angle));

@@ -44,7 +44,6 @@ public class PhysicsEngine {
     public float maxRotV = 0.3f;
     private final CollisionQuery collisions;
     private final RigidSupport rigid;
-    // 外部冲量同步更新参考速度，避免重复计算车身倾斜。
     private final Vector3f driveReference = new Vector3f();
     public boolean lockZRot;
     private boolean suspensionGrounded;
@@ -70,7 +69,6 @@ public class PhysicsEngine {
         this.rigid = new RigidSupport(this);
     }
 
-    /** 升力已计入车速，这里只用于离地判断和支撑力矩。 */
     public void tick(Vec3 appliedForce) {
         VehicleCubeOBB cube = physicsCube();
         List<SuspensionUnit<?>> suspensions = vehicle.getSuspensionUnits();
@@ -482,12 +480,17 @@ public class PhysicsEngine {
         // 浸入液体的体积越小，扶正作用越弱，离开液面时平滑减到零
         float liquidInfluence = Mth.sqrt(Mth.clamp(submergedRatio, 0, 1));
         rigid.damp(1 - liquidInfluence * 0.2f);
+        if (vehicle.getXRot() == 0 && vehicle.getZRot() == 0) {
+            return;
+        }
+        Vec3 center = getCenterOfMass();
         vehicle.setXRot(rightInLiquid(vehicle.getXRot(), liquidInfluence));
         if (lockZRot) {
             vehicle.setZRot(0);
         } else {
             vehicle.setZRot(rightInLiquid(vehicle.getZRot(), liquidInfluence));
         }
+        vehicle.setPos(vehicle.position().add(center.subtract(getCenterOfMass())));
     }
 
     /**
@@ -666,7 +669,7 @@ public class PhysicsEngine {
         return new JointAxis(other, anchor, otherAnchor, direction);
     }
 
-    /** 挂点固定期间复用力臂和有效质量，每轮重算相对速度。 */
+    /** 挂点固定期间复用力臂和有效质量，每轮重算相对速度 */
     public final class JointAxis {
 
         private final PhysicsEngine other;
@@ -706,7 +709,7 @@ public class PhysicsEngine {
         other.applyImpulse(otherPoint, impulse.scale(-1));
     }
 
-    /** 世界坐标下，作用点沿单位方向的速度和冲量响应。 */
+    /** 世界坐标下，作用点沿单位方向的速度和冲量响应 */
     public ImpactAxis impactAxis(Vec3 point, Vec3 direction) {
         return impactAxis(point, direction, vehicle.getDeltaMovement().toVector3f());
     }
@@ -733,7 +736,7 @@ public class PhysicsEngine {
         return point.subtract(center).cross(direction).yRot((float) Math.toRadians(vehicle.getYRot()));
     }
 
-    /** 在世界坐标点施加冲量，单位为质量 × 格/刻。 */
+    /** 在世界坐标点施加冲量，单位为质量 × 格/刻 */
     public void applyImpulse(Vec3 point, Vec3 impulse) {
         double magnitude = impulse.length();
         if (!(magnitude > 0) || !Double.isFinite(magnitude)) {

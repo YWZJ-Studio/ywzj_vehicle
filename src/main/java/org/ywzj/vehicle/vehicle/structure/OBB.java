@@ -125,7 +125,7 @@ public record OBB(Vector3f center, Vector3f extents, Quaternionf rotation) {
         if (normal == null || depth <= 0) {
             return Optional.empty();
         }
-        // 用两车的投影区间裁剪接触线，斜撞时接触点会落在车角附近。
+        // 用两车的投影区间裁剪接触线，斜撞时接触点会落在车角附近
         Vec3 tangent = new Vec3(-normal.z, 0, normal.x);
         Vec3 origin = normal.scale(offset);
         double min = -projectionRadius(tangent, axes);

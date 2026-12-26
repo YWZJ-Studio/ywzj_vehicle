@@ -71,7 +71,7 @@ public final class FireCloudParticle extends TextureSheetParticle {
     @Override
     public int getLightColor(float partialTick) {
         int light = super.getLightColor(partialTick);
-        // 烟团内的火光随余烬熄灭，后半程完全使用环境光。
+        // 烟团内的火光随余烬熄灭，后半程完全使用环境光
         float progress = (age + partialTick) / lifetime;
         int glow = Math.round(14 * Math.max(0, 1 - progress * 2));
         return LightTexture.pack(Math.max(glow, LightTexture.block(light)), LightTexture.sky(light));

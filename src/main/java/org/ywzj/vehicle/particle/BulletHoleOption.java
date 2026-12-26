@@ -85,7 +85,7 @@ public class BulletHoleOption implements ParticleOptions {
         this.caliber = caliber;
     }
 
-    /** v1 模型骨骼绑定，仅客户端本地粒子使用。 */
+    /** v1 模型骨骼绑定，仅客户端本地粒子使用 */
     public BulletHoleOption withBone(int entityId, String boneName, Vec3 boneOffset, Quaternionf boneRotation) {
         this.entityId = entityId;
         this.boneName = boneName;
@@ -94,7 +94,7 @@ public class BulletHoleOption implements ParticleOptions {
         return this;
     }
 
-    /** v2 baked 模型附件绑定；索引为 -1 时表示静态模型根空间。 */
+    /** v2 baked 模型附件绑定；索引为 -1 时表示静态模型根空间 */
     public BulletHoleOption withBakedBone(int entityId, int attachmentBoneIndex, Vec3 attachmentOffset, Quaternionf selfRotation) {
         this.entityId = entityId;
         this.attachmentBoneIndex = attachmentBoneIndex;

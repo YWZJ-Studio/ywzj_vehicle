@@ -67,7 +67,7 @@ public final class ExplosionSplashParticle extends Particle {
             lifetime = age + TRAIL_TICKS;
             to = hit.getLocation();
         }
-        // 裁剪范围包含尾迹。
+        // 裁剪范围包含尾迹
         var bounds = getBoundingBox();
         setPos(to.x, to.y, to.z);
         setBoundingBox(bounds.minmax(getBoundingBox().inflate(width * 2)));
@@ -78,7 +78,7 @@ public final class ExplosionSplashParticle extends Particle {
         double now = Math.max(0, age - 1 + partialTick);
         double end = Math.min(now - 0.25, flightTime);
         smokeLight = -1;
-        // 按固定时刻采样，避免黑烟跟随火星移动。
+        // 按固定时刻采样，避免黑烟跟随火星移动
         int first = Math.max(0, Mth.ceil((now - TRAIL_TICKS) * SAMPLES_PER_TICK));
         for (int i = first; i <= end * SAMPLES_PER_TICK; i++) {
             double t = (double) i / SAMPLES_PER_TICK;

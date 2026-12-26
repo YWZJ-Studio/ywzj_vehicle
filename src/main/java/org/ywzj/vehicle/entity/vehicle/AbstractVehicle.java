@@ -79,6 +79,7 @@ import org.ywzj.vehicle.vehicle.VehicleManager;
 import org.ywzj.vehicle.vehicle.context.VehicleContext;
 import org.ywzj.vehicle.vehicle.control.ControlUnit;
 import org.ywzj.vehicle.vehicle.part.*;
+import org.ywzj.vehicle.vehicle.passenger.SupportCollision;
 import org.ywzj.vehicle.vehicle.passenger.VehicleSupport;
 import org.ywzj.vehicle.vehicle.passenger.WarningReceiver;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
@@ -942,7 +943,10 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
 
     @Override
     public List<OBB> getOBBs() {
-        List<OBB> vehicleOBBs = new ArrayList<>(this.vehicleCubeOBBs.stream().map(VehicleCubeOBB::obb).toList());
+        List<OBB> vehicleOBBs = new ArrayList<>(vehicleCubeOBBs.size());
+        for (VehicleCubeOBB cube : vehicleCubeOBBs) {
+            vehicleOBBs.add(cube.obb());
+        }
         for (PartUnit<?> partUnit : partUnits) {
             if (!partUnit.isDetached()) {
                 vehicleOBBs.addAll(partUnit.getOBBs());
@@ -1705,10 +1709,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         if (VehicleSupport.isSupportedBy(pEntity, this) && pEntity.getDeltaMovement().y <= 0) {
             return;
         }
-        Vec3 push = collideEntity(pEntity, pEntity.getBoundingBox(), getOBBs());
-        if (push.lengthSqr() > 0) {
-            pEntity.setPos(pEntity.position().add(push));
-        }
+        SupportCollision.push(pEntity, this);
     }
 
     public Vec3 collideEntity(Entity pEntity, AABB entityAABB, List<OBB> obbs) {
@@ -1721,25 +1722,26 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             if (mtv.lengthSqr() == 0) {
                 continue;
             }
-            if (VehicleSupport.isFloor(mtv)) {
+            if (SupportCollision.isFloor(mtv)) {
                 VehicleSupport.attach(pEntity, this);
                 continue;
             }
-            if (!pEntity.isPushable()) {
+            if (this.level().isClientSide() && !pEntity.isPushable()) {
                 continue;
             }
             double horizontal = mtv.horizontalDistanceSqr();
             if (horizontal > mtv.y * mtv.y) {
-                // 倾斜的侧壁也沿法线推开，只消除撞向侧壁的水平速度。
-                Vec3 side = mtv.multiply(1, 0, 1);
-                Vec3 velocity = pEntity.getDeltaMovement();
-                double projection = velocity.dot(side) / horizontal;
-                if (projection < 0) {
-                    pEntity.setDeltaMovement(velocity.subtract(side.scale(projection)));
-                }
-            } else {
-                Vec3 direction = pEntity.position().subtract(position()).normalize().scale(0.2);
-                mtv = new Vec3(direction.x, 0, direction.z);
+                // 侧壁只水平推开，补足沿法线的分离距离
+                mtv = mtv.multiply(1, 0, 1).scale(mtv.lengthSqr() / horizontal);
+            }
+            // 只消除撞向侧壁或顶面的速度
+            Vec3 velocity = pEntity.getDeltaMovement();
+            double projection = velocity.dot(mtv) / mtv.lengthSqr();
+            if (projection < 0) {
+                pEntity.setDeltaMovement(velocity.subtract(mtv.scale(projection)));
+            }
+            if (mtv.y < 0) {
+                mtv = SupportCollision.ceilingPush(pEntity, this, entityAABB, obbs, mtv);
             }
             entityAABB = entityAABB.move(mtv);
             push = push.add(mtv);

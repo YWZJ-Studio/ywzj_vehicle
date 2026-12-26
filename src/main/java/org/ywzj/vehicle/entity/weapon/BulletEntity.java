@@ -29,7 +29,7 @@ import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 
 /**
- * 动能武器打出的子弹实体。
+ * 动能武器打出的子弹实体
  */
 public class BulletEntity extends AmmoEntity {
 

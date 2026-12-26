@@ -122,14 +122,14 @@ final class VehicleLightRenderer {
         BufferBuilder buffer = tesselator.getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
         if (lens) {
-            // 用负的 z 坐标标记灯罩四边形。
+            // 用负的 z 坐标标记灯罩四边形
             vertex(buffer, -1, -1, -1);
             vertex(buffer, 1, -1, -1);
             vertex(buffer, 1, 1, -1);
             vertex(buffer, -1, 1, -1);
         }
         if (beam) {
-            // 只绘制朝内的面，确保相机进入光照范围后仍能看到光照。
+            // 只绘制朝内的面，确保相机进入光照范围后仍能看到光照
             for (int index : DynamicLightManager.INWARD_FACES) {
                 vertex(buffer, (index & 1) * 2 - 1, (index & 2) - 1, index >> 2);
             }
@@ -137,7 +137,7 @@ final class VehicleLightRenderer {
         tesselator.end();
     }
 
-    // 在车灯高度水平扇形采样，避免下倾的光束将路面误判为遮挡物。
+    // 在车灯高度水平扇形采样，避免下倾的光束将路面误判为遮挡物
     private static float[] visibility(AbstractVehicle vehicle, Vec3 camera, Matrix4f lamp, float range, float slope) {
         Vec3 origin = camera.add(lamp.m30(), lamp.m31(), lamp.m32());
         float[] limits = new float[9];

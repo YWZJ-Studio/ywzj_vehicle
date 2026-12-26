@@ -64,9 +64,9 @@ public class ServerBroadcastEntities {
             for (Entity target : entities) {
                 var trackedEntity = chunkMap.entityMap.get(target.getId());
                 if (trackedEntity != null && trackedEntity.seenBy.contains(player.connection)) {
-                    // 与原版一致，取实体有效广播范围和服务端视距的较小值，按水平距离判断。
+                    // 与原版一致，取实体有效广播范围和服务端视距的较小值，按水平距离判断
                     double trackingRange = Math.min(trackedEntity.getEffectiveRange(), chunkMap.viewDistance * 16);
-                    // 提前两个同步周期缓存快照；考虑观察者乘坐载具的速度，并为低速/起步保留一个区块的余量。
+                    // 提前两个同步周期缓存快照；考虑观察者乘坐载具的速度，并为低速/起步保留一个区块的余量
                     double relativeSpeed = target.getDeltaMovement().subtract(observerVelocity).horizontalDistance();
                     double margin = Math.max(16.0, relativeSpeed * 2.0 * interval);
                     double innerRange = Math.max(0.0, trackingRange - margin);
