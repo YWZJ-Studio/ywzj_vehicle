@@ -87,6 +87,7 @@ public class ReloadCommand {
                 ServerLevel level
         ) {}
         List<VehicleSnapshot> snapshots = new ArrayList<>();
+        List<AbstractVehicle> vehicles = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
                 if (!(entity instanceof AbstractVehicle vehicle)) {
@@ -99,9 +100,10 @@ public class ReloadCommand {
                         nbt,
                         level
                 ));
-                vehicle.discard();
+                vehicles.add(vehicle);
             }
         }
+        vehicles.forEach(AbstractVehicle::discard);
         for (VehicleSnapshot snapshot : snapshots) {
             EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(snapshot.type());
             if (type == null) {

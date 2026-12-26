@@ -1,6 +1,5 @@
 {
     "name": "hiace_controller",
-    "script": "ywzj_vehicle:hiace",
     "parameters": {},
     "switchable_animations": {
         "front_door_left": {

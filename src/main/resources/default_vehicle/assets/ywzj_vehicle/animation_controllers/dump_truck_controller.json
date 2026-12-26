@@ -1,6 +1,5 @@
 {
     "name": "dump_truck_controller",
-    "script": "ywzj_vehicle:dump_truck",
     "parameters": {},
     "switchable_animations": {
         "door_left": {

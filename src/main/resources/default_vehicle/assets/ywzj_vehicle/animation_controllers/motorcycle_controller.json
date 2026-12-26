@@ -1,6 +1,5 @@
 {
     "name": "motorcycle_controller",
-    "script": "ywzj_vehicle:motorcycle",
     "parameters": {},
     "graph": {
         "type": "merge",
