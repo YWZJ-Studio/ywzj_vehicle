@@ -55,23 +55,9 @@ public class DecoyFlareEntity extends AmmoEntity implements TargetObstruction {
                 this.discard();
                 return;
             }
-            Vec3 startVec = this.position();
-            Vec3 endVec = startVec.add(this.getDeltaMovement());
-            BlockHitResult result = this.level().clip(new ClipContext(startVec, endVec, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
-            if (result.getType() != HitResult.Type.MISS) {
-                this.discard();
-                return;
+            if (tickMove()) {
+                this.setDeltaMovement(getDeltaMovement().scale(1 - 0.01f).add(0, -0.1f, 0));
             }
-            Vec3 movement = this.getDeltaMovement();
-            double x = movement.x;
-            double y = movement.y;
-            double z = movement.z;
-            double nextPosX = this.getX() + x;
-            double nextPosY = this.getY() + y;
-            double nextPosZ = this.getZ() + z;
-            this.setPos(nextPosX, nextPosY, nextPosZ);
-            this.setDeltaMovement(this.getDeltaMovement().scale(1 - 0.01f));
-            this.setDeltaMovement(this.getDeltaMovement().add(0, -0.1f, 0));
         } else {
             tickParticle();
             tickSound();
@@ -108,6 +94,16 @@ public class DecoyFlareEntity extends AmmoEntity implements TargetObstruction {
         if (tailSound == null) {
             tailSound = new VehicleSound(AllSounds.DECOY_FLARE_TAIL.get(), 4f, 1f, 1f, false, 0, false, false, this.getId());
             tailSound.play();
+        }
+    }
+
+    @Override
+    protected void moveSegment(Vec3 end) {
+        BlockHitResult hit = getCollisionBlocks().clip(new ClipContext(position(), end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        if (hit.getType() == HitResult.Type.MISS) {
+            setPos(end);
+        } else {
+            discard();
         }
     }
 

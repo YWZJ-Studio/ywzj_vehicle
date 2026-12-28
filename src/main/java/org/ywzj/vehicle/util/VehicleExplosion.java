@@ -19,10 +19,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.EntityBasedExplosionDamageCalculator;
-import net.minecraft.world.level.Explosion;
-import net.minecraft.world.level.ExplosionDamageCalculator;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -47,6 +44,7 @@ import org.ywzj.vehicle.client.particle.ExplosionParticle;
 import org.ywzj.vehicle.client.particle.NuclearExplosionParticle;
 import org.ywzj.vehicle.client.shader.light.DynamicLightManager;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleExplosion;
 import org.ywzj.vehicle.vehicle.structure.OBB;
@@ -65,6 +63,7 @@ public class VehicleExplosion {
     private static final double VEHICLE_BODY_INTERSECTION_EPSILON = 1.0E-4;
     private static final Map<ServerLevel, Deque<LargeExplosion>> PENDING_LARGE = new HashMap<>();
     private final Level level;
+    private final BlockGetter blocks;
     private final Entity source;
     private final double x;
     private final double y;
@@ -86,6 +85,8 @@ public class VehicleExplosion {
 
     public VehicleExplosion(Level level, Entity source, Entity entity, Vec3 position, float radius, float damage, boolean destroyBlocks, boolean dropBlocks) {
         this.level = level;
+        this.blocks = entity instanceof AmmoEntity ammo && position.y > ammo.getChunkLoadingHeight()
+                ? ammo.getCollisionBlocks() : level;
         this.source = source;
         this.x = position.x;
         this.y = position.y;
@@ -118,7 +119,7 @@ public class VehicleExplosion {
                 for (ServerPlayer player : serverLevel.getPlayers(player -> player.distanceToSqr(x, y, z) < 1024 * 1024)) {
                     Channel.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), serverVehicleExplosion);
                 }
-                if (destroyBlocks) {
+                if (destroyBlocks && (blocks == level || level.hasChunkAt(BlockPos.containing(x, y, z)))) {
                     if (radius > BATCHED_DESTRUCTION_RADIUS_THRESHOLD) {
                         enqueueLargeExplosion(serverLevel, vanillaExplosion);
                     } else {
@@ -135,7 +136,7 @@ public class VehicleExplosion {
     }
 
     private ObjectArrayList<BlockPos> collectAffectedBlocks(Explosion vanillaExplosion) {
-        GridCollectionTask task = new GridCollectionTask(level, vanillaExplosion, damageCalculator, x, y, z, radius);
+        GridCollectionTask task = new GridCollectionTask(level, blocks, vanillaExplosion, damageCalculator, x, y, z, radius);
         while (!task.isFinished()) {
             task.processRays(256);
         }
@@ -146,7 +147,7 @@ public class VehicleExplosion {
                                           List<OBB> vehicleBodies) {
         ObjectArrayList<Pair<ItemStack, BlockPos>> dropsBuffer = new ObjectArrayList<>();
         for (BlockPos pos : affectedBlocks) {
-            if (isBlockDestructionBlockedByVehicle(vehicleBodies, x, y, z, radius, pos)) {
+            if (!canModifyBlock(blocks, pos) || isBlockDestructionBlockedByVehicle(vehicleBodies, x, y, z, radius, pos)) {
                 continue;
             }
             destroyOneBlock(level, source, radius, dropBlocks, vanillaExplosion, pos, dropsBuffer);
@@ -157,7 +158,7 @@ public class VehicleExplosion {
     private void enqueueLargeExplosion(ServerLevel serverLevel, Explosion vanillaExplosion) {
         List<OBB> vehicleBodies = collectVehicleBodies(level, x, y, z, radius);
         PENDING_LARGE.computeIfAbsent(serverLevel, ignored -> new ArrayDeque<>())
-                .addLast(new LargeExplosion(serverLevel, vanillaExplosion, source, radius, dropBlocks,
+                .addLast(new LargeExplosion(serverLevel, blocks, vanillaExplosion, source, radius, dropBlocks,
                         x, y, z, damageCalculator, vehicleBodies));
     }
 
@@ -377,7 +378,13 @@ public class VehicleExplosion {
                 || block == Blocks.COBBLED_DEEPSLATE;
     }
 
-    private static boolean isExposedToAir(Level level, BlockPos pos) {
+    private static boolean canModifyBlock(BlockGetter blocks, BlockPos pos) {
+        // 分批爆炸执行时区块可能已经卸载，方块更新还会访问相邻位置
+        return !(blocks instanceof LoadedBlockGetter loaded) || loaded.hasChunksAt(
+                pos.getX() - 2, pos.getZ() - 2, pos.getX() + 2, pos.getZ() + 2);
+    }
+
+    private static boolean isExposedToAir(BlockGetter level, BlockPos pos) {
         for (Direction dir : Direction.values()) {
             if (level.getBlockState(pos.relative(dir)).isAir()) {
                 return true;
@@ -608,6 +615,7 @@ public class VehicleExplosion {
     private static class GridCollectionTask {
 
         private final Level level;
+        private final BlockGetter blocks;
         private final Explosion vanillaExplosion;
         private final ExplosionDamageCalculator damageCalculator;
         private final double x;
@@ -620,9 +628,10 @@ public class VehicleExplosion {
         private final Set<BlockPos> affectedBlocks = new HashSet<>();
         private int currentStep;
 
-        private GridCollectionTask(Level level, Explosion vanillaExplosion, ExplosionDamageCalculator damageCalculator,
+        private GridCollectionTask(Level level, BlockGetter blocks, Explosion vanillaExplosion, ExplosionDamageCalculator damageCalculator,
                                    double x, double y, double z, float radius) {
             this.level = level;
+            this.blocks = blocks;
             this.vanillaExplosion = vanillaExplosion;
             this.damageCalculator = damageCalculator;
             this.x = x;
@@ -672,8 +681,11 @@ public class VehicleExplosion {
                 if (!this.level.isInWorldBounds(currentPos)) {
                     break;
                 }
-                BlockState state = this.level.getBlockState(currentPos);
-                FluidState fluid = this.level.getFluidState(currentPos);
+                BlockState state = blocks.getBlockState(currentPos);
+                if (state.is(Blocks.VOID_AIR)) {
+                    break;
+                }
+                FluidState fluid = state.getFluidState();
                 Optional<Float> resistance = this.damageCalculator.getBlockExplosionResistance(vanillaExplosion, this.level, currentPos, state, fluid);
                 if (resistance.isPresent()) {
                     energy -= (resistance.get() + 0.3F) * 0.3F;
@@ -704,6 +716,7 @@ public class VehicleExplosion {
     private static class SphericalCollectionTask {
 
         private final Level level;
+        private final BlockGetter blocks;
         private final Explosion vanillaExplosion;
         private final ExplosionDamageCalculator damageCalculator;
         private final List<OBB> vehicleBodies;
@@ -717,9 +730,10 @@ public class VehicleExplosion {
         private int currentRay;
         private int flushCursor;
 
-        private SphericalCollectionTask(Level level, Explosion vanillaExplosion, ExplosionDamageCalculator damageCalculator,
+        private SphericalCollectionTask(Level level, BlockGetter blocks, Explosion vanillaExplosion, ExplosionDamageCalculator damageCalculator,
                                         double x, double y, double z, float radius, List<OBB> vehicleBodies) {
             this.level = level;
+            this.blocks = blocks;
             this.vanillaExplosion = vanillaExplosion;
             this.damageCalculator = damageCalculator;
             this.vehicleBodies = vehicleBodies;
@@ -770,17 +784,20 @@ public class VehicleExplosion {
                     }
                     energy *= (float) (rem * rem * rem * rem);
                 }
-                BlockState state = this.level.getBlockState(currentPos);
-                if (!state.isAir() && isFlammable(state) && isExposedToAir(this.level, currentPos)) {
+                BlockState state = blocks.getBlockState(currentPos);
+                if (state.is(Blocks.VOID_AIR)) {
+                    return;
+                }
+                if (!state.isAir() && isFlammable(state) && isExposedToAir(blocks, currentPos)) {
                     addPending(currentPos);
                 }
-                FluidState fluid = this.level.getFluidState(currentPos);
+                FluidState fluid = state.getFluidState();
                 Optional<Float> resistance = this.damageCalculator.getBlockExplosionResistance(vanillaExplosion, this.level, currentPos, state, fluid);
                 if (resistance.isPresent()) {
                     energy -= (resistance.get() + 0.3F) * 0.2F;
                 }
                 if (energy > 0 && this.damageCalculator.shouldBlockExplode(vanillaExplosion, this.level, currentPos, state, energy)) {
-                    if (!state.isAir() && this.level.getFluidState(currentPos).isEmpty()) {
+                    if (!state.isAir() && fluid.isEmpty()) {
                         addPending(currentPos);
                     }
                 }
@@ -799,12 +816,12 @@ public class VehicleExplosion {
                 if (!this.level.isInWorldBounds(currentPos)) {
                     break;
                 }
-                BlockState state = this.level.getBlockState(currentPos);
-                if (state.isAir() || !this.level.getFluidState(currentPos).isEmpty()) {
+                BlockState state = blocks.getBlockState(currentPos);
+                if (state.isAir() || !state.getFluidState().isEmpty()) {
                     rayX += dirX * 0.3F; rayY += dirY * 0.3F; rayZ += dirZ * 0.3F;
                     continue;
                 }
-                if (isExposedToAir(this.level, currentPos)
+                if (isExposedToAir(blocks, currentPos)
                         && state.getDestroySpeed(this.level, currentPos) >= 0) {
                     addPending(currentPos);
                 }
@@ -825,7 +842,7 @@ public class VehicleExplosion {
             int size = pendingBlocks.size();
             while (processed < blockLimit && flushCursor < size) {
                 BlockPos pos = pendingBlocks.get(flushCursor);
-                if (isBlockDestructionBlockedByVehicle(vehicleBodies, x, y, z, radius, pos)) {
+                if (!canModifyBlock(blocks, pos) || isBlockDestructionBlockedByVehicle(vehicleBodies, x, y, z, radius, pos)) {
                     flushCursor++;
                     processed++;
                     continue;
@@ -884,7 +901,7 @@ public class VehicleExplosion {
         private int lastProgress;
         private int lastBlocksProcessed;
 
-        private LargeExplosion(ServerLevel level, Explosion vanillaExplosion, Entity source, float radius, boolean dropBlocks,
+        private LargeExplosion(ServerLevel level, BlockGetter blocks, Explosion vanillaExplosion, Entity source, float radius, boolean dropBlocks,
                                double x, double y, double z, ExplosionDamageCalculator damageCalculator,
                                List<OBB> vehicleBodies) {
             this.level = level;
@@ -892,7 +909,7 @@ public class VehicleExplosion {
             this.source = source;
             this.radius = radius;
             this.dropBlocks = dropBlocks;
-            this.collectionTask = new SphericalCollectionTask(level, vanillaExplosion, damageCalculator,
+            this.collectionTask = new SphericalCollectionTask(level, blocks, vanillaExplosion, damageCalculator,
                     x, y, z, radius, vehicleBodies);
         }
 

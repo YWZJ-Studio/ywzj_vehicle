@@ -5,10 +5,8 @@ import com.maydaymemory.mae.control.runner.AnimationContext;
 import com.maydaymemory.mae.control.runner.AnimationRunner;
 import com.maydaymemory.mae.control.runner.PlayingState;
 import com.maydaymemory.mae.control.runner.StopState;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,7 +27,6 @@ import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleRocketWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.particle.SmokeCloudOption;
-import org.ywzj.vehicle.util.EntityUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
@@ -48,7 +45,6 @@ public class RocketEntity extends AmmoEntity {
     public RocketEntity(EntityType<? extends Projectile> entityType, Level level, VehicleRocketWeaponData data) {
         super(entityType, level, data.getWeaponId());
         initRocket(data);
-        this.keepChunkLoaded = true;
     }
 
     public RocketEntity(EntityType<? extends Projectile> entityType, Level level) {
@@ -109,41 +105,13 @@ public class RocketEntity extends AmmoEntity {
             tickParticle();
             tickSound();
         } else {
-            tickMove();
-            tickHit();
+            if (tickMove() && tickCount > motorBurnTime) {
+                alignToVelocity();
+            }
             life -= 1;
             if (life < 0 && !isRemoved()) {
                 this.discard();
             }
-        }
-    }
-
-    private void tickMove() {
-        Vec3 velocity = this.getDeltaMovement();
-        Vec3 lookDir = this.getLookAngle();
-        if (isMotorBurning()) {
-            double acceleration = (PhysicsHelper.accelerationPerTick(this.thrust, this.mass));
-            velocity = velocity.add(lookDir.scale(acceleration));
-        }
-        double speedSqr = velocity.lengthSqr();
-        if (speedSqr > 0) {
-            Vec3 drag = velocity.normalize().scale(-PhysicsHelper.dragAccelerationPerTick(dragCoefficient, mass, speedSqr));
-            velocity = velocity.add(drag);
-        }
-        velocity = velocity.subtract(0, PhysicsEngine.G, 0);
-        this.setDeltaMovement(velocity);
-        double dx = this.getX() + velocity.x;
-        double dy = this.getY() + velocity.y;
-        double dz = this.getZ() + velocity.z;
-        if (!((ServerLevel) level()).isPositionEntityTicking(BlockPos.containing(dx, dy, dz))) {
-            EntityUtil.keepChunkLoaded(this, new Vec3(dx, dy, dz));
-            return;
-        }
-        this.setPos(dx, dy, dz);
-        if (tickCount > motorBurnTime && velocity.lengthSqr() > 0.01) {
-            Vec2 velocityRot = VectorUtil.vecToRot(velocity);
-            this.setXRot(Mth.lerp(0.2f, this.getXRot(), velocityRot.x));
-            this.setYRot(Mth.rotLerp(0.2f, this.getYRot(), velocityRot.y));
         }
     }
 
@@ -182,6 +150,24 @@ public class RocketEntity extends AmmoEntity {
             sound = new VehicleSound(AllSounds.ROCKET_FLYING.get(), 1f, 1f, 1f, false, 50, true, true, this.getId());
             sound.play();
         }
+    }
+
+    @Override
+    protected Vec3 calculateMovement() {
+        Vec3 velocity = this.getDeltaMovement();
+        Vec3 lookDir = this.getLookAngle();
+        if (isMotorBurning()) {
+            double acceleration = (PhysicsHelper.accelerationPerTick(this.thrust, this.mass));
+            velocity = velocity.add(lookDir.scale(acceleration));
+        }
+        double speedSqr = velocity.lengthSqr();
+        if (speedSqr > 0) {
+            Vec3 drag = velocity.normalize().scale(-PhysicsHelper.dragAccelerationPerTick(dragCoefficient, mass, speedSqr));
+            velocity = velocity.add(drag);
+        }
+        velocity = velocity.subtract(0, PhysicsEngine.G, 0);
+        this.setDeltaMovement(velocity);
+        return velocity;
     }
 
     @Override

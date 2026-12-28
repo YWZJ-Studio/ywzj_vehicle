@@ -5,6 +5,7 @@ import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.Mode
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.*;
@@ -20,6 +21,7 @@ import org.ywzj.vehicle.api.entity.OBBEntity;
 import org.ywzj.vehicle.api.entity.SightObstruction;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.vehicle.VehicleManager;
 import org.ywzj.vehicle.vehicle.part.DecorationUnit;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
@@ -65,7 +67,7 @@ public class VectorUtil {
     }
 
     public static Vec3 hitPosition(Entity shooter, Vec3 start, Vec3 end) {
-        Level level = shooter.level();
+        BlockGetter level = shooter instanceof AmmoEntity ammo ? ammo.getCollisionBlocks() : shooter.level();
         ClipContext blockContext = new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shooter);
         BlockHitResult blockHitResult = level.clip(blockContext);
         Vec3 blockHitPos = blockHitResult.getLocation();

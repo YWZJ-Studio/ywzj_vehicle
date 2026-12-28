@@ -1,12 +1,10 @@
 package org.ywzj.vehicle.entity.weapon;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -24,7 +22,6 @@ import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleCannonWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.util.EntityUtil;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 
@@ -94,7 +91,6 @@ public class BulletEntity extends AmmoEntity {
     }
 
     private void initBullet(VehicleCannonWeaponData data) {
-        this.keepChunkLoaded = data.isArtillery();
         this.damage = data.getDamage();
         this.headShot = data.getHeadshotMultiplier();
         this.explosion = data.getExplosion();
@@ -114,17 +110,17 @@ public class BulletEntity extends AmmoEntity {
     @Override
     public void tick() {
         super.tick();
+        tickMove();
         if (!this.level().isClientSide()) {
-            tickHit();
             life -= 1;
-            if (life < 0) {
+            if (life < 0 && !isRemoved()) {
                 this.discard();
             }
         }
-        tickMove();
     }
 
-    public void tickMove() {
+    @Override
+    public boolean tickMove() {
         // 子弹模型的旋转与抛物线
         Vec3 movement = this.getDeltaMovement();
         double x = movement.x;
@@ -142,21 +138,17 @@ public class BulletEntity extends AmmoEntity {
         this.setXRot(lerpRotation(this.xRotO, this.getXRot()));
         this.setYRot(lerpRotation(this.yRotO, this.getYRot()));
         // 子弹位置更新
-        double nextPosX = this.getX() + x;
-        double nextPosY = this.getY() + y;
-        double nextPosZ = this.getZ() + z;
-        if (keepChunkLoaded && !level().isClientSide()
-                && !((ServerLevel) level()).isPositionEntityTicking(BlockPos.containing(nextPosX, nextPosY, nextPosZ))) {
-            EntityUtil.keepChunkLoaded(this, new Vec3(nextPosX, nextPosY, nextPosZ));
-            return;
+        if (level().isClientSide()) {
+            this.setPos(position().add(movement));
+        } else if (!super.tickMove()) {
+            return false;
         }
-        this.setPos(nextPosX, nextPosY, nextPosZ);
         float friction = this.friction;
         float gravity = PhysicsEngine.G;
         // 子弹入水后的调整
         if (this.isInWater()) {
             for (int i = 0; i < 4; i++) {
-                this.level().addParticle(ParticleTypes.BUBBLE, nextPosX - x * 0.25F, nextPosY - y * 0.25F, nextPosZ - z * 0.25F, x, y, z);
+                this.level().addParticle(ParticleTypes.BUBBLE, getX() - x * 0.25F, getY() - y * 0.25F, getZ() - z * 0.25F, x, y, z);
             }
             // 在水中的阻力
             friction = 0.4F;
@@ -165,6 +157,7 @@ public class BulletEntity extends AmmoEntity {
         // 重力与阻力更新速度状态
         this.setDeltaMovement(this.getDeltaMovement().scale(1 - friction));
         this.setDeltaMovement(this.getDeltaMovement().add(0, -gravity, 0));
+        return !isRemoved();
     }
 
     public record Trail(Vec3 position, float pitch, float yaw, float length, float width) {}
@@ -197,6 +190,14 @@ public class BulletEntity extends AmmoEntity {
         return DynamicLight.line(trail.position, end, color, radius, intensity);
     }
 
+    @Override
+    public boolean ownedBy(@Nullable Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        return super.ownedBy(entity);
+    }
+
     public Vec3 getStartPos() {
         return startPos;
     }
@@ -223,14 +224,6 @@ public class BulletEntity extends AmmoEntity {
 
     public float getTracerB() {
         return tracerB;
-    }
-
-    @Override
-    public boolean ownedBy(@Nullable Entity entity) {
-        if (entity == null) {
-            return false;
-        }
-        return super.ownedBy(entity);
     }
 
 }

@@ -11,10 +11,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec2;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.network.PlayMessages;
@@ -22,7 +22,7 @@ import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.util.EntityUtil;
+import org.ywzj.vehicle.util.LoadedBlockGetter;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.util.VehicleExplosion;
@@ -47,12 +47,11 @@ public class AerialBombEntity extends AmmoEntity {
     private VehicleSound soundIncoming;
 
     public AerialBombEntity(EntityType<? extends Projectile> entityType, Level level) {
-        super(AllEntities.ROCKET.get(), level, null);
+        this(entityType, level, null);
     }
 
     public AerialBombEntity(EntityType<? extends Projectile> entityType, Level level, ResourceLocation weaponId) {
         super(entityType, level, weaponId);
-        this.keepChunkLoaded = true;
     }
 
     public AerialBombEntity(PlayMessages.SpawnEntity spawnEntity, Level level) {
@@ -75,34 +74,12 @@ public class AerialBombEntity extends AmmoEntity {
         if (level().isClientSide()) {
             tickSound();
         } else {
+            if (!onGround() && life > 0 && tickCount > life) {
+                discard();
+                return;
+            }
             tickMove();
             tickHit();
-        }
-    }
-
-    private void tickMove() {
-        if (!this.isNoGravity()) {
-            Vec3 motion = this.getDeltaMovement();
-            motion = motion.add(0, -PhysicsEngine.G, 0);
-            // 空气阻力
-            double speedSqr = motion.lengthSqr();
-            if (speedSqr > 0) {
-                Vec3 drag = motion.normalize().scale(-PhysicsHelper.dragAccelerationPerTick(dragCoefficient, mass, speedSqr));
-                motion = motion.add(drag);
-            }
-            this.setDeltaMovement(motion);
-        }
-        if (!onGround()) {
-            tickGuidance();
-        }
-        Vec3 toPosition = position().add(getDeltaMovement());
-        if (!((ServerLevel) level()).isPositionEntityTicking(BlockPos.containing(toPosition))) {
-            EntityUtil.keepChunkLoaded(this, toPosition);
-            return;
-        }
-        this.move(MoverType.SELF, this.getDeltaMovement());
-        if (this.onGround()) {
-            this.setDeltaMovement(Vec3.ZERO);
         }
     }
 
@@ -117,7 +94,7 @@ public class AerialBombEntity extends AmmoEntity {
         }
     }
 
-    protected void tickHit() {
+    private void tickHit() {
         if (onGround()) {
             if (remainingPenetration < 0 && penetrationDepth > 0) {
                 remainingPenetration = penetrationDepth;
@@ -136,35 +113,6 @@ public class AerialBombEntity extends AmmoEntity {
                 this.kill();
             }
         }
-    }
-
-    private void penetrateOneBlock() {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        pos.set(this.blockPosition());
-        pos.move(0, -1, 0);
-
-        if (pos.getY() <= level().getMinBuildHeight()) {
-            remainingPenetration = 0;
-            return;
-        }
-        BlockState state = level().getBlockState(pos);
-        if (state.isAir()) {
-            this.setPos(this.getX(), pos.getY(), this.getZ());
-            return;
-        }
-        float hardness = state.getDestroySpeed(level(), pos);
-        if (hardness < 0) {
-            remainingPenetration = 0;
-            return;
-        }
-        float cost = Math.max(0.1f, hardness);
-        if (cost > remainingPenetration) {
-            remainingPenetration = 0;
-            return;
-        }
-        remainingPenetration -= cost;
-        level().destroyBlock(pos, false, this.getOwner());
-        this.setPos(this.getX(), pos.getY(), this.getZ());
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -194,8 +142,75 @@ public class AerialBombEntity extends AmmoEntity {
     }
 
     @Override
-    public float getCaliber() {
-        return 125f;
+    protected Vec3 calculateMovement() {
+        if (!this.isNoGravity()) {
+            Vec3 motion = this.getDeltaMovement();
+            motion = motion.add(0, -PhysicsEngine.G, 0);
+            // 空气阻力
+            double speedSqr = motion.lengthSqr();
+            if (speedSqr > 0) {
+                Vec3 drag = motion.normalize().scale(-PhysicsHelper.dragAccelerationPerTick(dragCoefficient, mass, speedSqr));
+                motion = motion.add(drag);
+            }
+            this.setDeltaMovement(motion);
+        }
+        if (!onGround()) {
+            tickGuidance();
+        }
+        return getDeltaMovement();
+    }
+
+    @Override
+    protected void moveSegment(Vec3 end) {
+        Vec3 movement = end.subtract(position());
+        AABB area = getBoundingBox().expandTowards(movement).inflate(1);
+        ServerLevel level = (ServerLevel) level();
+        LoadedBlockGetter blocks = new LoadedBlockGetter(level);
+        if (level.isPositionEntityTicking(blockPosition())
+                && blocks.hasChunksAt(Mth.floor(area.minX), Mth.floor(area.minZ), Mth.floor(area.maxX), Mth.floor(area.maxZ))) {
+            move(MoverType.SELF, movement);
+        } else {
+            BlockHitResult hit = blocks.clip(new ClipContext(position(), end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            setPos(hit.getLocation());
+            setOnGround(hit.getType() == HitResult.Type.BLOCK && movement.y < 0);
+        }
+        if (this.onGround()) {
+            this.setDeltaMovement(Vec3.ZERO);
+        }
+    }
+
+    private void penetrateOneBlock() {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        pos.set(this.blockPosition());
+        pos.move(0, -1, 0);
+
+        if (pos.getY() <= level().getMinBuildHeight()) {
+            remainingPenetration = 0;
+            return;
+        }
+        LoadedBlockGetter blocks = new LoadedBlockGetter((ServerLevel) level());
+        if (!blocks.hasChunksAt(pos.getX() - 1, pos.getZ() - 1, pos.getX() + 1, pos.getZ() + 1)) {
+            remainingPenetration = 0;
+            return;
+        }
+        BlockState state = blocks.getBlockState(pos);
+        if (state.isAir()) {
+            this.setPos(this.getX(), pos.getY(), this.getZ());
+            return;
+        }
+        float hardness = state.getDestroySpeed(level(), pos);
+        if (hardness < 0) {
+            remainingPenetration = 0;
+            return;
+        }
+        float cost = Math.max(0.1f, hardness);
+        if (cost > remainingPenetration) {
+            remainingPenetration = 0;
+            return;
+        }
+        remainingPenetration -= cost;
+        level().destroyBlock(pos, false, this.getOwner());
+        this.setPos(this.getX(), pos.getY(), this.getZ());
     }
 
     private void intercept(Entity target, Vec3 pos) {
@@ -283,6 +298,11 @@ public class AerialBombEntity extends AmmoEntity {
         Vec3 newDir = bombVel.normalize().scale(1 - steeringBlend)
                 .add(lookDir.scale(steeringBlend)).normalize();
         this.setDeltaMovement(newDir.scale(bombSpeed));
+    }
+
+    @Override
+    public float getCaliber() {
+        return 125f;
     }
 
 }

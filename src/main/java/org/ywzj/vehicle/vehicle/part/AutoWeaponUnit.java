@@ -6,6 +6,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.vehicle.AmmoManager;
 
 import java.util.Comparator;
 import java.util.List;
@@ -20,7 +21,7 @@ public class AutoWeaponUnit extends WeaponUnit {
         if (!vehicle.level().isClientSide()) {
             double radius = 32.0;
             AABB box = vehicle.getBoundingBox().inflate(radius);
-            List<Entity> entities = vehicle.level().getEntities(
+            List<Entity> entities = AmmoManager.getEntities(
                     vehicle,
                     box,
                     this::shouldAim

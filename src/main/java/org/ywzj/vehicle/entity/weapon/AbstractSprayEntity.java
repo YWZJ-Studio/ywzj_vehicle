@@ -1,6 +1,5 @@
 package org.ywzj.vehicle.entity.weapon;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -63,14 +62,7 @@ public abstract class AbstractSprayEntity extends AmmoEntity {
             discard();
             return;
         }
-        Vec3 next = position().add(getDeltaMovement());
-        if (!level().hasChunkAt(BlockPos.containing(next))) {
-            discard();
-            return;
-        }
-        tickHit();
-        if (!isRemoved()) {
-            setPos(next);
+        if (tickMove()) {
             setDeltaMovement(getDeltaMovement().scale(DRAG).add(0, -GRAVITY, 0));
         }
     }
@@ -113,13 +105,12 @@ public abstract class AbstractSprayEntity extends AmmoEntity {
     }
 
     @Override
-    protected void tickHit() {
+    protected void moveSegment(Vec3 end) {
         if (!(level() instanceof ServerLevel server)) {
             return;
         }
         Vec3 start = position();
-        Vec3 end = start.add(getDeltaMovement());
-        BlockHitResult block = level().clip(createClipContext(start, end));
+        BlockHitResult block = getCollisionBlocks().clip(createClipContext(start, end));
         BulletHitResult entity = EntityUtil.findEntitiesOnPath(this, start, end).stream()
                 .filter(hit -> hit.getEntity().isAlive() && hit.getEntity() != getOwner()
                         && hit.getEntity() != vehicle && hit.getEntity().getRootVehicle() != vehicle)
@@ -134,6 +125,8 @@ public abstract class AbstractSprayEntity extends AmmoEntity {
             onSprayHitBlock(server, block);
             setPos(block.getLocation());
             discard();
+        } else {
+            setPos(end);
         }
     }
 

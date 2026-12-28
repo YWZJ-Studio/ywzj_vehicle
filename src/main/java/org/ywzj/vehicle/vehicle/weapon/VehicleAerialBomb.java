@@ -29,6 +29,7 @@ public class VehicleAerialBomb extends AbstractVehicleWeapon<VehicleAerialBombWe
         for (AimContext aimContext : aimContexts) {
             AerialBombEntity entity = new AerialBombEntity(AllEntities.AERIAL_BOMB.get(), vehicle.level(), data.getWeaponId());
             entity.mass = data.getMass();
+            entity.life = data.getLife();
             entity.explosion = data.getExplosion();
             entity.fuseDelayTick = data.getFuseDelayTick();
             entity.penetrationDepth = data.getPenetrationDepth();

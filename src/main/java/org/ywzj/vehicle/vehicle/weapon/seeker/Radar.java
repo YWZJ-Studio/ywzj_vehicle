@@ -3,6 +3,7 @@ package org.ywzj.vehicle.vehicle.weapon.seeker;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
@@ -10,7 +11,9 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.entity.PartEntity;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.AmmoManager;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.RadarUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
@@ -51,7 +54,7 @@ public class Radar {
         double maxScanDistanceSqr = maxScanDistance * maxScanDistance;
         AABB scanBox = new AABB(worldRadarPosition.subtract(maxScanDistance, maxScanDistance, maxScanDistance),
                 worldRadarPosition.add(maxScanDistance, maxScanDistance, maxScanDistance));
-        for (Entity entity : level.isClientSide() ? getClientLevelEntities(radarOwner, scanBox) : level.getEntities(radarOwner, scanBox)) {
+        for (Entity entity : level.isClientSide() ? getClientLevelEntities(radarOwner, scanBox) : AmmoManager.getEntities(radarOwner, scanBox, EntitySelector.NO_SPECTATORS)) {
             // 基础校验
             if (entity.getVehicle() != null
                     || !entity.isAlive()
@@ -76,7 +79,7 @@ public class Radar {
         double maxScanDistanceSqr = maxScanDistance * maxScanDistance;
         AABB scanBox = new AABB(worldRadarPosition.subtract(maxScanDistance, maxScanDistance, maxScanDistance),
                 worldRadarPosition.add(maxScanDistance, maxScanDistance, maxScanDistance));
-        for (Entity entity : level.isClientSide() ? getClientLevelEntities(radarOwner, scanBox) : level.getEntities(radarOwner, scanBox)) {
+        for (Entity entity : level.isClientSide() ? getClientLevelEntities(radarOwner, scanBox) : AmmoManager.getEntities(radarOwner, scanBox, EntitySelector.NO_SPECTATORS)) {
             float rcs = 1;
             if (entity instanceof AbstractVehicle vehicle) {
                 if (vehicle.isDestroyed()) {
@@ -101,7 +104,7 @@ public class Radar {
             if (!antiGround) {
                 Vec3 entityPos = entity.position();
                 Vec3 checkPos = entityPos.add(entityPos.subtract(worldRadarPosition).normalize().scale(128));
-                if (checkPos.y < radarOwner.level().getHeight(Heightmap.Types.MOTION_BLOCKING, radarOwner.getBlockX(), radarOwner.getBlockZ())) {
+                if (checkPos.y < getGroundHeight(radarOwner)) {
                     continue;
                 }
             }
@@ -125,6 +128,17 @@ public class Radar {
             return false;
         });
         return detectedEntities;
+    }
+
+    private static int getGroundHeight(Entity radarOwner) {
+        Level level = radarOwner.level();
+        if (radarOwner instanceof AmmoEntity && !level.isClientSide()) {
+            var pos = radarOwner.chunkPosition();
+            var chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+            return chunk == null ? level.getMinBuildHeight()
+                    : chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, radarOwner.getBlockX(), radarOwner.getBlockZ()) + 1;
+        }
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, radarOwner.getBlockX(), radarOwner.getBlockZ());
     }
 
     public static Entity findTarget(RadarUnit radarUnit, float fov, WeaponUnit weaponUnit) {

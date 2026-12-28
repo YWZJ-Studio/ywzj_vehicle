@@ -117,45 +117,35 @@ public abstract class GrenadeEntity extends AmmoEntity {
     @Override
     public void tick() {
         super.tick();
-        var result = this.doMultiBounce(this.getDeltaMovement());
-
-        this.checkInsideBlocks();
-
-        Vec3 vec3 = result.deltaMovement();
-        double x = result.location().x();
-        double y = result.location().y();
-        double z = result.location().z();
-
-        this.setDeltaMovement(vec3);
-        this.updateRotation();
-
-        float f;
-        if (this.isInWater()) {
-            for (int i = 0; i < 4; ++i) {
-                this.level().addParticle(ParticleTypes.BUBBLE, x - vec3.x * 0.25D, y - vec3.y * 0.25D, z - vec3.z * 0.25D, vec3.x, vec3.y, vec3.z);
-            }
-            f = 0.8F;
-        } else {
-            f = 0.99F;
+        if (tickMove()) {
+            tickVelocity();
         }
-
-        this.setDeltaMovement(vec3.scale(f));
-        if (!this.isNoGravity()) {
-            Vec3 vec31 = this.getDeltaMovement();
-            this.setDeltaMovement(vec31.x, vec31.y - (double) this.getGravity(), vec31.z);
-        }
-
-        this.setPos(x, y, z);
-
-        if (this.tickCount >= life) {
-            if (!this.level().isClientSide()) {
-                this.onDeath(null);
-            }
-        }
-
         if (this.level().isClientSide()) {
             this.renderTailParticle();
+        } else if (this.tickCount >= life) {
+            this.onDeath(null);
         }
+    }
+
+    private void tickVelocity() {
+        Vec3 velocity = getDeltaMovement();
+        this.updateRotation();
+        float friction = 0.99F;
+        if (this.isInWater()) {
+            for (int i = 0; i < 4; ++i) {
+                this.level().addParticle(ParticleTypes.BUBBLE, getX() - velocity.x * 0.25D, getY() - velocity.y * 0.25D, getZ() - velocity.z * 0.25D, velocity.x, velocity.y, velocity.z);
+            }
+            friction = 0.8F;
+        }
+        setDeltaMovement(velocity.scale(friction).add(0, isNoGravity() ? 0 : -getGravity(), 0));
+    }
+
+    @Override
+    protected void moveSegment(Vec3 end) {
+        BounceResult result = doMultiBounce(end.subtract(position()));
+        checkInsideBlocks();
+        setDeltaMovement(result.deltaMovement());
+        setPos(result.location());
     }
 
     @Override
@@ -172,7 +162,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
             case BLOCK -> {
                 BlockHitResult blockResult = (BlockHitResult) result;
                 BlockPos resultPos = blockResult.getBlockPos();
-                BlockState state = this.level().getBlockState(resultPos);
+                BlockState state = getCollisionBlocks().getBlockState(resultPos);
                 SoundEvent event = state.getBlock().getSoundType(state, this.level(), resultPos, this).getStepSound();
                 double speed = this.getDeltaMovement().length();
                 if (speed > 0.1) {
@@ -203,7 +193,7 @@ public abstract class GrenadeEntity extends AmmoEntity {
     public BounceResult doMultiBounce(Vec3 deltaMovement) {
         Vec3 start = this.position();
         Vec3 end = start.add(deltaMovement);
-        Vec3 endVecOffset = new Vec3(deltaMovement.x, deltaMovement.y, deltaMovement.z);
+        Vec3 endVecOffset = deltaMovement;
         for (int i = 0; i < 3; i++) {
             HitResult hitResult = this.getHitResult(start, end, endVecOffset, this::canHitEntity, this.level());
             if (hitResult.getType() == HitResult.Type.BLOCK) {
@@ -258,15 +248,15 @@ public abstract class GrenadeEntity extends AmmoEntity {
     }
 
     public HitResult getHitResult(Vec3 start, Vec3 end, Vec3 endVecOffset, Predicate<Entity> pFilter, Level pLevel) {
-        HitResult hitresult = pLevel.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
-        if (hitresult.getType() != HitResult.Type.MISS) {
-            end = hitresult.getLocation();
+        HitResult hitResult = getCollisionBlocks().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        if (hitResult.getType() != HitResult.Type.MISS) {
+            end = hitResult.getLocation();
         }
         HitResult hitresult1 = ProjectileUtil.getEntityHitResult(pLevel, this, start, end, this.getBoundingBox().expandTowards(endVecOffset).inflate(1.0D), pFilter);
         if (hitresult1 != null) {
-            hitresult = hitresult1;
+            hitResult = hitresult1;
         }
-        return hitresult;
+        return hitResult;
     }
 
     public void onDeath(@Nullable HitResult hitResult) {

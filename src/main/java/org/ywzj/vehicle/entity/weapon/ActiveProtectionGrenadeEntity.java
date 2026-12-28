@@ -16,6 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.PlayMessages;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.custom.weapon.data.VehicleGrenadeWeaponData;
+import org.ywzj.vehicle.vehicle.AmmoManager;
 
 import java.util.Comparator;
 import java.util.List;
@@ -47,7 +48,7 @@ public class ActiveProtectionGrenadeEntity extends GrenadeEntity {
             ServerLevel level = (ServerLevel) this.level();
             double radius = 8.0;
             AABB box = getBoundingBox().inflate(radius);
-            List<Entity> entities = level().getEntities(
+            List<Entity> entities = AmmoManager.getEntities(
                     this,
                     box,
                     this::shouldCatch

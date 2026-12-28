@@ -4,12 +4,10 @@ import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockA
 import com.maydaymemory.mae.control.runner.AnimationContext;
 import com.maydaymemory.mae.control.runner.AnimationRunner;
 import com.maydaymemory.mae.control.runner.LoopingState;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -41,7 +39,6 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleWarn;
 import org.ywzj.vehicle.particle.MissileTrailOption;
-import org.ywzj.vehicle.util.EntityUtil;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.util.VehicleExplosion;
@@ -101,7 +98,6 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         super(entityType, level, data.getWeaponId());
         initMissile(data);
         this.weaponUnit = weaponUnit;
-        this.keepChunkLoaded = true;
     }
 
     public MissileEntity(EntityType<? extends Projectile> entityType, Level level) {
@@ -158,6 +154,20 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         animationRunner.setState(new LoopingState(System::nanoTime));
     }
 
+    @Override
+    public void writeData(CompoundTag data) {
+        if (getOwner() != null) {
+            data.putInt("ownerId", getOwner().getId());
+        }
+    }
+
+    @Override
+    public void readData(CompoundTag data) {
+        if (data.contains("ownerId")) {
+            ownerId = data.getInt("ownerId");
+        }
+    }
+
     private void initMissile(VehicleMissileWeaponData data) {
         this.caliber = data.getCaliber() < 40 ? 200 : data.getCaliber();
         this.seekerFov = data.getSeekerFov();
@@ -200,9 +210,9 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
             tickShake();
             updateOwner();
         } else {
-            tickGuidance();
-            tickMove();
-            tickHit();
+            if (tickMove() && targetEntity == null && targetPos == null) {
+                alignToVelocity();
+            }
             life -= 1;
             if (life < 0 && !isRemoved()) {
                 if (explosion != null) {
@@ -214,9 +224,9 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         }
     }
 
-    private void tickGuidance() {
+    private Vec3 tickGuidance() {
         if (tickCount < coldLaunchTimeTick) {
-            return;
+            return Vec3.ZERO;
         }
         if (guidance == VehicleMissileWeaponData.Guidance.HOMING) {
             tickTrack();
@@ -264,48 +274,10 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
             if (delta.length() > speed) {
                 delta = delta.normalize().scale(speed);
             }
-            this.setPos(pos.add(delta));
             this.setRot(Mth.rotLerp(maneuverability, this.getYRot(), rot.y), Mth.lerp(maneuverability, this.getXRot(), rot.x));
+            return delta;
         }
-    }
-
-    private void tickMove() {
-        if (targetVec != null && targetPos != null && this.position().distanceTo(targetPos) < 5f) {
-            targetPos = VectorUtil.hitPosition(this, targetPos, targetPos.add(targetVec.scale(256)));
-        }
-        Vec3 velocity = this.getDeltaMovement();
-        if (isMotorBurning()) {
-            Vec3 lookDir = this.getLookAngle();
-            // 推力
-            double acceleration = (PhysicsHelper.accelerationPerTick(this.thrust, this.mass));
-            velocity = velocity.add(lookDir.scale(acceleration));
-        }
-        // 空气阻力
-        double speedSqr = velocity.lengthSqr();
-        if (speedSqr > 0) {
-            Vec3 drag = velocity.normalize().scale(-PhysicsHelper.dragAccelerationPerTick(dragCoefficient, mass, speedSqr));
-            velocity = velocity.add(drag);
-        }
-        // 重力
-        velocity = velocity.subtract(0, PhysicsEngine.G, 0);
-        // 更新速度与位置
-        double dx = this.getX() + velocity.x;
-        double dy = this.getY() + velocity.y;
-        double dz = this.getZ() + velocity.z;
-        if (!((ServerLevel) level()).isPositionEntityTicking(BlockPos.containing(dx, dy, dz))) {
-            EntityUtil.keepChunkLoaded(this, new Vec3(dx, dy, dz));
-            return;
-        }
-        this.setDeltaMovement(velocity);
-        this.setPos(dx, dy, dz);
-        // 自动归正
-        if (targetEntity == null && targetPos == null) {
-            if (velocity.lengthSqr() > 0.01) {
-                Vec2 velocityRot = VectorUtil.vecToRot(velocity);
-                this.setXRot(Mth.lerp(0.2f, this.getXRot(), velocityRot.x));
-                this.setYRot(Mth.rotLerp(0.2f, this.getYRot(), velocityRot.y));
-            }
-        }
+        return Vec3.ZERO;
     }
 
     private void tickPresetGuidance() {
@@ -446,6 +418,17 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
     }
 
     @OnlyIn(Dist.CLIENT)
+    public void tickSound() {
+        if (tickCount < coldLaunchTimeTick) {
+            return;
+        }
+        if (sound == null) {
+            sound = new VehicleSound(AllSounds.ROCKET_FLYING.get(), 1f, 1f, 1f, false, 50, true, true, this.getId());
+            sound.play();
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
     private void spawnLaunchDust(MissileTrailOption option) {
         Vec3 nozzle = new Vec3(xo, yo, zo).add(engineNozzleOffset
                 .xRot(-xRotO * Mth.DEG_TO_RAD)
@@ -462,46 +445,6 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         }
     }
 
-    @OnlyIn(Dist.CLIENT)
-    public void tickSound() {
-        if (tickCount < coldLaunchTimeTick) {
-            return;
-        }
-        if (sound == null) {
-            sound = new VehicleSound(AllSounds.ROCKET_FLYING.get(), 1f, 1f, 1f, false, 50, true, true, this.getId());
-            sound.play();
-        }
-    }
-
-    @Override
-    public void writeData(CompoundTag data) {
-        if (getOwner() != null) {
-            data.putInt("ownerId", getOwner().getId());
-        }
-    }
-
-    @Override
-    public void readData(CompoundTag data) {
-        if (data.contains("ownerId")) {
-            ownerId = data.getInt("ownerId");
-        }
-    }
-
-    @Override
-    public float getCaliber() {
-        return caliber;
-    }
-
-    @Override
-    public boolean isLightActive() {
-        return isMotorBurning();
-    }
-
-    public boolean isMotorBurning() {
-        int motorTick = tickCount - coldLaunchTimeTick;
-        return motorTick >= 0 && motorTick <= motorBurnTime;
-    }
-
     private List<Entity> detectTargets() {
         return Radar.detectTargets(this, this.position(), activeRadarActivationRange, false,
                 entityPos -> Math.toDegrees(VectorUtil.angleBetween(this.getLookAngle(), entityPos.subtract(this.position()))) <= seekerFov);
@@ -511,6 +454,31 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         if (ownerId == LocalVehiclePlayer.instance.getPlayer().getId()) {
             LocalVehiclePlayer.instance.missiles.put(this, LocalVehiclePlayer.instance.getPlayer().tickCount);
         }
+    }
+
+    @Override
+    protected Vec3 calculateMovement() {
+        Vec3 correction = tickGuidance();
+        if (targetVec != null && targetPos != null && this.position().distanceTo(targetPos) < 5f) {
+            targetPos = VectorUtil.hitPosition(this, targetPos, targetPos.add(targetVec.scale(256)));
+        }
+        Vec3 velocity = this.getDeltaMovement();
+        if (isMotorBurning()) {
+            Vec3 lookDir = this.getLookAngle();
+            // 推力
+            double acceleration = (PhysicsHelper.accelerationPerTick(this.thrust, this.mass));
+            velocity = velocity.add(lookDir.scale(acceleration));
+        }
+        // 空气阻力
+        double speedSqr = velocity.lengthSqr();
+        if (speedSqr > 0) {
+            Vec3 drag = velocity.normalize().scale(-PhysicsHelper.dragAccelerationPerTick(dragCoefficient, mass, speedSqr));
+            velocity = velocity.add(drag);
+        }
+        // 重力
+        velocity = velocity.subtract(0, PhysicsEngine.G, 0);
+        this.setDeltaMovement(velocity);
+        return velocity.add(correction);
     }
 
     private boolean initializePresetPath() {
@@ -748,6 +716,21 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         deltaX = Mth.clamp(deltaX, (float)-maxAnglePerTick, (float)maxAnglePerTick);
         deltaY = Mth.clamp(deltaY, (float)-maxAnglePerTick, (float)maxAnglePerTick);
         return new Vec2(curX + deltaX, curY + deltaY);
+    }
+
+    @Override
+    public float getCaliber() {
+        return caliber;
+    }
+
+    @Override
+    public boolean isLightActive() {
+        return isMotorBurning();
+    }
+
+    public boolean isMotorBurning() {
+        int motorTick = tickCount - coldLaunchTimeTick;
+        return motorTick >= 0 && motorTick <= motorBurnTime;
     }
 
 }

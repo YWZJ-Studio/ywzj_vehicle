@@ -36,13 +36,13 @@ public class EntityUtil {
     private static final Predicate<Entity> PROJECTILE_TARGETS = input -> input != null && input.isPickable() && !input.isSpectator();
 
     public static void keepChunkLoaded(Entity entity, Vec3 position) {
-        ((ServerLevel) entity.level()).getChunkSource().addRegionTicket(TicketType.POST_TELEPORT,
-                new ChunkPos(BlockPos.containing(position)),
-                3, entity.getId());
-        ((ServerLevel) entity.level()).getChunkSource().addRegionTicket(TicketType.POST_TELEPORT,
-                new ChunkPos(BlockPos.containing(position.add(entity.getLookAngle().normalize().scale(entity.getDeltaMovement().length())))),
-                3, entity.getId());
+        keepChunkLoaded(entity, new ChunkPos(BlockPos.containing(position)));
+        Vec3 next = position.add(entity.getLookAngle().normalize().scale(entity.getDeltaMovement().length()));
+        keepChunkLoaded(entity, new ChunkPos(BlockPos.containing(next)));
+    }
 
+    public static void keepChunkLoaded(Entity entity, ChunkPos chunk) {
+        ((ServerLevel) entity.level()).getChunkSource().addRegionTicket(TicketType.POST_TELEPORT, chunk, 3, entity.getId());
     }
 
     public static void hurt(DamageSource source, Entity entity, float damage) {
@@ -69,7 +69,7 @@ public class EntityUtil {
         Entity hitEntity = null;
         boolean headshot = false;
         // 获取子弹 tick 路径上所有的实体
-        AABB searchBox = bulletEntity.getBoundingBox().expandTowards(bulletEntity.getDeltaMovement()).inflate(1.0);
+        AABB searchBox = bulletEntity.getBoundingBox().expandTowards(endVec.subtract(startVec)).inflate(1.0);
         List<Entity> entities = VehicleManager.getEntities(bulletEntity, searchBox, PROJECTILE_TARGETS);
         double closestDistance = Double.MAX_VALUE;
         Entity owner = bulletEntity.getOwner();
@@ -101,7 +101,7 @@ public class EntityUtil {
     @NotNull
     public static List<BulletHitResult> findEntitiesOnPath(Projectile bulletEntity, Vec3 startVec, Vec3 endVec) {
         List<BulletHitResult> hitEntities = new ArrayList<>();
-        AABB searchBox = bulletEntity.getBoundingBox().expandTowards(bulletEntity.getDeltaMovement()).inflate(1.0);
+        AABB searchBox = bulletEntity.getBoundingBox().expandTowards(endVec.subtract(startVec)).inflate(1.0);
         List<Entity> entities = VehicleManager.getEntities(bulletEntity, searchBox, PROJECTILE_TARGETS);
         Entity owner = bulletEntity.getOwner();
         for (Entity entity : entities) {
