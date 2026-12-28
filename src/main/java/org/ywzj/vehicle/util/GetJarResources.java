@@ -11,7 +11,6 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.stream.Stream;
 
 /**
  * 参考自TaCZ
@@ -72,41 +71,53 @@ public final class GetJarResources {
         if (Files.isDirectory(targetPath)) {
             deleteFiles(targetPath);
         }
-        // 使用 Files.walk() 遍历文件夹中的所有内容
-        try (Stream<Path> stream = Files.walk(Paths.get(sourceURI), Integer.MAX_VALUE)) {
-            stream.forEach(source -> {
-                // 生成目标路径
-                Path target = targetPath.resolve(sourceURI.relativize(source.toUri()).toString());
-                try {
-                    // 复制文件或文件夹
-                    if (Files.isDirectory(source)) {
-                        Files.createDirectories(target);
-                    } else {
-                        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-                    }
-                } catch (IOException e) {
-                    // 处理异常，例如权限问题等
-                    e.printStackTrace();
+        copyFolder(Paths.get(sourceURI), targetPath);
+    }
+
+    public static void copyFolder(Path root, Path targetPath) throws IOException {
+        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+
+            private Path target(Path source) throws IOException {
+                Path path = targetPath.resolve(root.relativize(source).toString()).normalize();
+                if (!path.startsWith(targetPath)) {
+                    throw new IOException("Invalid resource path: " + source);
                 }
-            });
-        }
+                return path;
+            }
+
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                Files.createDirectories(target(dir));
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                if (!attrs.isRegularFile()) {
+                    throw new IOException("Invalid resource file: " + file);
+                }
+                Files.copy(file, target(file), StandardCopyOption.REPLACE_EXISTING);
+                return FileVisitResult.CONTINUE;
+            }
+
+        });
     }
 
     public static void deleteFiles(Path targetPath) throws IOException {
         Files.walkFileTree(targetPath, new SimpleFileVisitor<>() {
-            // 先去遍历删除文件
+
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 Files.delete(file);
                 return FileVisitResult.CONTINUE;
             }
 
-            // 再去遍历删除目录
             @Override
             public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
                 Files.delete(dir);
                 return FileVisitResult.CONTINUE;
             }
+
         });
     }
 

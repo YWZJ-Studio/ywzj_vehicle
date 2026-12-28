@@ -21,6 +21,9 @@ public class PackMeta {
     @SerializedName("version")
     private String version = "1.0.0";
 
+    @SerializedName("extract")
+    private boolean extract;
+
     @SerializedName("date")
     private String date = "2026-01-01";
 
@@ -50,6 +53,10 @@ public class PackMeta {
 
     public String getVersion() {
         return version;
+    }
+
+    public boolean isExtract() {
+        return extract;
     }
 
     public String getDate() {
