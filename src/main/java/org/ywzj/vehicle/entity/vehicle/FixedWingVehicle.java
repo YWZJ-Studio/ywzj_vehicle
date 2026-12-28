@@ -284,6 +284,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
 
     @Override
     protected Vec3 tickMove() {
+        var controlUnit = getDriverControlUnit();
         // 三个正交轴
         Vector3f[] axes;
         boolean supported = onGround();

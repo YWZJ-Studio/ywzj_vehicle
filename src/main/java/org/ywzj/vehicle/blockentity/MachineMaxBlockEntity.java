@@ -292,7 +292,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
     }
 
     /**
-     * Tree 模型与其绑定姿势实例仅由当前方块实体持有。cube 会在此处烘焙为模型空间静态几何。
+     * Tree 模型与其绑定姿势实例仅由当前方块实体持有。cube 会在此处烘焙为模型空间静态几何
      */
     private void prepareAnimation() {
         if (printingModelInstance != null || craftingVehicleId == null) {

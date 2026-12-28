@@ -24,6 +24,7 @@ import org.ywzj.vehicle.network.message.*;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.HookUnit;
+import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.part.RadarUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.weapon.AbstractVehicleWeapon;
@@ -38,8 +39,6 @@ public class InputHandler {
     public static boolean freeCamera;
     public static float playerXRotO;
     public static float playerYRotO;
-    public static float controlXRotO;
-    public static float controlYRotO;
     private static long waitSwitchSeatTime;
 
     @SubscribeEvent
@@ -244,36 +243,33 @@ public class InputHandler {
             if (!CHANGE_SEAT.isDown()) {
                 waitSwitchSeatTime = System.currentTimeMillis();
             }
-            if (player.equals(vehicle.controlUnit.getOperator())) {
+            PartUnit<?> partUnit = vehicle.getOwnOperatorUnit(player);
+            if (partUnit != null) {
+                ClientVehicleMoveControl control = new ClientVehicleMoveControl();
                 if (instance.lostControl) {
-                    ControlUnit controlUnit = new ControlUnit(vehicle);
-                    controlUnit.xRot = 0;
-                    controlUnit.yRot = playerYRotO;
-                    sendControl(vehicle, controlUnit);
+                    control.yRot = playerYRotO;
+                    sendControl(partUnit, control);
                     return;
                 }
-                ControlUnit controlUnit = new ControlUnit(vehicle);
-                controlUnit.forward = FORWARD.isDown();
-                controlUnit.backward = BACKWARD.isDown();
-                controlUnit.left = LEFT.isDown();
-                controlUnit.right = RIGHT.isDown();
-                controlUnit.up = UP.isDown();
-                controlUnit.down = DOWN.isDown();
-                controlUnit.leftYaw = LEFT_YAW.isDown();
-                controlUnit.rightYaw = RIGHT_YAW.isDown();
-                controlUnit.functionalUp = FUNCTIONAL_UP.isDown();
-                controlUnit.functionalDown = FUNCTIONAL_DOWN.isDown();
-                controlUnit.functionalLeft = FUNCTIONAL_LEFT.isDown();
-                controlUnit.functionalRight = FUNCTIONAL_RIGHT.isDown();
-                if (freeCamera || instance.playerLerpSteps > 0) {
-                    controlUnit.xRot = controlXRotO;
-                    controlUnit.yRot = controlYRotO;
+                control.forward = FORWARD.isDown();
+                control.backward = BACKWARD.isDown();
+                control.left = LEFT.isDown();
+                control.right = RIGHT.isDown();
+                control.up = UP.isDown();
+                control.down = DOWN.isDown();
+                control.leftYaw = LEFT_YAW.isDown();
+                control.rightYaw = RIGHT_YAW.isDown();
+                control.functionalUp = FUNCTIONAL_UP.isDown();
+                control.functionalDown = FUNCTIONAL_DOWN.isDown();
+                control.functionalLeft = FUNCTIONAL_LEFT.isDown();
+                control.functionalRight = FUNCTIONAL_RIGHT.isDown();
+                if (freeCamera || instance.playerLerpSteps > 0
+                        || (instance.viewType == LocalVehiclePlayer.ViewType.SCOPE && vehicle instanceof FixedWingVehicle)) {
+                    control.xRot = partUnit.controlUnit.xRot;
+                    control.yRot = partUnit.controlUnit.yRot;
                 } else if (instance.viewType == LocalVehiclePlayer.ViewType.SCOPE && vehicle instanceof RotaryWingVehicle) {
-                    controlUnit.xRot = 0;
-                    controlUnit.yRotKeep = true;
-                } else if (instance.viewType == LocalVehiclePlayer.ViewType.SCOPE && vehicle instanceof FixedWingVehicle) {
-                    controlUnit.xRot = controlXRotO;
-                    controlUnit.yRot = controlYRotO;
+                    control.xRot = 0;
+                    control.yRotKeep = true;
                 } else {
                     Vec2 controlRot;
                     if (vehicle instanceof RotaryWingVehicle || vehicle instanceof FixedWingVehicle) {
@@ -281,13 +277,10 @@ public class InputHandler {
                     } else {
                         controlRot = VectorUtil.vecToRot(instance.cameraDirection(0));
                     }
-                    controlUnit.xRot = controlRot.x;
-                    controlUnit.yRot = controlRot.y;
-                    controlXRotO = controlUnit.xRot;
-                    controlYRotO = controlUnit.yRot;
+                    control.xRot = controlRot.x;
+                    control.yRot = controlRot.y;
                 }
-                vehicle.controlUnit.update(controlUnit);
-                sendControl(vehicle, controlUnit);
+                sendControl(partUnit, control);
             }
             if (!freeCamera) {
                 playerXRotO = player.getXRot();
@@ -345,25 +338,9 @@ public class InputHandler {
         }
     }
 
-    private static void sendControl(AbstractVehicle vehicle, ControlUnit controlUnit) {
-        ClientVehicleMoveControl control = new ClientVehicleMoveControl();
-        control.vehicleEntityId = vehicle.getId();
-        control.forward = controlUnit.forward;
-        control.backward = controlUnit.backward;
-        control.left = controlUnit.left;
-        control.right = controlUnit.right;
-        control.up = controlUnit.up;
-        control.down = controlUnit.down;
-        control.leftYaw = controlUnit.leftYaw;
-        control.rightYaw = controlUnit.rightYaw;
-        control.functionalUp = controlUnit.functionalUp;
-        control.functionalDown = controlUnit.functionalDown;
-        control.functionalLeft = controlUnit.functionalLeft;
-        control.functionalRight = controlUnit.functionalRight;
-        control.xRot = controlUnit.xRot;
-        control.xRotKeep = controlUnit.xRotKeep;
-        control.yRot = controlUnit.yRot;
-        control.yRotKeep = controlUnit.yRotKeep;
+    private static void sendControl(PartUnit<?> partUnit, ClientVehicleMoveControl control) {
+        control.vehicleEntityId = partUnit.getVehicle().getId();
+        partUnit.controlUnit.update(control);
         Channel.CHANNEL.sendToServer(control);
     }
 

@@ -32,6 +32,7 @@ public class DumpTruck extends WheeledVehicle {
         super.tick();
         if (level().isClientSide) {
             if (getDriver() != null) {
+                var controlUnit = getDriverControlUnit();
                 if (controlUnit.functionalUp || controlUnit.functionalDown) {
                     RotatableUnit bed = (RotatableUnit) partUnits.get(1);
                     if (controlUnit.functionalUp) {

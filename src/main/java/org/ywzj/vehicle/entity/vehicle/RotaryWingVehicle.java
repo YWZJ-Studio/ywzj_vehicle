@@ -186,6 +186,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
             pitchInput = getPitchInput();
             rollInput = getRollInput();
         } else {
+            var controlUnit = getDriverControlUnit();
             if (controlUnit.left || controlUnit.right) {
                 setRollInput(controlUnit.left ? -1 : 1);
             } else {
@@ -214,6 +215,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
 
     @Override
     protected Vec3 tickMove() {
+        var controlUnit = getDriverControlUnit();
         // 总距控制
         float collectivePitch = getCollectivePitch();
         if (controlUnit.up) {
@@ -362,6 +364,7 @@ public class RotaryWingVehicle extends AbstractVehicle implements IAnimationEnti
         if (cargoRope == null) {
             return;
         }
+        var controlUnit = getDriverControlUnit();
         float cableLength = cargoRope.getLength();
         if (controlUnit.functionalDown) {
             cableLength = Mth.clamp(cableLength + 1, 0, cargoRope.getMaxLength());

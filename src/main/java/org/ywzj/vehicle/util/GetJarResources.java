@@ -38,7 +38,7 @@ public final class GetJarResources {
     }
 
     /**
-     * 复制本模组的文件夹到指定文件夹。将强行覆盖原文件夹。
+     * 复制本模组的文件夹到指定文件夹。将强行覆盖原文件夹
      *
      */
     public static void copyModDirectory(String sourcePath, Path targetPath) {

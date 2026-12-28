@@ -148,6 +148,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
 
     @Override
     protected Vec3 tickMove() {
+        var controlUnit = getDriverControlUnit();
         if (getDriver() == null) {
             controlUnit.reset();
         }
@@ -212,7 +213,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
         float turn = powerScale > 0 && gauge > 1.0E-5 ? turnSpeed : 0;
         float maxMeanSpeed = Math.abs(applyThrottle(meanSpeed, throttle, powerScale));
         boolean poweredDrive = powerScale > 0 && throttle != 0;
-        if (!controlUnit.holdGear && throttle == 0 && steering != 0 && turn != 0 && outerSpeed >= 0) {
+        if (!getDriverControlUnit().holdGear && throttle == 0 && steering != 0 && turn != 0 && outerSpeed >= 0) {
             // 仅打方向时，外履带也能带动车辆从静止起转
             float pivotSpeed = Math.min(maxSpeedForward, (float) (Math.toRadians(maxTurn * powerScale) * gauge));
             poweredDrive = outerSpeed <= pivotSpeed;
@@ -252,7 +253,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
     private float applyThrottle(float forwardSpeed, int throttle, float powerScale) {
         if (throttle == 0) return forwardSpeed;
         if (forwardSpeed * throttle < 0) {
-            return Mth.approach(forwardSpeed, 0, brakeAcceleration * (controlUnit.holdGear ? powerScale : 1));
+            return Mth.approach(forwardSpeed, 0, brakeAcceleration * (getDriverControlUnit().holdGear ? powerScale : 1));
         }
         float limit = driveSpeedLimit(throttle > 0);
         if (Math.abs(forwardSpeed) >= limit) return forwardSpeed;
@@ -261,7 +262,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
     }
 
     private float driveSpeedLimit(boolean forward) {
-        if (controlUnit.holdGear) return Math.abs(manualTargetSpeed(maxSpeedForward, maxSpeedBackward));
+        if (getDriverControlUnit().holdGear) return Math.abs(manualTargetSpeed(maxSpeedForward, maxSpeedBackward));
         return forward ? maxSpeedForward : maxSpeedBackward;
     }
 
@@ -283,6 +284,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
 
     @Override
     protected void tickEngineSpeed() {
+        var controlUnit = getDriverControlUnit();
         super.tickEngineSpeed();
         float engineSpeed = getEngineSpeed();
         boolean forward = controlUnit.holdGear ? getGear() > 0 : controlUnit.forward;

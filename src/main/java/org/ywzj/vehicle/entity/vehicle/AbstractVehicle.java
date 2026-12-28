@@ -114,7 +114,6 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     private BakedModelInstance cabinModelInstance;
     private VehicleScripts vehicleScripts;
     private Component name;
-    public final ControlUnit controlUnit;
     public List<Seat> seats;
     protected final List<PartUnit<?>> partUnits;
     protected Map<String, PartUnit<?>> partUnitMap;
@@ -168,7 +167,6 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         super(pEntityType, pLevel);
         this.vehicleId = EntityType.getKey(pEntityType);
         this.seats = new ArrayList<>();
-        this.controlUnit = new ControlUnit(this);
         this.partUnits = new ArrayList<>();
         this.partUnitMap = Map.of();
         this.suspensionUnits = new ArrayList<>();
@@ -335,8 +333,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     }
 
     public void readData(CompoundTag data) {
-        if (data.contains("driverId")) {
-            controlUnit.setOperatorId(data.getInt("driverId"));
+        if (!seats.isEmpty()) {
+            seats.get(0).partUnit.setOwnerId(data.contains("driverId") ? data.getInt("driverId") : -1);
         }
         if (data.contains("teamName")) {
             remoteTeam = level().getScoreboard().getPlayerTeam(data.getString("teamName"));
@@ -683,7 +681,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     }
 
     protected void tickGear() {
-        if (!controlUnit.holdGear && hasConfiguredGears()) {
+        if (hasConfiguredGears() && !getDriverControlUnit().holdGear) {
             Vec3 heading = VectorUtil.rotToVec(0, getYRot());
             double speed = getDeltaMovement().dot(heading);
             int gear = 0;
@@ -1045,7 +1043,6 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
                 targetSeat = emptySeatOptional.get();
             }
             if (targetSeat.seatIndex == 0) {
-                controlUnit.setOperator(livingEntity);
                 toggleEngine(true);
                 partUnits.forEach(partUnit -> {
                     if (partUnit instanceof DoorUnit doorUnit) {
@@ -1070,7 +1067,6 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             }
             Seat seat = ownSeat.get();
             if (seat.seatIndex == 0) {
-                controlUnit.setOperator(null);
                 setHornOn(false);
             }
             seat.partUnit.setOwner(null);
@@ -1088,12 +1084,11 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     }
 
     public boolean changeSeat(LivingEntity pPassenger, int toSeatIndex) {
-        if (toSeatIndex <= seats.size() && seats.get(toSeatIndex).passengerId == -1) {
+        if (toSeatIndex >= 0 && toSeatIndex < seats.size() && seats.get(toSeatIndex).passengerId == -1) {
             Optional<Seat> ownSeat = seats.stream().filter(seat -> seat.passengerId == pPassenger.getId()).findFirst();
             if (ownSeat.isPresent()) {
                 Seat seat = ownSeat.get();
                 if (seat.seatIndex == 0) {
-                    controlUnit.setOperator(null);
                     setHornOn(false);
                 }
                 seat.partUnit.setOwner(null);
@@ -1101,7 +1096,6 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
             }
             Seat toSeat = seats.get(toSeatIndex);
             if (toSeat.seatIndex == 0) {
-                controlUnit.setOperator(pPassenger);
                 toggleEngine(true);
             }
             toSeat.partUnit.setOwner(pPassenger);
@@ -1117,32 +1111,17 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     private void setSeats(int[] ids) {
         LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
         Player player = instance.getPlayer();
-        List<Integer> passengerIdsBySeat = new ArrayList<>();
-        for (int id : ids) {
-            passengerIdsBySeat.add(id);
-        }
         if (seats.stream().anyMatch(seat -> seat.passengerId == player.getId())
-                && !passengerIdsBySeat.contains(player.getId())) {
+                && Arrays.stream(ids).noneMatch(id -> id == player.getId())) {
             instance.toLeave = true;
         }
-        for (int index = 0; index < passengerIdsBySeat.size(); index += 1) {
+        for (int index = 0; index < ids.length; index += 1) {
             Seat seat = seats.get(index);
-            Integer id = passengerIdsBySeat.get(index);
-            if (id != -1) {
-                if (index == 0) {
-                    controlUnit.setOperatorId(id);
-                }
-                seat.partUnit.setOwnerId(id);
-                seat.passengerId = id;
-                if (seat.passengerId == player.getId()) {
-                    instance.toSeat(seat, this);
-                }
-            } else {
-                if (index == 0) {
-                    controlUnit.setOperator(null);
-                }
-                seat.partUnit.setOwner(null);
-                seat.passengerId = -1;
+            int id = ids[index];
+            seat.partUnit.setOwnerId(id);
+            seat.passengerId = id;
+            if (id == player.getId()) {
+                instance.toSeat(seat, this);
             }
         }
     }
@@ -1273,7 +1252,11 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     }
 
     public LivingEntity getDriver() {
-        return controlUnit.getOperator();
+        return seats.isEmpty() ? null : seats.get(0).partUnit.getPassenger();
+    }
+
+    public ControlUnit getDriverControlUnit() {
+        return seats.isEmpty() ? new ControlUnit(null) : seats.get(0).partUnit.controlUnit;
     }
 
     @Override
@@ -1599,7 +1582,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
         if (next != null) {
             setGear(next);
         }
-        controlUnit.holdGear = true;
+        getDriverControlUnit().holdGear = true;
     }
 
     protected float manualTargetSpeed(float maxForward, float maxBackward) {
@@ -1610,7 +1593,7 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
 
     protected float driveEngineSpeedLimit() {
         int gear = getGear();
-        if (!controlUnit.holdGear || gear == 0) {
+        if (!getDriverControlUnit().holdGear || gear == 0) {
             return 100f;
         }
         var gears = gear > 0 ? gearSpeeds.tailMap(0, false) : gearSpeeds.headMap(0, false).descendingMap();

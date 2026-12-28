@@ -31,7 +31,7 @@ public class HTF5980 extends WheeledVehicle {
     @Override
     public Vec3 tickMove() {
         if (!pipe.isFullyOff()) {
-            controlUnit.reset();
+            getDriverControlUnit().reset();
         }
         return super.tickMove();
     }
@@ -39,7 +39,7 @@ public class HTF5980 extends WheeledVehicle {
     @Override
     protected void tickEngineSpeed() {
         if (!pipe.isFullyOff()) {
-            controlUnit.reset();
+            getDriverControlUnit().reset();
         }
         super.tickEngineSpeed();
     }

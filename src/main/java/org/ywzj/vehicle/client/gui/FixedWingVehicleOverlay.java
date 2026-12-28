@@ -49,7 +49,7 @@ public class FixedWingVehicleOverlay implements IGuiOverlay {
         float leftY = VehicleHudLayout.TELEMETRY_Y;
         int row = VehicleHudLayout.ROW_HEIGHT;
         int throttle = (int) fixedWingVehicle.getThrottleLevel();
-        boolean braking = throttle == 0 && fixedWingVehicle.controlUnit.backward && fixedWingVehicle.onGround();
+        boolean braking = throttle == 0 && fixedWingVehicle.getDriverControlUnit().backward && fixedWingVehicle.onGround();
         Component throttleText = braking ? Component.translatable("ui.brake")
                 : throttle > 100 ? Component.translatable("ui.war_emergency_power") : Component.literal(throttle + " %");
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.throttle"), throttleText, leftX, leftY,

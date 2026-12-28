@@ -31,6 +31,7 @@ import org.ywzj.vehicle.custom.sync.SyncDataEntry;
 import org.ywzj.vehicle.entity.misc.VehiclePart;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
+import org.ywzj.vehicle.vehicle.control.ControlUnit;
 import org.ywzj.vehicle.vehicle.pojo.DefenseStats;
 import org.ywzj.vehicle.vehicle.pojo.PassengerPose;
 import org.ywzj.vehicle.vehicle.structure.OBB;
@@ -55,7 +56,8 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
     protected VehicleCubeGroup structureGroup;
     protected List<VehicleCubeOBB> partCubeOBBs;
     protected LivingEntity owner;
-    protected int ownerId;
+    protected int ownerId = -1;
+    public final ControlUnit controlUnit = new ControlUnit(this);
     protected boolean detached;
     protected float health;
     protected float maxHealth;
@@ -359,6 +361,11 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
     }
 
     public LivingEntity getOwner() {
+        return getPassenger();
+    }
+
+    public LivingEntity getPassenger() {
+        // 子武器站可能沿用父级操作者，乘员只取本乘位
         if (this.owner == null && this.ownerId != -1) {
             if (this.vehicle.level().getEntity(this.ownerId) instanceof LivingEntity livingEntity) {
                 this.owner = livingEntity;
@@ -368,17 +375,16 @@ public class PartUnit<T extends PartUnitData> implements INBTSerializable<Compou
     }
 
     public void setOwner(LivingEntity owner) {
-        if (owner == null) {
-            this.owner = null;
-            this.ownerId = -1;
-        } else {
-            this.owner = owner;
-            this.ownerId = owner.getId();
-        }
+        setOwnerId(owner == null ? -1 : owner.getId());
+        this.owner = owner;
     }
 
     public void setOwnerId(int ownerId) {
-        this.ownerId = ownerId;
+        if (this.ownerId != ownerId) {
+            this.ownerId = ownerId;
+            this.owner = null;
+            controlUnit.reset();
+        }
     }
 
     public Vec3 getOwnerViewOffset() {

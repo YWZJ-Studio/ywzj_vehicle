@@ -5,8 +5,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
@@ -72,7 +74,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     public ControlUnit getControlUnit() {
-        return entity.controlUnit;
+        return entity.getDriverControlUnit();
+    }
+
+    public ControlUnit getControlUnit(String partId) {
+        if (partId == null) {
+            return null;
+        }
+        return entity.getPartUnit(partId).filter(PartUnit::isSeat).map(part -> part.controlUnit).orElse(null);
     }
 
     /**
@@ -104,12 +113,34 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         return entity.getDriver() != null;
     }
 
+    /**
+     * 服务端向驾驶员的快捷栏上方发送纯文本提示。未发送时返回 {@code false}
+     */
+    public boolean sendActionBar(String message) {
+        return sendActionBarTo(entity.getDriver(), message);
+    }
+
+    /**
+     * 服务端向指定部件的操作者发送快捷栏提示。部件不存在或操作者不是玩家时返回 {@code false}
+     */
+    public boolean sendActionBar(String partId, String message) {
+        return partId != null && sendActionBarTo(entity.getPartUnit(partId).map(PartUnit::getOwner).orElse(null), message);
+    }
+
+    private static boolean sendActionBarTo(Entity recipient, String message) {
+        if (!(recipient instanceof ServerPlayer player) || message == null) {
+            return false;
+        }
+        player.displayClientMessage(Component.literal(message), true);
+        return true;
+    }
+
     public boolean isDestroyed() {
         return entity.isDestroyed();
     }
 
     /**
-     * 使载具进入损毁状态并重置损毁计时。实体仍留在世界中。
+     * 使载具进入损毁状态并重置损毁计时。实体仍留在世界中
      */
     public void setDestroyed() {
         if (entity.level().isClientSide()) {
@@ -192,7 +223,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 按当前插值进度读取车身俯仰角。读取本刻角度用 {@link #getXRot()}。
+     * 按当前插值进度读取车身俯仰角。读取本刻角度用 {@link #getXRot()}
      */
     public float getViewXRot() {
         return entity.getViewXRot(getPartialTick());
@@ -206,7 +237,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 按当前插值进度读取车身侧倾角。读取本刻角度用 {@link #getZRot()}。
+     * 按当前插值进度读取车身侧倾角。读取本刻角度用 {@link #getZRot()}
      */
     public float getViewZRot() {
         return entity.getViewZRot(getPartialTick());
@@ -234,7 +265,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 返回超出容量、未能加入的量。全部加入时返回 0，客户端调用时原样返回 {@code amount}。
+     * 返回超出容量、未能加入的量。全部加入时返回 0，客户端调用时原样返回 {@code amount}
      */
     public float addEnergy(float amount) {
         if (entity.level().isClientSide()) {
@@ -309,7 +340,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 按配置升一挡或降一挡，{@code up} 为真时升挡。未配置挡位时无效。
+     * 按配置升一挡或降一挡，{@code up} 为真时升挡。未配置挡位时无效
      */
     public void shiftGear(boolean up) {
         if (entity.level().isClientSide()) {
@@ -321,7 +352,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 部件与悬挂
 
     /**
-     * 判断指定部件是否有操作者。部件不存在时返回 {@code false}。
+     * 判断指定部件是否有操作者。部件不存在时返回 {@code false}
      */
     public boolean hasOwner(String id) {
         return entity.getPartUnit(id).map(part -> part.getOwner() != null).orElse(false);
@@ -360,7 +391,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 悬挂结构组沿局部 Y 轴的插值偏移量。找不到悬挂或结构组时返回 0。
+     * 悬挂结构组沿局部 Y 轴的插值偏移量。找不到悬挂或结构组时返回 0
      */
     public double getSuspensionOffset(String id) {
         if (!(entity.getPartUnit(id).orElse(null) instanceof SuspensionUnit<?> suspension)) {
@@ -371,7 +402,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 部件当前的局部俯仰角。部件不存在或不可转动时返回 0。
+     * 部件当前的局部俯仰角。部件不存在或不可转动时返回 0
      */
     public float getPartXRot(String id) {
         return entity.getPartUnit(id).map(part -> {
@@ -383,7 +414,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 部件当前的局部偏航角。部件不存在或不可转动时返回 0。
+     * 部件当前的局部偏航角。部件不存在或不可转动时返回 0
      */
     public float getPartYRot(String id) {
         return entity.getPartUnit(id).map(part -> {
@@ -395,7 +426,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 返回已扣除部件初始安装角的俯仰范围。部件不存在或不可转动时返回 {@code null}。
+     * 返回已扣除部件初始安装角的俯仰范围。部件不存在或不可转动时返回 {@code null}
      */
     public RotationRange getPartXRotRange(String id) {
         if (entity.getPartUnit(id).orElse(null) instanceof RotatableUnit<?> part) {
@@ -405,7 +436,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 设置目标俯仰角。部件按自身转速逐刻接近目标，实际角度受 {@link #getPartXRotRange} 限制。
+     * 设置目标俯仰角。部件按自身转速逐刻接近目标，实际角度受 {@link #getPartXRotRange} 限制
      */
     public void setPartXAimRot(String id, float degrees) {
         if (!entity.level().isClientSide() && Float.isFinite(degrees)
@@ -430,7 +461,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 碰撞查询与冲量
 
     /**
-     * 按部件内的索引取得碰撞盒快照。部件不存在、索引越界或位置尚未初始化时返回 {@code null}。
+     * 按部件内的索引取得碰撞盒快照。部件不存在、索引越界或位置尚未初始化时返回 {@code null}
      */
     public ScriptBox getPartBox(String id, int index) {
         PartUnit<?> part = entity.getPartUnit(id).orElse(null);
@@ -464,7 +495,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 服务端只返回与碰撞盒重叠最深的载具接触。未命中、禁用碰撞或在客户端调用时返回 {@code null}。
+     * 服务端只返回与碰撞盒重叠最深的载具接触。未命中、禁用碰撞或在客户端调用时返回 {@code null}
      */
     public VehicleContact getVehicleContact(ScriptBox box) {
         if (entity.level().isClientSide() || !entity.collision || entity.noPhysics || !(getMass() > 0)) {
@@ -517,7 +548,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 在世界坐标点施加冲量。冲量向量用世界坐标表示，单位为质量 × 格/刻。
+     * 在世界坐标点施加冲量。冲量向量用世界坐标表示，单位为质量 × 格/刻
      */
     public void applyImpulse(ScriptVec3 point, ScriptVec3 impulse) {
         Vec3 position = vector(point);
@@ -533,7 +564,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 非空槽位数占总槽位数的比例。一个槽位只放一件物品也算占用，容器没有槽位时返回 0。
+     * 非空槽位数占总槽位数的比例。一个槽位只放一件物品也算占用，容器没有槽位时返回 0
      */
     public double getContainerFillRate() {
         return entity.getContainerFillRate();
@@ -547,14 +578,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 将装载量限制在 0 到 1 之间并同步给客户端。不会改动物品或载具质量。
+     * 将装载量限制在 0 到 1 之间并同步给客户端。不会改动物品或载具质量
      */
     public void setContainerLoad(float load) {
         entity.setContainerLoad(load);
     }
 
     /**
-     * 返回物品注册名。槽位为空或越界时返回空字符串。
+     * 返回物品注册名。槽位为空或越界时返回空字符串
      */
     public String getContainerItemId(int slot) {
         ItemStack stack = entity.getItem(slot);
@@ -578,7 +609,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 向指定槽位放入最多 {@code count} 件物品。返回实际插入的数量，受堆叠上限和槽位限制。
+     * 向指定槽位放入最多 {@code count} 件物品。返回实际插入的数量，受堆叠上限和槽位限制
      */
     public int insertContainerItem(int slot, String itemId, int count) {
         ResourceLocation id = itemId == null ? null : ResourceLocation.tryParse(itemId);
@@ -594,7 +625,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 从指定槽位移除最多 {@code count} 件物品，返回实际移除的数量。不会生成掉落物。
+     * 从指定槽位移除最多 {@code count} 件物品，返回实际移除的数量。不会生成掉落物
      */
     public int removeContainerItem(int slot, int count) {
         if (entity.level().isClientSide() || count <= 0) {
@@ -606,7 +637,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 在指定世界坐标生成掉落物，成功后才从槽位扣除。返回实际扣除的数量，失败时返回 0。
+     * 在指定世界坐标生成掉落物，成功后才从槽位扣除。返回实际扣除的数量，失败时返回 0
      */
     public int dropContainerItem(int slot, int count, double x, double y, double z) {
         ItemStack stack = entity.getItem(slot);
@@ -645,7 +676,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 方块查询与作业
 
     /**
-     * 返回方块注册名。客户端、越界或区块未加载时返回空字符串，可据此与空气区分。
+     * 返回方块注册名。客户端、越界或区块未加载时返回空字符串，可据此与空气区分
      */
     public String getBlockId(double x, double y, double z) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -670,7 +701,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 判断方块的上表面能否提供支撑。位置不可访问时返回 {@code false}。
+     * 判断方块的上表面能否提供支撑。位置不可访问时返回 {@code false}
      */
     public boolean hasSolidTop(double x, double y, double z) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -686,7 +717,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 在服务端破坏方块。{@code drop} 控制是否生成掉落物，返回值表示方块是否被破坏。
+     * 在服务端破坏方块。{@code drop} 控制是否生成掉落物，返回值表示方块是否被破坏
      */
     public boolean destroyBlock(double x, double y, double z, boolean drop) {
         return breakBlock(x, y, z, drop, -1, 0);
@@ -701,7 +732,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 用方块的默认状态放置到可替换的位置。成功时播放放置音效并返回 {@code true}，容器里的物品需由脚本另行扣除。
+     * 用方块的默认状态放置到可替换的位置。成功时播放放置音效并返回 {@code true}，容器里的物品需由脚本另行扣除
      */
     public boolean placeBlock(double x, double y, double z, String blockId) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -728,7 +759,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 只收获已成熟的作物。成功后产生正常掉落物，原位置不会自动补种。
+     * 只收获已成熟的作物。成功后产生正常掉落物，原位置不会自动补种
      */
     public boolean harvestCrop(double x, double y, double z) {
         BlockPos pos = loadedBlockPos(x, y, z);
@@ -766,7 +797,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 控制指定组内的手动灯光。传入 {@code null} 时作用于所有组。
+     * 控制指定组内的手动灯光。传入 {@code null} 时作用于所有组
      */
     public void setLightsOn(String group, boolean on) {
         if (entity.level().isClientSide()) {
@@ -776,7 +807,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 按灯光部件 ID 设置颜色。RGB 各分量均须在 0 到 1 之间，任一越界则整次设置无效。
+     * 按灯光部件 ID 设置颜色。RGB 各分量均须在 0 到 1 之间，任一越界则整次设置无效
      */
     public void setLightColor(String id, double red, double green, double blue) {
         if (entity.level().isClientSide() || !(red >= 0 && red <= 1 && green >= 0 && green <= 1 && blue >= 0 && blue <= 1)) {
@@ -792,7 +823,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 武器
 
     /**
-     * 按武器部件 ID 和武器索引读取显示名。部件或索引无效时返回空字符串。
+     * 按武器部件 ID 和武器索引读取显示名。部件或索引无效时返回空字符串
      */
     public String getWeaponName(String id, int weaponIndex) {
         Optional<PartUnit<?>> partUnitOptional = entity.getPartUnit(id);
@@ -869,7 +900,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     // 音效
 
     /**
-     * 在载具原点播放一次音效。服务端调用会广播给跟踪载具的玩家，客户端调用仅在本机播放。
+     * 在载具原点播放一次音效。服务端调用会广播给跟踪载具的玩家，客户端调用仅在本机播放
      */
     public void playSound(String soundId, float volume, float pitch) {
         playSound(soundId, volume, pitch, false);
@@ -920,7 +951,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     public record RotationRange(float min, float max, float speed) {}
 
     /**
-     * 世界坐标下的部件碰撞盒快照，中心保留双精度。平移和旋转均返回新盒子，不影响实际部件。
+     * 世界坐标下的部件碰撞盒快照，中心保留双精度。平移和旋转均返回新盒子，不影响实际部件
      */
     public static final class ScriptBox {
         private final Vec3 center;
@@ -954,7 +985,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     /**
-     * 脚本碰撞盒与目标载具的接触。法线从盒子指向目标载具。
+     * 脚本碰撞盒与目标载具的接触。法线从盒子指向目标载具
      */
     public static final class VehicleContact {
         private final AbstractVehicle source, target;
@@ -985,14 +1016,14 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         }
 
         /**
-         * 用另一个碰撞盒重新计算与同一目标的穿透深度。分离时返回 0。
+         * 用另一个碰撞盒重新计算与同一目标的穿透深度。分离时返回 0
          */
         public double depthAt(ScriptBox box) {
             return vehicleOverlap(box, target.getMainCubeOBB()).length();
         }
 
         /**
-         * 计算使双方沿法线以 {@code speed} 分离所需的冲量。结果小于或等于 0 时无需再推。
+         * 计算使双方沿法线以 {@code speed} 分离所需的冲量。结果小于或等于 0 时无需再推
          */
         public double impulseForSpeed(double speed) {
             var a = source.physicsEngine.impactAxis(point, normal);
@@ -1001,7 +1032,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         }
 
         /**
-         * 仅在查询当刻生效。沿法线推开目标，同时向本车施加反向冲量。忽略非正数和非有限值。
+         * 仅在查询当刻生效。沿法线推开目标，同时向本车施加反向冲量。忽略非正数和非有限值
          */
         public void applyImpulse(double impulse) {
             if (source.tickCount != tick || source.isRemoved() || target.isRemoved()

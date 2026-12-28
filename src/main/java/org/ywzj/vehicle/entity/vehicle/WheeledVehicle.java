@@ -105,6 +105,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
 
     @Override
     protected Vec3 tickMove() {
+        var controlUnit = getDriverControlUnit();
         if (getDriver() == null) {
             controlUnit.reset();
         }
@@ -238,6 +239,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
 
     @Override
     protected void tickEngineSpeed() {
+        var controlUnit = getDriverControlUnit();
         super.tickEngineSpeed();
         float engineSpeed = getEngineSpeed();
         boolean forward = controlUnit.holdGear ? getGear() > 0 : controlUnit.forward;

@@ -89,6 +89,7 @@ public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<V
 
     @Override
     protected Vec3 tickMove() {
+        var controlUnit = getDriverControlUnit();
         if (getDriver() == null) {
             controlUnit.reset();
         }
@@ -135,6 +136,7 @@ public class VesselVehicle extends AbstractVehicle implements IAnimationEntity<V
 
     @Override
     protected void tickEngineSpeed() {
+        var controlUnit = getDriverControlUnit();
         super.tickEngineSpeed();
         float engineSpeed = getEngineSpeed();
         if ((controlUnit.forward || controlUnit.backward) && hasPower()) {
