@@ -99,6 +99,10 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
 
     public abstract boolean shoot(List<AimContext> aimContexts, LivingEntity shooter);
 
+    public double getZeroingAngle(double distance) {
+        return 0;
+    }
+
     public boolean check(List<AimContext> aimContexts, LivingEntity shooter) {
         return true;
     }

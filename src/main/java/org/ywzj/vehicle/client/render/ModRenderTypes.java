@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 public class ModRenderTypes extends RenderType {
@@ -34,42 +35,40 @@ public class ModRenderTypes extends RenderType {
                 state);
     });
 
-    private static final Function<ResourceLocation, RenderType> CUBE_TRANSPARENT = Util.memoize((location) -> {
-        RenderStateShard.TextureStateShard shard = new RenderStateShard.TextureStateShard(location, false, false);
-        RenderType.CompositeState state = RenderType.CompositeState.builder()
-                .setTextureState(shard)
-                .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
+    private static final BiFunction<ResourceLocation, VertexFormat.Mode, RenderType> AFTERBURNER = Util.memoize((location, mode) -> {
+        CompositeState state = CompositeState.builder()
+                .setTextureState(new TextureStateShard(location, false, false))
+                .setShaderState(RENDERTYPE_EYES_SHADER)
                 .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                 .setCullState(NO_CULL)
-                .setOverlayState(OVERLAY)
-                .setLightmapState(LIGHTMAP)
-                .createCompositeState(true);
-        return create("ywzj_vehicle:cube_transparent",
+                .setWriteMaskState(COLOR_WRITE)
+                .createCompositeState(false);
+        return RenderType.create("ywzj_vehicle:afterburner",
                 DefaultVertexFormat.NEW_ENTITY,
-                VertexFormat.Mode.QUADS,
+                mode,
                 256,
-                true,
-                true,
+                false,
+                mode == VertexFormat.Mode.QUADS,
                 state
         );
     });
 
-    private static final Function<ResourceLocation, RenderType> POLY_MESH_TRANSPARENT = Util.memoize((location) -> {
-        RenderStateShard.TextureStateShard shard = new RenderStateShard.TextureStateShard(location, false, false);
-        RenderType.CompositeState state = RenderType.CompositeState.builder()
-                .setTextureState(shard)
+    private static final BiFunction<ResourceLocation, VertexFormat.Mode, RenderType> TRANSPARENT = Util.memoize((location, mode) -> {
+        CompositeState state = CompositeState.builder()
+                .setTextureState(new TextureStateShard(location, false, false))
                 .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
                 .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
                 .setCullState(NO_CULL)
                 .setOverlayState(OVERLAY)
                 .setLightmapState(LIGHTMAP)
+                .setWriteMaskState(COLOR_WRITE)
                 .createCompositeState(true);
-        return create("ywzj_vehicle:poly_mesh_transparent",
+        return RenderType.create("ywzj_vehicle:transparent",
                 DefaultVertexFormat.NEW_ENTITY,
-                VertexFormat.Mode.TRIANGLES,
+                mode,
                 256,
                 true,
-                true,
+                mode == VertexFormat.Mode.QUADS,
                 state
         );
     });
@@ -78,12 +77,16 @@ public class ModRenderTypes extends RenderType {
         return MUZZLE_FLASH.apply(texture);
     }
 
+    public static RenderType afterburner(ResourceLocation texture, VertexFormat.Mode mode) {
+        return AFTERBURNER.apply(texture, mode);
+    }
+
     public static RenderType cubeTransparent(ResourceLocation texture) {
-        return CUBE_TRANSPARENT.apply(texture);
+        return TRANSPARENT.apply(texture, VertexFormat.Mode.QUADS);
     }
 
     public static RenderType polyMeshTransparent(ResourceLocation texture) {
-        return POLY_MESH_TRANSPARENT.apply(texture);
+        return TRANSPARENT.apply(texture, VertexFormat.Mode.TRIANGLES);
     }
 
 }

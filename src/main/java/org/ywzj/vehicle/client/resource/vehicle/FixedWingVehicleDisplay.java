@@ -48,6 +48,11 @@ public class FixedWingVehicleDisplay extends VehicleDisplay<FixedWingVehicle, Cl
         }
     }
 
+    @Override
+    protected ClientFixedWingVehicleContext createContext(FixedWingVehicle entity) {
+        return new ClientFixedWingVehicleContext(entity);
+    }
+
     public VehicleBedrockModel getAfterburnerModel() {
         return afterburnerModel;
     }

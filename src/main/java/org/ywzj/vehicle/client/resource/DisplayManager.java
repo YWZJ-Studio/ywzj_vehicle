@@ -17,7 +17,9 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.ModRegistries;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
+import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
+import org.ywzj.vehicle.client.resource.vehicle.VehicleUi;
 import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
 import org.ywzj.vehicle.util.ResourceScanner;
@@ -87,10 +89,13 @@ public class DisplayManager extends SimplePreparableReloadListener<Map<ResourceL
                 }
 
                 if (display instanceof VehicleDisplay<?, ?> vehicleDisplay) {
+                    vehicleDisplay.setUi(VehicleUi.load(obj.get("ui"), displayIdAndDataJson.getKey(), manager, scriptManager));
                     vehicleDisplay.initializeAnimationController(scriptManager, scriptContextFactory);
                     if (vehicleDisplay.getCabinDisplay() != null) {
                         vehicleDisplay.getCabinDisplay().initializeAnimationController(scriptManager, scriptContextFactory);
                     }
+                } else if (display instanceof SightDisplay sight) {
+                    sight.setUi(VehicleUi.load(obj.get("ui"), displayIdAndDataJson.getKey(), manager, scriptManager));
                 }
 
                 displayMapBuilder.put(displayIdAndDataJson.getKey(), display);

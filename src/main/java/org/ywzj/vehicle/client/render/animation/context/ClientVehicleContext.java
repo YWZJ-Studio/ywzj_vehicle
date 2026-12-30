@@ -18,6 +18,7 @@ import org.ywzj.vehicle.client.render.animation.util.AnimationHandler;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.context.VehicleContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
+import org.ywzj.vehicle.vehicle.weapon.seeker.Radar;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,11 +57,18 @@ public class ClientVehicleContext<E extends AbstractVehicle, S extends VehicleCo
         return entity.getPartUnit(partId).orElse(null) instanceof SuspensionUnit<?> wheel && wheel.isGrounded();
     }
 
-    // 水平纵向速度，单位为格/刻
     public double getLongitudinalSpeed() {
         double yaw = Math.toRadians(entity.getYRot());
         var motion = entity.getDeltaMovement();
         return motion.z * Math.cos(yaw) - motion.x * Math.sin(yaw);
+    }
+
+    public double thirdPersonDistance(float cameraXRot) {
+        return entity.thirdPersonDistance(cameraXRot);
+    }
+
+    public long lastRenderTime() {
+        return getEntity().lastRenderTime;
     }
 
     public void setBoneVisible(String boneName, boolean visible) {
@@ -140,12 +148,12 @@ public class ClientVehicleContext<E extends AbstractVehicle, S extends VehicleCo
         }
     }
 
-    public double thirdPersonDistance(float cameraXRot) {
-        return entity.thirdPersonDistance(cameraXRot);
+    public Radar.Info getRadar() {
+        return getRadar(null);
     }
 
-    public long lastRenderTime() {
-        return getEntity().lastRenderTime;
+    public Radar.Info getRadar(String partId) {
+        return Radar.Info.of(entity, partId, scriptContext.getPartialTick());
     }
 
 }

@@ -9,4 +9,9 @@ public class RotaryWingVehicleDisplay extends VehicleDisplay<RotaryWingVehicle, 
         super(pojo);
     }
 
+    @Override
+    protected ClientRotaryWingVehicleContext createContext(RotaryWingVehicle entity) {
+        return new ClientRotaryWingVehicleContext(entity);
+    }
+
 }

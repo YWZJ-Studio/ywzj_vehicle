@@ -7,7 +7,6 @@ import com.maydaymemory.mae.control.runner.PlayingState;
 import com.maydaymemory.mae.control.runner.StopState;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -20,19 +19,21 @@ import net.minecraftforge.network.PlayMessages;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
+import org.ywzj.vehicle.client.particle.RocketSmokeEmitter;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleRocketWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.particle.SmokeCloudOption;
+import org.ywzj.vehicle.particle.RocketPropulsionSmokeOption;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 
 public class RocketEntity extends AmmoEntity {
 
+    private static final RocketPropulsionSmokeOption EXHAUST_SMOKE = new RocketPropulsionSmokeOption(0.12f, 0, 4f, 0.55f);
     public float mass;
     public float thrust;
     public float motorBurnTime;
@@ -40,7 +41,7 @@ public class RocketEntity extends AmmoEntity {
     public float dragCoefficient;
     public AnimationRunner animationRunner;
     private VehicleSound sound;
-    private Vec3 particlePosO;
+    private RocketSmokeEmitter smokeEmitter;
 
     public RocketEntity(EntityType<? extends Projectile> entityType, Level level, VehicleRocketWeaponData data) {
         super(entityType, level, data.getWeaponId());
@@ -117,31 +118,14 @@ public class RocketEntity extends AmmoEntity {
 
     @OnlyIn(Dist.CLIENT)
     public void tickParticle() {
-        if (isMotorBurning() && engineNozzleOffset != null) {
-            Vec3 previousPosition = new Vec3(this.xo, this.yo, this.zo);
-            Vec3 rotatedOffset = engineNozzleOffset
-                    .xRot(-this.xRotO * Mth.DEG_TO_RAD)
-                    .yRot(-this.yRotO * Mth.DEG_TO_RAD);
-            Vec3 pos = previousPosition.add(rotatedOffset);
-            Vec3 posO = particlePosO == null ? pos : particlePosO;
-            Vec3 step = pos.subtract(posO);
-            double dist = step.length();
-            int segments = (int) (dist / 0.5);
-            Vec3 dir = step.normalize();
-            Level level = level();
-            for (int i = 0; i <= segments; i++) {
-                Vec3 particlePos = posO.add(dir.scale(i * 0.5));
-                double dx = (level.random.nextDouble() - 0.5) * 0.2;
-                double dy = (level.random.nextDouble() - 0.5) * 0.2;
-                double dz = (level.random.nextDouble() - 0.5) * 0.2;
-                level.addParticle(new SmokeCloudOption(0.7f, 0.7f, 0.7f,
-                                0.66f, 0.66f, 0.66f,
-                                40, 0.2f, 0.005f), true,
-                        particlePos.x + dx, particlePos.y + dy, particlePos.z + dz,
-                        0.015, 0.015, 0.015);
-            }
-            particlePosO = pos;
+        if (engineNozzleOffset == null || !isMotorBurning()) {
+            smokeEmitter = null;
+            return;
         }
+        if (smokeEmitter == null) {
+            smokeEmitter = new RocketSmokeEmitter(this, EXHAUST_SMOKE);
+        }
+        smokeEmitter.emit(engineNozzleOffset);
     }
 
     @OnlyIn(Dist.CLIENT)

@@ -9,4 +9,9 @@ public class VesselVehicleDisplay extends VehicleDisplay<VesselVehicle, ClientVe
         super(pojo);
     }
 
+    @Override
+    protected ClientVesselVehicleContext createContext(VesselVehicle entity) {
+        return new ClientVesselVehicleContext(entity);
+    }
+
 }

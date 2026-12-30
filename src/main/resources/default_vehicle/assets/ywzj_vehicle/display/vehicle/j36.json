@@ -4,11 +4,41 @@
     "texture": "ywzj_vehicle:textures/entity/j36.png",
     "slot_texture": "ywzj_vehicle:textures/slot/j36.png",
     "animations": "ywzj_vehicle:entity/j36.animation",
+    "afterburner_animations": "ywzj_vehicle:effect/j36_afterburner.animation",
     "animation_controller": "ywzj_vehicle:j36_controller",
     "special_bone_effects": [
         {
             "bone": "ctr_cockpit_cap",
-            "type": "cockpit"
+            "type": "transparent"
+        },
+        {
+            "bone": "hud_combiner",
+            "type": "transparent",
+            "texture": "ywzj_vehicle:textures/cabin/hud_combiner.png"
+        }
+    ],
+    "ui": [
+        {
+            "id": "ywzj_vehicle:fixed_wing_hud",
+            "script": "ywzj_vehicle:ui/fixed_wing_hud",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [0.489734, 3.700936, 24.278125],
+            "rotation": [0, 0, 0],
+            "width": 3.55,
+            "depth_test": false
+        },
+        {
+            "id": "ywzj_vehicle:radar",
+            "script": "ywzj_vehicle:ui/radar",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [0.3203125, 3.290625, 9.0290625],
+            "rotation": [0, 0, 0],
+            "width": 0.228125,
+            "depth_test": true
         }
     ],
     "sounds": {

@@ -37,6 +37,11 @@ public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, Client
         }
     }
 
+    @Override
+    protected ClientTrackedVehicleContext createContext(TrackedVehicle entity) {
+        return new ClientTrackedVehicleContext(entity);
+    }
+
     @Nullable
     public TrackConfig getTrackConfig() {
         return trackConfig;

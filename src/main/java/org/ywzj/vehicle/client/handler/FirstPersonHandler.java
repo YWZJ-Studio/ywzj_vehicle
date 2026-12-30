@@ -51,7 +51,7 @@ public class FirstPersonHandler {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
         Player player = instance.getPlayer();

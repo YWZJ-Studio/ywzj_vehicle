@@ -24,6 +24,7 @@ import org.ywzj.vehicle.all.AllKeys;
 import org.ywzj.vehicle.api.animation.IAnimationEntity;
 import org.ywzj.vehicle.api.animation.IAnimationInstance;
 import org.ywzj.vehicle.api.event.VehicleFireEvent;
+import org.ywzj.vehicle.client.gui.custom.VehicleUiRenderer;
 import org.ywzj.vehicle.client.particle.BulletHoleParticle;
 import org.ywzj.vehicle.client.render.animation.VehicleAnimationInstance;
 import org.ywzj.vehicle.client.render.animation.context.BaseAnimationContext.RenderContext;
@@ -88,7 +89,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
             applyAnimationPose(getAnimationInstance(vehicle, isCabinView), pPartialTick, modelInstance, modelInstance.getBindPose(), new RenderContext(pPoseStack, bufferSource, modelLight));
             // 载具
             model.renderToBuffer(modelInstance, pPoseStack, bufferSource, texture, modelLight);
-            model.renderSpecialBones(modelInstance, pPoseStack, bufferSource, texture, modelLight, OverlayTexture.NO_OVERLAY, invisibleBones, vehicle == LocalVehiclePlayer.instance.vehicle);
+            model.renderSpecialBones(modelInstance, pPoseStack, bufferSource, texture, modelLight, OverlayTexture.NO_OVERLAY, invisibleBones);
             // 部件
             for (PartUnit<?> partUnit : vehicle.getPartUnits()) {
                 if (partUnit.isDetached()) {
@@ -105,6 +106,9 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
                 bulletHoleParticle.renderOnVehicle(pPartialTick, pPoseStack, bufferSource, modelInstance);
             }
             vehicle.lastRenderTime = System.currentTimeMillis();
+            if (!display.getUi().isEmpty()) {
+                VehicleUiRenderer.collect(vehicle, display);
+            }
         } finally {
             pPoseStack.popPose();
         }
@@ -187,7 +191,7 @@ public class VehicleRender<T extends AbstractVehicle> extends EntityRenderer<T> 
         poseStack.rotateAround(rot, (float) root.x, (float) root.y, (float) root.z);
     }
 
-    static void applyAnimationPose(IAnimationInstance<?> instance, float partialTick, BakedModelInstance modelInstance,
+    public static void applyAnimationPose(IAnimationInstance<?> instance, float partialTick, BakedModelInstance modelInstance,
                                    Pose basePose, RenderContext renderContext) {
         if (instance == null) {
             return;

@@ -65,7 +65,7 @@
                 "y_rot_max": 0
             },
             "optical_sight_offset": [0, 0, 1],
-            "operator_view_offset": [0.46484375, 0.23984375, -2.49375],
+            "operator_view_offset": [0.4811403, 0.1845298, -2.49375],
             "optical_sight_type": "crt",
             "zoom_max": 16,
             "sub_part_unit_ids": ["radar"],

@@ -5,6 +5,37 @@
     "slot_texture": "ywzj_vehicle:textures/slot/j10c.png",
     "animations": "ywzj_vehicle:entity/j10c.animation",
     "animation_controller": "ywzj_vehicle:j10c_controller",
+    "special_bone_effects": [
+        {
+            "bone": "hud_combiner",
+            "type": "transparent",
+            "texture": "ywzj_vehicle:textures/cabin/hud_combiner.png"
+        }
+    ],
+    "ui": [
+        {
+            "id": "ywzj_vehicle:fixed_wing_hud",
+            "script": "ywzj_vehicle:ui/fixed_wing_hud",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [0, 3.0373, 20.5921875],
+            "rotation": [0, 0, 0],
+            "width": 3.2,
+            "depth_test": false
+        },
+        {
+            "id": "ywzj_vehicle:radar",
+            "script": "ywzj_vehicle:ui/radar",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [0.140058, 2.806374, 5.108861],
+            "rotation": [8.5, 0, 0],
+            "width": 0.12125,
+            "depth_test": true
+        }
+    ],
     "sounds": {
         "engine_start": "ywzj_vehicle:jet_engine_start",
         "engine_stop": "ywzj_vehicle:jet_engine_stop",

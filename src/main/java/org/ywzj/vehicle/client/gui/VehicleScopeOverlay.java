@@ -10,9 +10,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
+import org.ywzj.vehicle.client.gui.custom.VehicleUiRenderer;
 import org.ywzj.vehicle.client.render.util.Color;
 import org.ywzj.vehicle.client.render.util.GuiHelper;
-import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.custom.weapon.data.VehicleMissileWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -20,6 +20,7 @@ import org.ywzj.vehicle.util.RenderHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.util.VehicleHudText;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
+import org.ywzj.vehicle.vehicle.control.SightControl;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
 import org.ywzj.vehicle.vehicle.weapon.VehicleCannon;
@@ -46,61 +47,87 @@ public class VehicleScopeOverlay implements IGuiOverlay {
             -27, -18, -16, -10, 16, -10, 27, -18,
             -27, 18, -16, 10, 16, 10, 27, 18
     };
-
-    public static double fov;
-    public static float magnification = 1f;
-    public static int color = Color.GREEN;
+    public static int color = Color.HUD_PRIMARY;
 
     @Override
     public void render(ForgeGui gui, GuiGraphics guiGraphics, float partialTick, int screenWidth, int screenHeight) {
-        if (!LocalVehiclePlayer.instance.onVehicle() || LocalVehiclePlayer.instance.viewType != LocalVehiclePlayer.ViewType.SCOPE) {
+        LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
+        if (!instance.onVehicle() || instance.viewType != LocalVehiclePlayer.ViewType.SCOPE) {
             return;
         }
-        AbstractVehicle vehicle = LocalVehiclePlayer.instance.vehicle;
+        SightControl sight = instance.getSightControl();
+        if (sight != null) {
+            sight.beginFrame(instance.getPlayer().tickCount + (double) partialTick);
+        }
+        AbstractVehicle vehicle = instance.vehicle;
         renderCrosshair(guiGraphics, partialTick, vehicle);
         renderArtilleryReadout(guiGraphics, vehicle);
         renderWeaponEngagementEnvelope(guiGraphics, partialTick, screenWidth, screenHeight, vehicle);
     }
 
     public void renderCrosshair(GuiGraphics guiGraphics, float partialTick, AbstractVehicle vehicle) {
-        if (vehicle.getOwnOperatorUnit(LocalVehiclePlayer.instance.getPlayer()) instanceof WeaponUnit weaponUnit) {
+        LocalVehiclePlayer instance = LocalVehiclePlayer.instance;
+        if (vehicle.getOwnOperatorUnit(instance.getPlayer()) instanceof WeaponUnit weaponUnit) {
             var type = weaponUnit.getOpticalSightType();
             if (type == WeaponUnitData.OpticalSightType.OPTICAL_SCOPE || type == WeaponUnitData.OpticalSightType.CUSTOM) {
-                var sight = type == WeaponUnitData.OpticalSightType.CUSTOM
-                        ? ClientAssetsManager.INSTANCE.getSightDisplay(weaponUnit.getData().getOpticalSightDisplay()).orElse(null)
-                        : null;
-                if (sight != null) {
-                    GuiHelper.drawOpticalScope(guiGraphics, guiGraphics.guiWidth(), guiGraphics.guiHeight(), sight.getTexture(), sight.getScale() * magnification);
-                } else {
-                    GuiHelper.drawOpticalScope(guiGraphics, guiGraphics.guiWidth(), guiGraphics.guiHeight(), null, 1);
+                if (type == WeaponUnitData.OpticalSightType.CUSTOM && VehicleUiRenderer.drawSight(guiGraphics, partialTick)) {
+                    return;
                 }
+                GuiHelper.drawOpticalScope(guiGraphics, guiGraphics.guiWidth(), guiGraphics.guiHeight(), zeroingOffset(weaponUnit));
+                return;
+            }
+            if (type != WeaponUnitData.OpticalSightType.CRT || weaponUnit.weaponHitPosO == null || weaponUnit.weaponHitPos == null) {
                 return;
             }
             Vec3 posO = VectorUtil.worldToScreen(weaponUnit.weaponHitPosO);
             Vec3 pos = VectorUtil.worldToScreen(weaponUnit.weaponHitPos);
+            float offset = zeroingOffset(weaponUnit);
+            double x = Mth.lerp(partialTick, posO.x, pos.x);
+            double y = Mth.lerp(partialTick, posO.y, pos.y) + offset;
+            if (offset != 0) {
+                instance.rangeFinding(x, y);
+            }
             PoseStack poseStack = guiGraphics.pose();
             poseStack.pushPose();
             {
-                poseStack.translate(
-                        Mth.lerp(partialTick, posO.x, pos.x),
-                        Mth.lerp(partialTick, posO.y, pos.y),
-                        0);
-                if (weaponUnit.getOpticalSightType() == WeaponUnitData.OpticalSightType.CRT) {
-                    boolean stabilizerOn = weaponUnit.withStabilizer() && !weaponUnit.isDestroyed()
-                            && (!weaponUnit.needPower || vehicle.hasPower());
-                    boolean focusLocked = weaponUnit.withFocusLocker() && weaponUnit.getFocusLockPos() != null;
-                    renderCrtReticle(guiGraphics, focusLocked);
-                    float sightScale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT;
-                    renderSightText(guiGraphics, (LocalVehiclePlayer.instance.outOfRangeFinding ? ">" : "") + (int) LocalVehiclePlayer.instance.aimLocationDistance + " m", 0, 33 * sightScale, true);
-                    renderSightText(guiGraphics, "x" + String.format(Locale.ROOT, "%.1f", weaponUnit.getZoom()), 44 * sightScale, 14 * sightScale, false);
-                    renderSightText(guiGraphics, stabilizerOn ? Component.translatable("ui.stabilizer_on").getString() : "", 44 * sightScale, 28 * sightScale, false);
-                    if (focusLocked) {
-                        renderSightText(guiGraphics, Component.translatable("ui.focus_lock").getString(), 44 * sightScale, 42 * sightScale, false);
-                    }
+                poseStack.translate(x, y, 0);
+                boolean stabilizerOn = weaponUnit.withStabilizer() && !weaponUnit.isDestroyed()
+                        && (!weaponUnit.needPower || vehicle.hasPower());
+                boolean focusLocked = weaponUnit.withFocusLocker() && weaponUnit.getFocusLockPos() != null;
+                renderCrtReticle(guiGraphics, focusLocked);
+                float sightScale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT;
+                float rangeY = (y + 42 * sightScale > guiGraphics.guiHeight() ? -42 : 33) * sightScale;
+                renderSightText(guiGraphics, (instance.outOfRangeFinding ? ">" : "") + (int) instance.aimLocationDistance + " m", 0, rangeY, true);
+                renderSightText(guiGraphics, "x" + String.format(Locale.ROOT, "%.1f", weaponUnit.getZoom()), 44 * sightScale, 14 * sightScale, false);
+                renderSightText(guiGraphics, stabilizerOn ? Component.translatable("ui.stabilizer_on").getString() : "", 44 * sightScale, 28 * sightScale, false);
+                if (focusLocked) {
+                    renderSightText(guiGraphics, Component.translatable("ui.focus_lock").getString(), 44 * sightScale, 42 * sightScale, false);
                 }
             }
             poseStack.popPose();
         }
+    }
+
+    static float zeroingOffset(WeaponUnit weaponUnit) {
+        var sight = LocalVehiclePlayer.instance.getSightControl();
+        var weapon = weaponUnit.getCurrentWeapon().orElse(null);
+        if (sight == null || weapon == null) {
+            return 0;
+        }
+        double distance = sight.reticle.getDisplayZeroingDistance();
+        if (distance == 0) {
+            return 0;
+        }
+        if (Float.isFinite(sight.zeroingOffset)) {
+            return sight.zeroingOffset;
+        }
+        double sampleDistance = Math.max(SightControl.ZEROING_STEP, distance);
+        double angle = weapon.getZeroingAngle(sampleDistance);
+        var window = Minecraft.getInstance().getWindow();
+        double focalLength = window.getGuiScaledHeight() * VectorUtil.projectionMatrix.m11() * 0.5;
+        double offset = Math.tan(Math.toRadians(angle)) * focalLength;
+        double limit = Math.min(window.getGuiScaledWidth(), window.getGuiScaledHeight()) * 0.4;
+        return (float) (Math.min(offset, limit) * (distance / sampleDistance));
     }
 
     private static void renderCrtReticle(GuiGraphics guiGraphics, boolean focusLocked) {

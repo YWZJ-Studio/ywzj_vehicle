@@ -4,9 +4,6 @@ import com.google.gson.JsonElement;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.ywzj.vehicle.client.render.animation.context.AnimationContextFactory;
-import org.ywzj.vehicle.client.render.animation.context.ClientVehicleContext;
-import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 
 /**
  * 载具客户端效果配置类型，用于从资源包反序列化载具效果配置<br/>
@@ -15,28 +12,12 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
  */
 public record VehicleDisplayType<D extends BaseDisplay> (
         ResourceLocation id,
-        DataSerializer<D> dataSerializer,
-        AnimationContextFactory<?, ?> contextFactory
+        DataSerializer<D> dataSerializer
 ) {
+
     @Nullable
     public D parse(@NotNull JsonElement json) {
-        D display = dataSerializer.parse(json);
-        if (display instanceof VehicleDisplay<?, ?> vehicleDisplay && contextFactory != null) {
-            setContextFactory(vehicleDisplay, contextFactory);
-        }
-        return display;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <E extends AbstractVehicle, CTX extends ClientVehicleContext<E, ?>> void setContextFactory(
-            VehicleDisplay<E, CTX> display,
-            AnimationContextFactory<?, ?> factory
-    ) {
-        AnimationContextFactory<E, CTX> typedFactory = (AnimationContextFactory<E, CTX>) factory;
-        display.setContextFactory(typedFactory);
-        if (display.cabinDisplay != null) {
-            display.cabinDisplay.setContextFactory(typedFactory);
-        }
+        return dataSerializer.parse(json);
     }
 
     @NotNull
@@ -51,9 +32,9 @@ public record VehicleDisplayType<D extends BaseDisplay> (
     }
 
     public static class Builder<D extends BaseDisplay> {
+
         private final ResourceLocation id;
         private DataSerializer<D> dataSerializer;
-        private AnimationContextFactory<?, ?> contextFactory;
 
         private Builder(ResourceLocation id) {
             this.id = id;
@@ -68,13 +49,10 @@ public record VehicleDisplayType<D extends BaseDisplay> (
             return this;
         }
 
-        public Builder<D> setContextFactory(AnimationContextFactory<?, ?> contextFactory) {
-            this.contextFactory = contextFactory;
-            return this;
+        public VehicleDisplayType<D> build() {
+            return new VehicleDisplayType<>(id, dataSerializer);
         }
 
-        public VehicleDisplayType<D> build() {
-            return new VehicleDisplayType<>(id, dataSerializer, contextFactory);
-        }
     }
+
 }

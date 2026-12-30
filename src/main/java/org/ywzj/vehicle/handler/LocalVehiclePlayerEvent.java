@@ -8,13 +8,11 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.LogicalSide;
 import net.minecraftforge.fml.common.Mod;
-import org.ywzj.vehicle.client.gui.VehicleScopeOverlay;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.util.ZoomSmoother;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 
-import static org.ywzj.vehicle.util.MathUtil.fovToMagnification;
 import static org.ywzj.vehicle.util.MathUtil.magnificationToFov;
 
 @Mod.EventBusSubscriber(value = Dist.CLIENT)
@@ -53,8 +51,6 @@ public class LocalVehiclePlayerEvent {
                 } else {
                     fov = (float) worldFovSmoother.update(event.getFOV());
                 }
-                VehicleScopeOverlay.fov = fov;
-                VehicleScopeOverlay.magnification = (float) fovToMagnification(fov, event.getFOV());
                 event.setFOV(fov);
             } else {
                 float fov = (float) worldFovSmoother.update(event.getFOV());

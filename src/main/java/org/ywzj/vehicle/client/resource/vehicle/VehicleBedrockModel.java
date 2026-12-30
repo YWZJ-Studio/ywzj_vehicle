@@ -14,8 +14,8 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.ywzj.vehicle.client.render.LateTranslucentRenderPass;
 import org.ywzj.vehicle.client.render.ModRenderTypes;
-import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
 import java.util.*;
 import java.util.regex.Pattern;
@@ -39,7 +39,7 @@ public class VehicleBedrockModel extends BedrockModel {
 
     public VehicleBedrockModel(BedrockModelPOJO pojo, List<SpecialBoneEffect> specialBoneEffects, BakerOptions bakerOptions) {
         super(pojo);
-        Map<String, SpecialBoneEffect> specialBoneMap = new HashMap<>();
+        Map<String, SpecialBoneEffect> specialBoneMap = new LinkedHashMap<>();
         if (specialBoneEffects != null) {
             for (SpecialBoneEffect effect : specialBoneEffects) {
                 if (effect.isValid()) {
@@ -111,53 +111,48 @@ public class VehicleBedrockModel extends BedrockModel {
 
     @OnlyIn(Dist.CLIENT)
     public void renderSpecialBones(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        renderSpecialBones(defaultModelInstance, poseStack, bufferSource, null, packedLight, packedOverlay, null, false);
+        renderSpecialBones(defaultModelInstance, poseStack, bufferSource, null, packedLight, packedOverlay, null);
     }
 
     @OnlyIn(Dist.CLIENT)
-    public void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones, boolean isLocalPlayerVehicle) {
-        renderSpecialBones(instance, poseStack, bufferSource, texture, packedLight, packedOverlay, invisibleBones, isLocalPlayerVehicle, -1);
+    public void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones) {
+        renderSpecialBones(instance, poseStack, bufferSource, texture, packedLight, packedOverlay, invisibleBones, -1);
     }
 
     @OnlyIn(Dist.CLIENT)
     private void renderSpecialBones(BakedModelInstance instance, PoseStack poseStack, MultiBufferSource bufferSource,
-                                    ResourceLocation texture, int packedLight, int packedOverlay, List<BoneState> invisibleBones,
-                                    boolean isLocalPlayerVehicle, int rootIndex) {
+                                    ResourceLocation texture, int packedLight, int packedOverlay,
+                                    List<BoneState> invisibleBones, int rootIndex) {
         setSpecialBoneVisible(instance, true);
         if (invisibleBones != null) {
             invisibleBones.forEach(invisibleBone -> invisibleBone.visible = false);
         }
         for (BakedSpecialBoneEntry entry : bakedSpecialBoneEntries) {
-            if (!isVisible(instance, entry.boneIndex, rootIndex)) {
-                continue;
-            }
-            if (entry.effect.type == SpecialBoneEffect.SpecialBoneEffectType.COCKPIT
-                    && isLocalPlayerVehicle
-                    && LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
+            if (instance.getBone(entry.boneIndex) == null || !isVisible(instance, entry.boneIndex, rootIndex)) {
                 continue;
             }
             ResourceLocation effectTexture = entry.effect.texture != null ? entry.effect.texture : texture;
-            RenderType quadType;
-            RenderType meshType;
             switch (entry.effect.type) {
                 case MUZZLE_FLASH -> {
-                    quadType = ModRenderTypes.muzzleFlash(effectTexture);
-                    meshType = ModRenderTypes.muzzleFlash(effectTexture);
+                    RenderType type = ModRenderTypes.muzzleFlash(effectTexture);
+                    instance.renderSingleBone(poseStack, entry.boneIndex, bufferSource, type, type, packedLight,
+                            packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, true);
                 }
-                case TRANSPARENT, COCKPIT -> {
-                    quadType = ModRenderTypes.cubeTransparent(effectTexture);
-                    meshType = ModRenderTypes.polyMeshTransparent(effectTexture);
-                }
-                default -> {
-                    continue;
+                case TRANSPARENT -> {
+                    MultiBufferSource buffers = LateTranslucentRenderPass.getBufferSource(bufferSource);
+                    var bone = instance.baseModel().bones()[entry.boneIndex];
+                    if (bone.hasQuadsInTree()) {
+                        instance.renderSingleBonePass(poseStack, entry.boneIndex,
+                                buffers.getBuffer(ModRenderTypes.cubeTransparent(effectTexture)),
+                                packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, true, true);
+                    }
+                    if (bone.hasVerticesInTree()) {
+                        instance.renderSingleBonePass(poseStack, entry.boneIndex,
+                                buffers.getBuffer(ModRenderTypes.polyMeshTransparent(effectTexture)),
+                                packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, false, true);
+                    }
                 }
             }
-            BoneState bone = instance.getBone(entry.boneIndex);
-            if (bone == null) {
-                continue;
-            }
-            instance.renderSingleBone(poseStack, entry.boneIndex, bufferSource, quadType, meshType, packedLight,
-                    packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, true);
         }
     }
 
@@ -179,8 +174,8 @@ public class VehicleBedrockModel extends BedrockModel {
             instance.renderSingleBone(poseStack, boneIndex, bufferSource,
                     RenderType.entityCutout(texture), BedrockModelRenderTypes.polyMeshCutout(texture),
                     packedLight, OverlayTexture.NO_OVERLAY, 1, 1, 1, 1, false);
-            renderSpecialBones(instance, poseStack, bufferSource, texture, packedLight, OverlayTexture.NO_OVERLAY,
-                    hiddenBones, false, boneIndex);
+            renderSpecialBones(instance, poseStack, bufferSource, texture, packedLight,
+                    OverlayTexture.NO_OVERLAY, hiddenBones, boneIndex);
         } finally {
             for (int i = 0; i < bones.length; i++) {
                 bones[i].visible = visibility[i];

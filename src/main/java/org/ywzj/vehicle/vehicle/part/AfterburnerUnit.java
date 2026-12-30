@@ -1,17 +1,17 @@
 package org.ywzj.vehicle.vehicle.part;
 
-import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
 import com.maydaymemory.mae.control.runner.*;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.ywzj.vehicle.client.render.ModRenderTypes;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
@@ -115,8 +115,8 @@ public class AfterburnerUnit extends SwitchableUnit<SwitchableUnitData> {
             pPoseStack.mulPose(Axis.YP.rotationDegrees(yRot));
             pPoseStack.mulPose(Axis.XP.rotationDegrees(xRot));
             afterburnerModel.renderToBuffer(pPoseStack, bufferSource,
-                    RenderType.entityTranslucent(texture),
-                    BedrockModelRenderTypes.polyMeshCutout(texture),
+                    ModRenderTypes.afterburner(texture, VertexFormat.Mode.QUADS),
+                    ModRenderTypes.afterburner(texture, VertexFormat.Mode.TRIANGLES),
                     pPackedLight,
                     OverlayTexture.pack(0f, false));
         }

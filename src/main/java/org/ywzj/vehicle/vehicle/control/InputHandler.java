@@ -77,6 +77,10 @@ public class InputHandler {
                             instance.switchViewType(LocalVehiclePlayer.ViewType.THIRD_PERSON);
                         }
                     }
+                } else if (matchesKey(ZEROING_DISTANCE_INCREASE, key, scanCode)) {
+                    instance.sightInput.press(instance.getSightControl(), true, player.tickCount + (double) mc.getFrameTime());
+                } else if (matchesKey(ZEROING_DISTANCE_DECREASE, key, scanCode)) {
+                    instance.sightInput.press(instance.getSightControl(), false, player.tickCount + (double) mc.getFrameTime());
                 } else if (matchesKey(OPEN_INVENTORY, key, scanCode)) {
                     player.sendOpenInventory();
                 } else if (vehicle.hasConfiguredGears() && vehicle.getDriver() == player
@@ -286,6 +290,8 @@ public class InputHandler {
                 playerXRotO = player.getXRot();
                 playerYRotO = player.getYRot();
             }
+            instance.sightInput.tick(instance.getSightControl(), ZEROING_DISTANCE_INCREASE.isDown(),
+                    ZEROING_DISTANCE_DECREASE.isDown(), player.tickCount + 1);
             handleShoot(vehicle, player);
         }
     }

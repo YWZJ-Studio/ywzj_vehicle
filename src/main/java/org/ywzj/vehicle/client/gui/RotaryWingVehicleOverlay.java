@@ -70,17 +70,17 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
         float leftY = VehicleHudLayout.TELEMETRY_Y;
         int row = VehicleHudLayout.ROW_HEIGHT;
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.rpm"), Component.literal((int) rotaryWingVehicle.getPower() + " %"),
-                leftX, leftY, Color.GREEN);
+                leftX, leftY, Color.HUD_PRIMARY);
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.collective_pitch"), Component.literal((int) rotaryWingVehicle.getCollectivePitch() + " %"),
-                leftX, leftY + row, Color.GREEN);
+                leftX, leftY + row, Color.HUD_PRIMARY);
         int speed = (int) (new Vec3(rotaryWingVehicle.getDeltaMovement().x, 0, rotaryWingVehicle.getDeltaMovement().z).length() * 72); // 20 * 3.6 = 72
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.speed"), Component.literal(speed + " km/h"),
-                leftX, leftY + row * 2, Color.GREEN);
+                leftX, leftY + row * 2, Color.HUD_PRIMARY);
         String fuelTime = VehicleHudText.endurance(rotaryWingVehicle.getEnergy(), rotaryWingVehicle.energyInfo.energyConsumptionPerTick);
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.fuel"), Component.literal(fuelTime),
-                leftX, leftY + row * 3, Color.GREEN);
+                leftX, leftY + row * 3, Color.HUD_PRIMARY);
         VehicleHudText.drawRightAlignedString(guiGraphics, Component.literal((int) rotaryWingVehicle.getY() + " m"),
-                VehicleHudLayout.varioX(centerX) - 18, centerY - 7, Color.GREEN);
+                VehicleHudLayout.varioX(centerX) - 18, centerY - 7, Color.HUD_PRIMARY);
     }
 
     /**
@@ -101,7 +101,7 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
             pose.translate(13, 36 - offsetY, 0);
             drawHudPolyline(pose, 0, 0, 6, -2, 6, 2, 0, 0);
             VehicleHudText.drawString(guiGraphics, String.format(Locale.ROOT, "%.1f m/s", rotaryWingVehicle.getDeltaMovement().y * 20),
-                    12, -7, Color.GREEN);
+                    12, -7, Color.HUD_PRIMARY);
         } finally {
             pose.popPose();
         }
@@ -164,9 +164,9 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
                     RenderSystem.setShader(GameRenderer::getPositionColorShader);
                     BufferBuilder buf = Tesselator.getInstance().getBuilder();
                     buf.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                    buf.vertex(pose.last().pose(), -19, 0, 0).color(0, 255, 0, 255).endVertex();
-                    buf.vertex(pose.last().pose(), -19 -arrowSize / 2, -arrowSize / 2, 0).color(0, 255, 0, 255).endVertex();
-                    buf.vertex(pose.last().pose(), -19 -arrowSize / 2, arrowSize / 2, 0).color(0, 255, 0, 255).endVertex();
+                    buf.vertex(pose.last().pose(), -19, 0, 0).color(Color.HUD_PRIMARY).endVertex();
+                    buf.vertex(pose.last().pose(), -19 -arrowSize / 2, -arrowSize / 2, 0).color(Color.HUD_PRIMARY).endVertex();
+                    buf.vertex(pose.last().pose(), -19 -arrowSize / 2, arrowSize / 2, 0).color(Color.HUD_PRIMARY).endVertex();
                     Tesselator.getInstance().end();
                     RenderSystem.disableBlend();
                 }
@@ -190,7 +190,7 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
                     drawHudLines(pose, 4,
                             -17, baseY, -13, baseY, -12, baseY, -8, baseY, -7, baseY, -3, baseY,
                             3, baseY, 7, baseY, 8, baseY, 12, baseY, 13, baseY, 17, baseY);
-                    VehicleHudText.drawCenteredString(guiGraphics, rot + "", 32, baseY - 6, Color.GREEN);
+                    VehicleHudText.drawCenteredString(guiGraphics, rot + "", 32, baseY - 6, Color.HUD_PRIMARY);
                     baseY += gap;
                     rot -= interval;
                 }
@@ -227,10 +227,10 @@ public class RotaryWingVehicleOverlay implements IGuiOverlay {
             }
             float nx = -dy / length * HUD_LINE_WIDTH / 2;
             float ny = dx / length * HUD_LINE_WIDTH / 2;
-            buf.vertex(pose.last().pose(), x1 - nx, y1 - ny, 0).color(0, 255, 0, 255).endVertex();
-            buf.vertex(pose.last().pose(), x1 + nx, y1 + ny, 0).color(0, 255, 0, 255).endVertex();
-            buf.vertex(pose.last().pose(), x2 + nx, y2 + ny, 0).color(0, 255, 0, 255).endVertex();
-            buf.vertex(pose.last().pose(), x2 - nx, y2 - ny, 0).color(0, 255, 0, 255).endVertex();
+            buf.vertex(pose.last().pose(), x1 - nx, y1 - ny, 0).color(Color.HUD_PRIMARY).endVertex();
+            buf.vertex(pose.last().pose(), x1 + nx, y1 + ny, 0).color(Color.HUD_PRIMARY).endVertex();
+            buf.vertex(pose.last().pose(), x2 + nx, y2 + ny, 0).color(Color.HUD_PRIMARY).endVertex();
+            buf.vertex(pose.last().pose(), x2 - nx, y2 - ny, 0).color(Color.HUD_PRIMARY).endVertex();
         }
         Tesselator.getInstance().end();
         RenderSystem.disableBlend();

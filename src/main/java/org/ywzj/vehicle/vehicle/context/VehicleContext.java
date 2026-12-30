@@ -51,7 +51,6 @@ import org.ywzj.vehicle.vehicle.weapon.AbstractVehicleWeapon;
 import org.ywzj.vehicle.vehicle.weapon.VehicleWeaponAgent;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
@@ -822,46 +821,51 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
 
     // 武器
 
+    private AbstractVehicleWeapon<?> getWeapon(String id, int weaponIndex) {
+        if (id == null || !(entity.getPartUnit(id).orElse(null) instanceof WeaponUnit unit)) {
+            return null;
+        }
+        List<AbstractVehicleWeapon<?>> weapons = unit.getIndexedWeapons();
+        if (weaponIndex < 0 || weaponIndex >= weapons.size()) {
+            return null;
+        }
+        AbstractVehicleWeapon<?> weapon = weapons.get(weaponIndex);
+        if (weapon instanceof VehicleWeaponAgent agent) {
+            return agent.getWeaponUnit().getCurrentWeapon().orElse(null);
+        }
+        return weapon;
+    }
+
     /**
      * 按武器部件 ID 和武器索引读取显示名。部件或索引无效时返回空字符串
      */
     public String getWeaponName(String id, int weaponIndex) {
-        Optional<PartUnit<?>> partUnitOptional = entity.getPartUnit(id);
-        if (partUnitOptional.isEmpty()) {
-            return "";
-        }
-        if (partUnitOptional.get() instanceof WeaponUnit weaponUnit) {
-            List<AbstractVehicleWeapon<?>> indexedWeapons = weaponUnit.getIndexedWeapons();
-            if (weaponIndex >= 0 && weaponIndex < indexedWeapons.size()) {
-                AbstractVehicleWeapon<?> weapon = indexedWeapons.get(weaponIndex);
-                if (weapon instanceof VehicleWeaponAgent weaponAgent) {
-                    return weaponAgent.getWeaponUnit().getCurrentWeapon().get().getDisplayName().getString();
-                }
-                return weapon.getDisplayName().getString();
-            }
-        }
-        return "";
+        var weapon = getWeapon(id, weaponIndex);
+        return weapon == null ? "" : weapon.getDisplayName().getString();
     }
 
     /**
      * 部件或武器索引无效时返回 0，与弹药耗尽时相同
      */
     public int getWeaponRemainAmmo(String id, int weaponIndex) {
-        Optional<PartUnit<?>> partUnitOptional = entity.getPartUnit(id);
-        if (partUnitOptional.isEmpty()) {
+        var weapon = getWeapon(id, weaponIndex);
+        return weapon == null ? 0 : weapon.getRemainAmmo();
+    }
+
+    /**
+     * 当前主武器在指定距离（格）归零所需的仰角（度），不支持归零时返回 0
+     */
+    public double getWeaponZeroingAngle(String id, double distance) {
+        if (id == null || !(entity.getPartUnit(id).orElse(null) instanceof WeaponUnit unit)) {
             return 0;
         }
-        if (partUnitOptional.get() instanceof WeaponUnit weaponUnit) {
-            List<AbstractVehicleWeapon<?>> indexedWeapons = weaponUnit.getIndexedWeapons();
-            if (weaponIndex >= 0 && weaponIndex < indexedWeapons.size()) {
-                AbstractVehicleWeapon<?> weapon = indexedWeapons.get(weaponIndex);
-                if (weapon instanceof VehicleWeaponAgent weaponAgent) {
-                    return weaponAgent.getWeaponUnit().getCurrentWeapon().get().getRemainAmmo();
-                }
-                return weapon.getRemainAmmo();
-            }
-        }
-        return 0;
+        var weapon = unit.getCurrentWeapon().orElse(null);
+        return weapon == null ? 0 : weapon.getZeroingAngle(distance);
+    }
+
+    public double getWeaponZeroingAngle(String id, int weaponIndex, double distance) {
+        var weapon = getWeapon(id, weaponIndex);
+        return weapon == null ? 0 : weapon.getZeroingAngle(distance);
     }
 
     // 粒子

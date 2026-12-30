@@ -44,6 +44,8 @@ public class AllKeys {
     public static final KeyMapping SECONDARY_WEAPON_SWITCH = key("secondary_weapon_switch", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_2);
     public static final KeyMapping MULTI_WEAPON_SWITCH = key("multi_weapon_switch", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F);
     public static final KeyMapping MAGNIFICATION_CHANGE = key("magnification_change", InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+    public static final KeyMapping ZEROING_DISTANCE_INCREASE = key("zeroing_distance_increase", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_BRACKET);
+    public static final KeyMapping ZEROING_DISTANCE_DECREASE = key("zeroing_distance_decrease", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_BRACKET);
     public static final KeyMapping FIRE_CONTROL_LOCK = key("fire_control_lock", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R);
     public static final KeyMapping PRESET_COORDINATE_INPUT = key("preset_coordinate_input", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N);
     public static final KeyMapping DECOY_FLARE_LAUNCH = key("decoy_flare_launch", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT);
@@ -68,7 +70,8 @@ public class AllKeys {
             FORWARD, BACKWARD, LEFT, RIGHT, UP, DOWN, LEFT_YAW, RIGHT_YAW, FUNCTIONAL_UP, FUNCTIONAL_DOWN, FUNCTIONAL_LEFT, FUNCTIONAL_RIGHT,
             SHIFT_DOWN, SHIFT_UP, TOGGLE_ENGINE, TOGGLE_LANDING_GEAR, TOGGLE_AIRBRAKE, TOGGLE_CONTROL_ASSIST, TOGGLE_RADAR, TOGGLE_THERMAL_IMAGING, TOGGLE_LIGHTS, HORN,
             MAIN_WEAPON_SHOOT, SECONDARY_WEAPON_SHOOT, SECONDARY_WEAPON_SWITCH, MULTI_WEAPON_SWITCH,
-            MAGNIFICATION_CHANGE, FIRE_CONTROL_LOCK, PRESET_COORDINATE_INPUT, DECOY_FLARE_LAUNCH, SMOKE_GRENADE_LAUNCH, TOGGLE_SEEKER, TOGGLE_WEAPON_BAY,
+            MAGNIFICATION_CHANGE, ZEROING_DISTANCE_INCREASE, ZEROING_DISTANCE_DECREASE, FIRE_CONTROL_LOCK, PRESET_COORDINATE_INPUT,
+            DECOY_FLARE_LAUNCH, SMOKE_GRENADE_LAUNCH, TOGGLE_SEEKER, TOGGLE_WEAPON_BAY,
             SWITCH_VIEW, SWITCH_SCOPE, FREE_CAMERA, OPEN_INVENTORY, LEAVE_VEHICLE, INSPECT_VEHICLE, OPEN_PARACHUTE,
             CHANGE_SEAT, TOGGLE_AEROBATIC_SMOKE
     };

@@ -78,6 +78,11 @@ public class VehicleMultiWeapons extends AbstractVehicleWeapon<BaseVehicleWeapon
     }
 
     @Override
+    public double getZeroingAngle(double distance) {
+        return getSelectedWeapon().getZeroingAngle(distance);
+    }
+
+    @Override
     public boolean check(List<AimContext> aimContexts, LivingEntity shooter) {
         return getSelectedWeapon().check(aimContexts, shooter);
     }

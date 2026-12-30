@@ -1,10 +1,5 @@
 package org.ywzj.vehicle.entity.weapon;
 
-import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
-import com.maydaymemory.mae.control.runner.AnimationContext;
-import com.maydaymemory.mae.control.runner.AnimationRunner;
-import com.maydaymemory.mae.control.runner.LoopingState;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -13,9 +8,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.*;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.network.PacketDistributor;
@@ -28,9 +24,7 @@ import org.ywzj.vehicle.api.entity.SightObstruction;
 import org.ywzj.vehicle.api.entity.TargetObstruction;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.client.handler.FirstPersonHandler;
-import org.ywzj.vehicle.client.particle.MissileTrailParticle;
-import org.ywzj.vehicle.client.resource.ClientAssetsManager;
-import org.ywzj.vehicle.client.resource.InternalAssets;
+import org.ywzj.vehicle.client.particle.RocketSmokeEmitter;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
@@ -38,7 +32,7 @@ import org.ywzj.vehicle.custom.weapon.data.VehicleMissileWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ServerVehicleWarn;
-import org.ywzj.vehicle.particle.MissileTrailOption;
+import org.ywzj.vehicle.particle.RocketPropulsionSmokeOption;
 import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.util.VehicleExplosion;
@@ -83,9 +77,9 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
     private Vec3 presetDivePos;
     public int ownerId;
     private WeaponUnit weaponUnit;
-    public AnimationRunner animationRunner;
     private VehicleSound sound;
-    private Vec3 particlePosO;
+    @OnlyIn(Dist.CLIENT)
+    private RocketSmokeEmitter smokeEmitter;
     private boolean launchDustPending;
 
     private enum PresetPhase {
@@ -147,11 +141,6 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         if (vehicleWeaponIndex != null && vehicleWeaponIndex.data() instanceof VehicleMissileWeaponData data) {
             initMissile(data);
         }
-        InternalAssets assets = ClientAssetsManager.INSTANCE.getInternalAssets();
-        BedrockAnimation flameAnimation = assets.getRocketMotorFlameAnimation();
-        AnimationContext animContext = new AnimationContext(flameAnimation.getSpecifiedEndTimeS());
-        animationRunner = new AnimationRunner(flameAnimation, animContext);
-        animationRunner.setState(new LoopingState(System::nanoTime));
     }
 
     @Override
@@ -383,38 +372,18 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
 
     @OnlyIn(Dist.CLIENT)
     public void tickParticle() {
-        if (engineNozzleOffset == null) {
-            particlePosO = null;
+        if (engineNozzleOffset == null || !isMotorBurning()) {
+            smokeEmitter = null;
             return;
         }
-        float size = Math.max(caliber / 1000f, 0.12f);
-        int lingerTicks = Math.round(600 * Mth.clamp((caliber - 500f) / 1750f, 0, 1));
-        float dustRange = Mth.lerp(Mth.clamp(caliber / 2250f, 0, 1), 32f, 48f);
-        MissileTrailOption option = new MissileTrailOption(size, lingerTicks, dustRange);
-        if (isMotorBurning() && launchDustPending) {
-            launchDustPending = false;
-            spawnLaunchDust(option);
+        if (smokeEmitter == null) {
+            int lingerTicks = Math.round(600 * Mth.clamp((caliber - 500f) / 1750f, 0, 1));
+            float dustRange = Mth.lerp(Mth.clamp(caliber / 2250f, 0, 1), 32f, 48f);
+            var option = new RocketPropulsionSmokeOption(caliber / 1000f, lingerTicks, dustRange, 1f);
+            smokeEmitter = new RocketSmokeEmitter(this, option);
         }
-        if (!isMotorBurning()) {
-            particlePosO = null;
-            return;
-        }
-        Vec3 rotatedOffset = engineNozzleOffset.add(0, 0, -caliber / 150f)
-                .xRot(-this.xRotO * Mth.DEG_TO_RAD)
-                .yRot(-this.yRotO * Mth.DEG_TO_RAD);
-        Vec3 pos = new Vec3(this.xo, this.yo, this.zo).add(rotatedOffset);
-        boolean resetTrail = particlePosO == null || particlePosO.distanceToSqr(pos) > 128 * 128;
-        Vec3 posO = resetTrail ? pos : particlePosO;
-        double dist = pos.distanceTo(posO);
-        float smokeSize = 0.2f * (float) Math.pow(5, caliber / 2250f);
-        double spacing = caliber > 152 ? Mth.clamp(smokeSize * 0.5, 0.1, 1.5) : 0.5;
-        for (double distance = 0; distance <= dist; distance += spacing) {
-            Vec3 particlePos = dist > 1.0E-6 ? posO.lerp(pos, distance / dist) : pos;
-            level().addParticle(caliber > 152 ? option : ParticleTypes.CAMPFIRE_SIGNAL_SMOKE,
-                    true, particlePos.x, particlePos.y, particlePos.z,
-                    0, 0, 0);
-        }
-        particlePosO = pos;
+        smokeEmitter.emit(engineNozzleOffset, launchDustPending);
+        launchDustPending = false;
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -425,23 +394,6 @@ public class MissileEntity extends AmmoEntity implements RemoteTickEntity {
         if (sound == null) {
             sound = new VehicleSound(AllSounds.ROCKET_FLYING.get(), 1f, 1f, 1f, false, 50, true, true, this.getId());
             sound.play();
-        }
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    private void spawnLaunchDust(MissileTrailOption option) {
-        Vec3 nozzle = new Vec3(xo, yo, zo).add(engineNozzleOffset
-                .xRot(-xRotO * Mth.DEG_TO_RAD)
-                .yRot(-yRotO * Mth.DEG_TO_RAD));
-        Vec3 dustDirection = new Vec3(0, -1, 0);
-        BlockHitResult impact = level().clip(new ClipContext(nozzle,
-                nozzle.add(dustDirection.scale(option.range())),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
-        if (impact.getType() == HitResult.Type.BLOCK && !impact.isInside()) {
-            int count = 3 * Math.max(Mth.clamp(Mth.ceil(caliber / 250f), 3, 16),
-                    Mth.ceil(6 + 3 * Mth.sqrt(Mth.clamp(caliber / 2250f, 0, 1))));
-            MissileTrailParticle.spawnSurface(option, impact, dustDirection,
-                    nozzle.distanceTo(impact.getLocation()), count);
         }
     }
 

@@ -218,7 +218,7 @@ public class DecorationUnit extends PartUnit<PartUnitData> {
                 modelLight = LightTexture.pack(blockLight, skyLight);
             }
             decorationModel.renderToBuffer(modelInstance, pPoseStack, bufferSource, decorationTexture, modelLight);
-            decorationModel.renderSpecialBones(modelInstance, pPoseStack, bufferSource, decorationTexture, modelLight, OverlayTexture.NO_OVERLAY, null, false);
+            decorationModel.renderSpecialBones(modelInstance, pPoseStack, bufferSource, decorationTexture, modelLight, OverlayTexture.NO_OVERLAY, null);
         }
         pPoseStack.popPose();
     }

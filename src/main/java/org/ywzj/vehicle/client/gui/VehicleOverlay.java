@@ -2,7 +2,6 @@ package org.ywzj.vehicle.client.gui;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -41,6 +40,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class VehicleOverlay implements IGuiOverlay {
 
+    private static final Component HOMING = Component.translatable("ui.homing");
     public static ConcurrentHashMap<Long, Component> tips = new ConcurrentHashMap<>();
 
     @Override
@@ -91,7 +91,7 @@ public class VehicleOverlay implements IGuiOverlay {
                                     int s = x > 180 ? x - 360 : (x < -180 ? x + 360 : x);
                                     renderDirection(guiGraphics, poseStack, x, s + "");
                                 } else {
-                                    guiGraphics.vLine(x * 4, 0, 6, Color.GREEN);
+                                    guiGraphics.vLine(x * 4, 0, 6, Color.HUD_PRIMARY);
                                 }
                             }
                         }
@@ -103,9 +103,9 @@ public class VehicleOverlay implements IGuiOverlay {
                 RenderSystem.setShader(GameRenderer::getPositionColorShader);
                 BufferBuilder buf = Tesselator.getInstance().getBuilder();
                 buf.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                buf.vertex(poseStack.last().pose(), 0, 23, 0).color(0, 255, 0, 255).endVertex();
-                buf.vertex(poseStack.last().pose(), -3, 29, 0).color(0, 255, 0, 255).endVertex();
-                buf.vertex(poseStack.last().pose(), 3, 29, 0).color(0, 255, 0, 255).endVertex();
+                buf.vertex(poseStack.last().pose(), 0, 23, 0).color(Color.HUD_PRIMARY).endVertex();
+                buf.vertex(poseStack.last().pose(), -3, 29, 0).color(Color.HUD_PRIMARY).endVertex();
+                buf.vertex(poseStack.last().pose(), 3, 29, 0).color(Color.HUD_PRIMARY).endVertex();
                 Tesselator.getInstance().end();
                 RenderSystem.disableBlend();
             }
@@ -133,7 +133,7 @@ public class VehicleOverlay implements IGuiOverlay {
             alerts.add(Component.translatable("ui.overload", String.format(java.util.Locale.ROOT, "%.1f", localVehiclePlayer.displayG)).append("G"));
         }
         if (!localVehiclePlayer.missiles.isEmpty()) {
-            alerts.add(Component.translatable("ui.homing").withStyle(ChatFormatting.GREEN));
+            alerts.add(HOMING);
         }
         long now = System.currentTimeMillis();
         tips.entrySet().removeIf(tip -> now - tip.getKey() >= 3000);
@@ -152,7 +152,8 @@ public class VehicleOverlay implements IGuiOverlay {
                 guiGraphics.pose().scale(1.2f, 1.2f, 1);
                 int row = 0;
                 for (Component alert : alerts) {
-                    VehicleHudText.drawCenteredString(guiGraphics, alert, 0, row * VehicleHudLayout.ROW_HEIGHT, Color.RED);
+                    int color = alert == HOMING ? Color.HUD_PRIMARY : Color.RED;
+                    VehicleHudText.drawCenteredString(guiGraphics, alert, 0, row * VehicleHudLayout.ROW_HEIGHT, color);
                     row++;
                 }
             } finally {
@@ -320,7 +321,7 @@ public class VehicleOverlay implements IGuiOverlay {
                 if (healthDiff > 0) {
                     RenderHelper.drawCenteredString(guiGraphics, font, "-" + String.format("%.2f", healthDiff), barWidth / 2, 1 + barHeight, Color.RED);
                 } else if (healthDiff < 0 && !destroyed) {
-                    RenderHelper.drawCenteredString(guiGraphics, font, "+" + String.format("%.2f", -healthDiff), barWidth / 2, 1 + barHeight, Color.GREEN);
+                    RenderHelper.drawCenteredString(guiGraphics, font, "+" + String.format("%.2f", -healthDiff), barWidth / 2, 1 + barHeight, Color.HUD_PRIMARY);
                 }
             }
             poseStack.popPose();
@@ -329,9 +330,9 @@ public class VehicleOverlay implements IGuiOverlay {
     }
 
     public static void renderDirection(GuiGraphics graphics, PoseStack poseStack, int x, String s) {
-        graphics.vLine(x * 4, 0, 8, Color.GREEN);
+        graphics.vLine(x * 4, 0, 8, Color.HUD_PRIMARY);
         poseStack.translate(1f, 0, 0);
-        VehicleHudText.drawCenteredString(graphics, s, x * 4, 12, Color.GREEN);
+        VehicleHudText.drawCenteredString(graphics, s, x * 4, 12, Color.HUD_PRIMARY);
         poseStack.translate(-1f, 0, 0);
     }
 

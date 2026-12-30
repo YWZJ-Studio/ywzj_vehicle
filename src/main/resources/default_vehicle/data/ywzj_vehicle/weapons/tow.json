@@ -2,6 +2,7 @@
     "type": "ywzj_vehicle:missile",
     "name": "BGM-71 TOW",
     "caliber": 152,
+    "engine_nozzle_offset": [0, 0, -0.7],
     "damage": 1000,
     "headshot_multiplier": 1.5,
     "recoil": 0.6,

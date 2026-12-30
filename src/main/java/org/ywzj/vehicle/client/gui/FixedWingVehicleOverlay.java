@@ -53,15 +53,15 @@ public class FixedWingVehicleOverlay implements IGuiOverlay {
         Component throttleText = braking ? Component.translatable("ui.brake")
                 : throttle > 100 ? Component.translatable("ui.war_emergency_power") : Component.literal(throttle + " %");
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.throttle"), throttleText, leftX, leftY,
-                braking || throttle > 100 ? Color.RED : Color.GREEN);
+                braking || throttle > 100 ? Color.RED : Color.HUD_PRIMARY);
         int speed = (int) (fixedWingVehicle.getDeltaMovement().length() * 72); // 20 * 3.6 = 72
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.speed"), Component.literal(speed + " km/h"),
-                leftX, leftY + row, Color.GREEN);
+                leftX, leftY + row, Color.HUD_PRIMARY);
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.altitude"), Component.literal((int) fixedWingVehicle.getY() + " m"),
-                leftX, leftY + row * 2, Color.GREEN);
+                leftX, leftY + row * 2, Color.HUD_PRIMARY);
         String fuelTime = VehicleHudText.endurance(fixedWingVehicle.getEnergy(), fixedWingVehicle.energyInfo.energyConsumptionPerTick);
         VehicleHudText.telemetry(guiGraphics, Component.translatable("ui.vehicle_hud.fuel"), Component.literal(fuelTime),
-                leftX, leftY + row * 3, Color.GREEN);
+                leftX, leftY + row * 3, Color.HUD_PRIMARY);
     }
 
     public static String secondsToHms(float seconds) {

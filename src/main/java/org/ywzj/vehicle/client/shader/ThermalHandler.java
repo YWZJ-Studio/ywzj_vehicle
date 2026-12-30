@@ -28,7 +28,7 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.client.particle.*;
 import org.ywzj.vehicle.mixin.client.ParticleEngineAccessor;
 
-import java.util.Queue;
+import java.util.List;
 
 @Mod.EventBusSubscriber(value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class ThermalHandler implements ResourceManagerReloadListener {
@@ -41,6 +41,7 @@ public class ThermalHandler implements ResourceManagerReloadListener {
     private static boolean seeThroughWalls = false;
     private static final double THERMAL_RANGE = 512;
     private static final double THERMAL_RANGE_SQ = THERMAL_RANGE * THERMAL_RANGE;
+    private static final List<ParticleRenderType> THERMAL_PARTICLE_TYPES = List.of(ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT, RocketPropulsionSmokeParticle.RENDER_TYPE);
 
     public static void setActive(boolean active) {
         if (isActive != active) {
@@ -166,7 +167,7 @@ public class ThermalHandler implements ResourceManagerReloadListener {
 
     private static boolean isThermalParticle(Particle particle) {
         return particle instanceof SmokeCloudParticle
-                || particle instanceof MissileTrailParticle
+                || particle instanceof RocketPropulsionSmokeParticle
                 || particle instanceof ExplosionParticle
                 || particle instanceof ExplosionSplashParticle
                 || particle instanceof FireCloudParticle
@@ -180,8 +181,8 @@ public class ThermalHandler implements ResourceManagerReloadListener {
         }
 
         RenderTarget thermalBuffer = thermalChain.getTempTarget("thermal_buffer");
-        Queue<Particle> particles = ((ParticleEngineAccessor) mc.particleEngine).getParticles().get(ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT);
-        if (particles == null || particles.isEmpty()) {
+        var particles = ((ParticleEngineAccessor) mc.particleEngine).getParticles();
+        if (particles.isEmpty()) {
             return;
         }
 
@@ -204,17 +205,23 @@ public class ThermalHandler implements ResourceManagerReloadListener {
                     GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.depthMask(false);
             Vec3 cameraPos = camera.getPosition();
-            for (Particle particle : particles) {
-                if (!isThermalParticle(particle) || !particle.isAlive()) {
+            for (var type : THERMAL_PARTICLE_TYPES) {
+                var queue = particles.get(type);
+                if (queue == null) {
                     continue;
                 }
-                if (particle.getBoundingBox().getCenter().distanceToSqr(cameraPos) > THERMAL_RANGE_SQ) {
-                    continue;
+                for (Particle particle : queue) {
+                    if (!isThermalParticle(particle) || !particle.isAlive()) {
+                        continue;
+                    }
+                    if (particle.getBoundingBox().getCenter().distanceToSqr(cameraPos) > THERMAL_RANGE_SQ) {
+                        continue;
+                    }
+                    if (frustum != null && particle.shouldCull() && !frustum.isVisible(particle.getBoundingBox())) {
+                        continue;
+                    }
+                    particle.render(builder, camera, partialTick);
                 }
-                if (frustum != null && particle.shouldCull() && !frustum.isVisible(particle.getBoundingBox())) {
-                    continue;
-                }
-                particle.render(builder, camera, partialTick);
             }
             ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT.end(tesselator);
         } finally {

@@ -243,6 +243,18 @@ public class VectorUtil {
         );
     }
 
+    public static Vec3 interpolatedCenter(Entity entity, float partialTick) {
+        Vec3 offset = entity.getBoundingBox().getCenter().subtract(entity.position());
+        return entity.getPosition(partialTick).add(offset);
+    }
+
+    public static double approachRate(Entity vehicle, Entity target) {
+        Vec3 approach = target.getDeltaMovement().subtract(vehicle.getDeltaMovement());
+        Vec3 relative = target.position().subtract(vehicle.position());
+        int sig = approach.dot(relative) > 0 ? -1 : 1;
+        return sig * approach.length();
+    }
+
     public static Vec3 relativeRotPos(Entity entity, Vec3 worldPos, boolean reverse) {
         return relativeRotDirection(entity, worldPos.subtract(entity.position()), reverse).add(entity.position());
     }

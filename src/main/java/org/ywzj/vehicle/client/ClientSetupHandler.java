@@ -23,14 +23,14 @@ import org.ywzj.vehicle.client.render.entity.block.FigureBoxBlockRenderer;
 import org.ywzj.vehicle.client.render.entity.block.MachineMaxBlockRenderer;
 import org.ywzj.vehicle.client.render.entity.misc.FakePlayerRenderer;
 import org.ywzj.vehicle.client.render.entity.misc.ParagliderCanopyRenderer;
-import org.ywzj.vehicle.client.render.entity.vehicle.DumpTruckRenderer;
 import org.ywzj.vehicle.client.render.entity.vehicle.VehiclePartRender;
 import org.ywzj.vehicle.client.render.entity.vehicle.VehicleRender;
-import org.ywzj.vehicle.client.render.entity.vehicle.Ztl11Renderer;
+import org.ywzj.vehicle.client.render.entity.vehicle.custom.DumpTruckRenderer;
+import org.ywzj.vehicle.client.render.entity.vehicle.custom.Ztl11Renderer;
 import org.ywzj.vehicle.client.render.entity.weapon.AmmoEntityRenderer;
 import org.ywzj.vehicle.client.render.entity.weapon.BulletEntityRenderer;
 import org.ywzj.vehicle.client.render.entity.weapon.DecoyFlareEntityRenderer;
-import org.ywzj.vehicle.client.render.entity.weapon.RocketPropelledEntityRenderer;
+import org.ywzj.vehicle.client.render.entity.weapon.RocketEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
 import org.ywzj.vehicle.client.screen.VehicleContainerScreen;
@@ -70,12 +70,11 @@ public class ClientSetupHandler {
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.HTF5980.get(), VehicleRender::new));
 
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.BULLET.get(), BulletEntityRenderer::new));
-        event.enqueueWork(() -> EntityRenderers.register(AllEntities.ROCKET.get(),
-                ctx -> new RocketPropelledEntityRenderer<>(ctx, AmmoEntity::getWeaponId, InternalAssets.ROCKET_57MM_MODEL, InternalAssets.ROCKET_57MM_TEXTURE)));
+        event.enqueueWork(() -> EntityRenderers.register(AllEntities.ROCKET.get(), RocketEntityRenderer::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.AERIAL_BOMB.get(),
                 ctx -> new AmmoEntityRenderer<>(ctx, AmmoEntity::getWeaponId, InternalAssets.AERIAL_BOMB_MODEL, InternalAssets.AERIAL_BOMB_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.MISSILE.get(),
-                ctx -> new RocketPropelledEntityRenderer<>(ctx, AmmoEntity::getWeaponId, InternalAssets.MISSILE_AKD10_MODEL, InternalAssets.MISSILE_AKD10_TEXTURE)));
+                ctx -> new AmmoEntityRenderer<>(ctx, AmmoEntity::getWeaponId, InternalAssets.MISSILE_AKD10_MODEL, InternalAssets.MISSILE_AKD10_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.SMOKE_GRENADE.get(),
                 ctx -> new AmmoEntityRenderer<>(ctx, GrenadeEntity::getWeaponId, InternalAssets.GRENADE_40MM_MODEL, InternalAssets.GRENADE_40MM_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.APS_GRENADE.get(),
@@ -122,7 +121,7 @@ public class ClientSetupHandler {
         event.registerSpriteSet(AllParticleTypes.TRACK_DUST.get(), TrackDustParticle.Provider::new);
         event.registerSpriteSet(AllParticleTypes.CHANGING_CLOUD.get(), SmokeCloudParticle::provider);
         event.registerSpriteSet(AllParticleTypes.FIXED_CLOUD.get(), SmokeCloudParticle::provider);
-        event.registerSpriteSet(AllParticleTypes.MISSILE_TRAIL.get(), MissileTrailParticle.Provider::new);
+        event.registerSpriteSet(AllParticleTypes.ROCKET_PROPULSION_SMOKE.get(), RocketPropulsionSmokeParticle.Provider::new);
         event.registerSpecial(AllParticleTypes.BULLET_HOLE.get(), new BulletHoleParticle.Provider());
     }
 

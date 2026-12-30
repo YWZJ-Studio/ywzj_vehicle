@@ -5,6 +5,7 @@
     "type": "ywzj_vehicle:missile",
     "name": "missile",
     "caliber": 200,
+    "engine_nozzle_offset": [0, 0, -0.7],
     "damage": 999,
     "headshot_multiplier": 1.5,
     "shoot_interval": 1000,

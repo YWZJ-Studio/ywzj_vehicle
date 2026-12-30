@@ -8,15 +8,40 @@
     "special_bone_effects": [
         {
             "bone": "cap",
-            "type": "cockpit"
+            "type": "transparent"
         },
         {
             "bone": "tail4",
-            "type": "cockpit"
+            "type": "transparent"
         },
         {
             "bone": "hud",
-            "type": "transparent"
+            "type": "transparent",
+            "texture": "ywzj_vehicle:textures/cabin/hud_combiner.png"
+        }
+    ],
+    "ui": [
+        {
+            "id": "ywzj_vehicle:fixed_wing_hud",
+            "script": "ywzj_vehicle:ui/fixed_wing_hud",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [0, 3.490625, 20.15],
+            "rotation": [0, 0, 0],
+            "width": 3.34,
+            "depth_test": false
+        },
+        {
+            "id": "ywzj_vehicle:radar",
+            "script": "ywzj_vehicle:ui/radar",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [-0.179823, 3.239345, 4.864435],
+            "rotation": [13, 10, 0],
+            "width": 0.12,
+            "depth_test": true
         }
     ],
     "sounds": {

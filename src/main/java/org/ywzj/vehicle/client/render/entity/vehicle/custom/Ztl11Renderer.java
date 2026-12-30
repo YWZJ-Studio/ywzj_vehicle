@@ -1,4 +1,4 @@
-package org.ywzj.vehicle.client.render.entity.vehicle;
+package org.ywzj.vehicle.client.render.entity.vehicle.custom;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BoneState;
@@ -13,10 +13,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.client.render.animation.context.BaseAnimationContext.RenderContext;
+import org.ywzj.vehicle.client.render.entity.vehicle.VehicleRender;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.entity.vehicle.custom.Ztl11;
-import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 
@@ -124,7 +124,7 @@ public class Ztl11Renderer extends EntityRenderer<Ztl11> {
             // 悬挂接管轮组绘制，车体普通和特殊材质渲染都需要排除这些骨骼
             var invisibleBones = VehicleRender.applyDetachedPart(vehicle, modelInstance);
             model.renderToBuffer(modelInstance, pPoseStack, bufferSource, display.getTexture(), modelLight);
-            model.renderSpecialBones(modelInstance, pPoseStack, bufferSource, display.getTexture(), modelLight, OverlayTexture.NO_OVERLAY, invisibleBones, vehicle == LocalVehiclePlayer.instance.vehicle);
+            model.renderSpecialBones(modelInstance, pPoseStack, bufferSource, display.getTexture(), modelLight, OverlayTexture.NO_OVERLAY, invisibleBones);
             // 使用已应用程序动画的模型实例，保留轮子的转向和自转
             for (PartUnit<?> partUnit : vehicle.getPartUnits()) {
                 if (!partUnit.isDetached()) {

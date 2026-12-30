@@ -9,4 +9,9 @@ public class WheeledVehicleDisplay extends VehicleDisplay<WheeledVehicle, Client
         super(pojo);
     }
 
+    @Override
+    protected ClientWheeledVehicleContext createContext(WheeledVehicle entity) {
+        return new ClientWheeledVehicleContext(entity);
+    }
+
 }

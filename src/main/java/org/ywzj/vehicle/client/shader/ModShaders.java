@@ -21,8 +21,6 @@ public class ModShaders {
     private static ShaderInstance circleShader;
     private static final ResourceLocation OPTICAL_SCOPE_SHADER_LOCATION = YwzjVehicle.modLocation("optical_scope");
     private static ShaderInstance opticalScopeShader;
-    private static final ResourceLocation CUSTOM_SCOPE_SHADER_LOCATION = YwzjVehicle.modLocation("custom_scope");
-    private static ShaderInstance customScopeShader;
     private static final ResourceLocation VEHICLE_LIGHT_SHADER_LOCATION = YwzjVehicle.modLocation("vehicle_light");
     private static ShaderInstance vehicleLightShader;
     private static final ResourceLocation EFFECT_LIGHT_SHADER_LOCATION = YwzjVehicle.modLocation("effect_light");
@@ -48,10 +46,6 @@ public class ModShaders {
                 shaderInstance -> opticalScopeShader = shaderInstance
         );
         event.registerShader(
-                new ShaderInstance(event.getResourceProvider(), CUSTOM_SCOPE_SHADER_LOCATION, DefaultVertexFormat.POSITION_TEX),
-                shaderInstance -> customScopeShader = shaderInstance
-        );
-        event.registerShader(
                 new ShaderInstance(event.getResourceProvider(), VEHICLE_LIGHT_SHADER_LOCATION, DefaultVertexFormat.POSITION),
                 shaderInstance -> vehicleLightShader = shaderInstance
         );
@@ -67,10 +61,6 @@ public class ModShaders {
 
     public static ShaderInstance getOpticalScopeShader() {
         return opticalScopeShader;
-    }
-
-    public static ShaderInstance getCustomScopeShader() {
-        return customScopeShader;
     }
 
     public static ShaderInstance getVehicleLightShader() {

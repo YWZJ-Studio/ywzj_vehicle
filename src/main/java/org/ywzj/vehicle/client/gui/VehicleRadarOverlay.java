@@ -68,7 +68,7 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                     double yRotO = radarUnit.yRotO;
                     double yRot = radarUnit.getYRot();
                     int radarColor = Color.RADAR_SECTOR;
-                    int lineColor = Color.GREEN;
+                    int lineColor = Color.HUD_PRIMARY;
                     if (yRotMax - yRotMin >= 360) {
                         yRotMin = 0;
                         yRotMax = 360;
@@ -85,11 +85,11 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                     poseStack.translate(0, -visualCenterY, 0);
                     Matrix4f matrix = poseStack.last().pose();
                     if (yRotMax - yRotMin < 360) {
-                        drawRotatedText(guiGraphics, yRotMin + "°", -8, 0, radius + 8, (float) -yRotMin, Color.GREEN);
-                        drawRotatedText(guiGraphics, yRotMax + "°", 8, 0, radius + 8, (float) -yRotMax, Color.GREEN);
+                        drawRotatedText(guiGraphics, yRotMin + "°", -8, 0, radius + 8, (float) -yRotMin, Color.HUD_PRIMARY);
+                        drawRotatedText(guiGraphics, yRotMax + "°", 8, 0, radius + 8, (float) -yRotMax, Color.HUD_PRIMARY);
                     }
                     drawRadarSector(matrix, 0, 0, radius, (float) yRotMin, (float) yRotMax, 32, radarColor);
-                    drawRotatedText(guiGraphics, maxScanDistance + " m", 0, 0, radius + 8, 0, Color.GREEN);
+                    drawRotatedText(guiGraphics, maxScanDistance + " m", 0, 0, radius + 8, 0, Color.HUD_PRIMARY);
                     // 扫描线
                     if (radarUnit.getLockedEntity() == null) {
                         drawScanLine(matrix, 0, 0, radius, (float) Mth.lerp(partialTick, yRotO, yRot), 0.4f, lineColor);
@@ -100,11 +100,11 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                         double l = v.length() / maxScanDistance * radius;
                         v = v.normalize().scale(-l);
                         // 目标
-                        drawTarget(guiGraphics, v.x, v.z, 1, Color.GREEN, detectedObject, radarUnit);
+                        drawTarget(guiGraphics, v.x, v.z, 1, Color.HUD_PRIMARY, detectedObject, radarUnit);
                         // 锁定线
                         Entity lockedEntity = radarUnit.getLockedEntity();
                         if (lockedEntity != null && lockedEntity == detectedObject.entity) {
-                            RenderHelper.drawLine(poseStack, v, 0.5f, Color.GREEN, 3, 1);
+                            RenderHelper.drawLine(poseStack, v, 0.5f, Color.HUD_PRIMARY, 3, 1);
                         }
                     });
                     poseStack.translate(-radius * Math.sin(yRotMax) * 1.3f, visualCenterY, 0);
@@ -123,13 +123,13 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                 poseStack.pushPose();
                 {
                     poseStack.scale(0.8f, 0.8f, 0.8f);
-                    VehicleHudText.drawCenteredString(guiGraphics, "RWR", 0, -40, Color.GREEN);
+                    VehicleHudText.drawCenteredString(guiGraphics, "RWR", 0, -40, Color.HUD_PRIMARY);
                 }
                 poseStack.popPose();
                 GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 25, Color.BG_DARK_DIM, 1f, 0, 0);
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 3, Color.GREEN, 0.1f, 0, 0);
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 25, Color.GREEN, 0.01f, 0, 0);
-                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 20, Color.GREEN, 0.01f, 0, 0);
+                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 3, Color.HUD_PRIMARY, 0.1f, 0, 0);
+                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 25, Color.HUD_PRIMARY, 0.01f, 0, 0);
+                GuiHelper.drawCircle(guiGraphics.pose(), 0, 0, 20, Color.HUD_SECONDARY, 0.01f, 0, 0);
                 for (Map.Entry<Integer, WarningReceiver.WarnTarget> warnTargetEntry : warningReceiver.targets.entrySet()) {
                     Entity entity = LocalVehiclePlayer.instance.getPlayer().level().getEntity(warnTargetEntry.getKey());
                     WarningReceiver.WarnTarget warnTarget = warnTargetEntry.getValue();
@@ -149,18 +149,18 @@ public class VehicleRadarOverlay implements IGuiOverlay {
                     poseStack.pushPose();
                     {
                         if (warnTarget.warnType() ==  WarnType.RADAR_LOCK || warnTarget.warnType() == WarnType.MISSILE_LAUNCH) {
-                            RenderHelper.drawLine(poseStack, direction, 0.8f, Color.GREEN, 3, 1);
+                            RenderHelper.drawLine(poseStack, direction, 0.8f, Color.HUD_PRIMARY, 3, 1);
                         }
                         direction = direction.normalize().scale(scale * 28);
                         poseStack.translate(direction.x, direction.z, 0);
                         poseStack.scale(0.6f, 0.6f, 0.6f);
                         String info = warnTargetEntry.getValue().info();
-                        int color = Color.GREEN;
+                        int color = Color.HUD_PRIMARY;
                         if (warnTarget.warnType() == WarnType.RADAR_SEARCH) {
                             float timeDiff = (float) (System.currentTimeMillis() - warnTarget.receivedTime());
                             float alpha = 1.0f - Math.min(1000f, timeDiff) / 1000f;
-                            int alphaInt = Math.max(4, (int) (alpha * 255));
-                            color = (alphaInt << 24) | (Color.GREEN & 0x00FFFFFF);
+                            int alphaInt = Math.max(4, (int) (alpha * (Color.HUD_PRIMARY >>> 24)));
+                            color = (alphaInt << 24) | (Color.HUD_PRIMARY & 0x00FFFFFF);
                         }
                         VehicleHudText.drawCenteredString(guiGraphics, StringUtils.isEmpty(info) ? "?" : info, 0, 0, color);
                     }

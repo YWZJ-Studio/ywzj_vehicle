@@ -10,4 +10,9 @@ public class SimpleVehicleDisplay extends VehicleDisplay<AbstractVehicle, Client
         super(pojo);
     }
 
+    @Override
+    protected ClientVehicleContext<AbstractVehicle, ?> createContext(AbstractVehicle entity) {
+        return new ClientVehicleContext<>(entity, entity.createScriptContext());
+    }
+
 }

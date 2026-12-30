@@ -1,6 +1,7 @@
 #version 150
 
 uniform vec2 ScreenSize;
+uniform float ZeroingOffset;
 
 in vec2 texCoord0;
 out vec4 fragColor;
@@ -12,6 +13,7 @@ void main() {
     float distanceFromCenter = length(position);
     float mask = smoothstep(radius - feather, radius, distanceFromCenter);
 
+    position.y -= ZeroingOffset;
     vec2 pixelWidth = fwidth(position);
     vec2 halfWidth = max(vec2(0.00065), pixelWidth * 0.5);
     vec2 lines = 1.0 - smoothstep(halfWidth - pixelWidth * 0.5,

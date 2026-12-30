@@ -39,9 +39,7 @@ public class SpecialBoneEffect {
         @SerializedName("muzzle_flash")
         MUZZLE_FLASH,
         @SerializedName("transparent")
-        TRANSPARENT,
-        @SerializedName("cockpit")
-        COCKPIT
+        TRANSPARENT
     }
 
 }

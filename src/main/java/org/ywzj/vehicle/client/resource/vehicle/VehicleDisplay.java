@@ -7,7 +7,6 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.render.animation.VehicleAnimationInstance;
 import org.ywzj.vehicle.client.render.animation.compiler.*;
-import org.ywzj.vehicle.client.render.animation.context.AnimationContextFactory;
 import org.ywzj.vehicle.client.render.animation.context.ClientVehicleContext;
 import org.ywzj.vehicle.client.render.animation.controller.AnimationController;
 import org.ywzj.vehicle.client.render.animation.graph.node.ScriptPoseNode;
@@ -23,23 +22,28 @@ import org.ywzj.vehicle.vehicle.part.SwitchableUnit;
 
 import java.util.*;
 
-public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicleContext<E, ?>> extends BaseDisplay {
+public abstract class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicleContext<E, ?>> extends BaseDisplay {
 
     protected AnimationController<CTX> animationController;
-    protected AnimationContextFactory<E, CTX> contextFactory;
     protected Scriptable scriptScope;
     protected Map<String, Function> scriptFunctions = new HashMap<>();
     protected VehicleDisplay<E, CTX> cabinDisplay;
     private final List<VehicleKeyHint> keyHints;
+    private List<VehicleUi> ui = List.of();
 
-    public VehicleDisplay(VehicleDisplayPojo pojo) {
+    protected VehicleDisplay(VehicleDisplayPojo pojo) {
         super(pojo);
         if (pojo.cabinModel != null) {
             pojo.model = pojo.cabinModel;
             pojo.texture = pojo.cabinTexture;
             pojo.cabinModel = null;
             pojo.cabinTexture = null;
-            cabinDisplay = new VehicleDisplay<>(pojo);
+            cabinDisplay = new VehicleDisplay<>(pojo) {
+                @Override
+                protected CTX createContext(E entity) {
+                    return VehicleDisplay.this.createContext(entity);
+                }
+            };
         }
         this.keyHints = pojo.keyHints == null ? List.of() : pojo.keyHints.stream()
                 .map(VehicleKeyHint::resolve)
@@ -140,12 +144,14 @@ public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicle
         }
     }
 
+    protected abstract CTX createContext(E entity);
+
     public VehicleAnimationInstance<CTX> createAnimationInstance(E entity) {
-        if (animationController == null || contextFactory == null) {
+        if (animationController == null) {
             return null;
         }
 
-        CTX context = contextFactory.create(entity);
+        CTX context = createContext(entity);
         context.setAnimations(animations);
 
         Set<String> partIds = new HashSet<>();
@@ -199,16 +205,20 @@ public class VehicleDisplay<E extends AbstractVehicle, CTX extends ClientVehicle
         return vehicleAnimationInstance;
     }
 
-    public void setContextFactory(AnimationContextFactory<E, CTX> factory) {
-        this.contextFactory = factory;
-    }
-
     public VehicleDisplay<E, CTX> getCabinDisplay() {
         return cabinDisplay;
     }
 
     public List<VehicleKeyHint> getKeyHints() {
         return keyHints;
+    }
+
+    public List<VehicleUi> getUi() {
+        return ui;
+    }
+
+    public void setUi(List<VehicleUi> ui) {
+        this.ui = ui;
     }
 
 }

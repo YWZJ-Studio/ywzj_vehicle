@@ -12,6 +12,10 @@ public class CcipUtil {
 
     private static final int MAX_TICKS = 1200;
 
+    public static int predictionTicks(int life) {
+        return Math.min(MAX_TICKS - 1, life) + 1;
+    }
+
     public static Vec3 computeCcipSameHeight(Vec3 startPos, Vec3 startVelocity, float friction) {
         Vec3 position = Vec3.ZERO;
         Vec3 velocity = startVelocity;
@@ -64,7 +68,7 @@ public class CcipUtil {
         Vec3 position = startPos;
         Vec3 velocity = startVelocity;
         Vec3 lookDirection = thrustDirection.normalize();
-        int maxTicks = Math.min(MAX_TICKS, life + 1);
+        int maxTicks = predictionTicks(life);
         for (int tickCount = 1; tickCount <= maxTicks; tickCount++) {
             if (tickCount <= motorBurnTime) {
                 velocity = velocity.add(lookDirection.scale(PhysicsHelper.accelerationPerTick(thrust, mass)));
@@ -91,7 +95,7 @@ public class CcipUtil {
         Vec3 position = startPos;
         Vec3 velocity = startVelocity;
         double g = PhysicsEngine.G;
-        int maxTicks = Math.min(MAX_TICKS, life + 1);
+        int maxTicks = predictionTicks(life);
         for (int tick = 0; tick < maxTicks; tick++) {
             Vec3 nextPosition = position.add(velocity);
             HitResult result = level.clip(new ClipContext(position, nextPosition, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));

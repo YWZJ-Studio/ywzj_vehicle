@@ -218,7 +218,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
             try {
                 pose.translate(position.x * cos - position.z * sin, position.x * sin + position.z * cos, 1);
                 if (seat.passengerId != null && seat.passengerId != -1) {
-                    int fillColor = player != null && seat.passengerId == player.getId() ? 0xFF8EED6C : 0xFF1985F0;
+                    int fillColor = player != null && seat.passengerId == player.getId() ? Color.HUD_PRIMARY : 0xFF1985F0;
                     GuiHelper.drawCircle(pose, 0, 0, radius, fillColor, 0, 0, 0);
                 }
                 GuiHelper.drawCircle(pose, 0, 0, radius, Color.WHITE, thickness, 0, 0);
@@ -337,7 +337,7 @@ public final class VehicleStatusOverlay implements IGuiOverlay {
                 : difference < 0 && !vehicle.isDestroyed() ? String.format(Locale.ROOT, "+%.2f", -difference) : "";
         renderStatusBar(graphics, left, top, width, HEALTH_BAR_HEIGHT, percent, lastPercent, color, health);
         VehicleHudText.drawString(graphics, delta, left + width + GAP, top,
-                difference > 0 ? Color.RED : Color.GREEN, false);
+                difference > 0 ? Color.RED : Color.HUD_PRIMARY, false);
     }
 
     private static void renderFuel(GuiGraphics graphics, AbstractVehicle vehicle, float left, float top, float width) {

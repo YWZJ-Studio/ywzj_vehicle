@@ -54,6 +54,8 @@
   "key.ywzj_vehicle.secondary_weapon_switch.desc": "副武器切换",
   "key.ywzj_vehicle.multi_weapon_switch.desc": "弹种切换",
   "key.ywzj_vehicle.magnification_change.desc": "倍率变化",
+  "key.ywzj_vehicle.zeroing_distance_increase.desc": "归零距离增加",
+  "key.ywzj_vehicle.zeroing_distance_decrease.desc": "归零距离减少",
   "key.ywzj_vehicle.fire_control_lock.desc": "火控锁定",
   "key.ywzj_vehicle.preset_coordinate_input.desc": "输入预设坐标",
   "key.ywzj_vehicle.decoy_flare_launch.desc": "发射热诱弹",
@@ -72,6 +74,7 @@
   "key.ywzj_vehicle.debug_gui.desc": "调试信息",
 
   "tips.spotter": "未装备武器",
+  "tips.zeroing": "归零：%s 格",
   "tips.preset_coordinate_required": "未设置预设坐标，按 %s 输入坐标",
   "tips.uav_controller": "绑定无人机: %s",
   "tips.uav_controller.uav_at": "位于: %s",

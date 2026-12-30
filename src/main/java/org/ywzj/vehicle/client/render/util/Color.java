@@ -9,9 +9,14 @@ public class Color {
     public static final int WHITE         = 0xDDFFFFFF;
     public static final int GRAY          = 0xDD999999;
 
+    // HUD
+    public static final int HUD_PRIMARY   = 0xF00CDA20;
+    public static final int HUD_SECONDARY = 0xA0000000 | (HUD_PRIMARY & 0x00FFFFFF);
+    public static final int HUD_FILL      = 0x28000000 | (HUD_PRIMARY & 0x00FFFFFF);
+
     // ── 武器 ─────────────────────────────────────────────────────
     /** 雷达扫描扇区填充（低透明绿） */
-    public static final int RADAR_SECTOR  = 0x4433FF33;
+    public static final int RADAR_SECTOR  = HUD_FILL;
     /** 装填弧线前景（橙红） */
     public static final int RELOAD_ARC    = 0xCCFF6040;
     /** 装填弧线背景（极暗绿） */

@@ -17,7 +17,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.network.PlayMessages;
+import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
@@ -180,15 +183,13 @@ public class AerialBombEntity extends AmmoEntity {
     }
 
     private void penetrateOneBlock() {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        pos.set(this.blockPosition());
-        pos.move(0, -1, 0);
-
-        if (pos.getY() <= level().getMinBuildHeight()) {
+        BlockPos pos = blockPosition().below();
+        ServerLevel level = (ServerLevel) level();
+        if (!AllConfigs.common.canDestroyBlock.get() || pos.getY() <= level.getMinBuildHeight()) {
             remainingPenetration = 0;
             return;
         }
-        LoadedBlockGetter blocks = new LoadedBlockGetter((ServerLevel) level());
+        LoadedBlockGetter blocks = new LoadedBlockGetter(level);
         if (!blocks.hasChunksAt(pos.getX() - 1, pos.getZ() - 1, pos.getX() + 1, pos.getZ() + 1)) {
             remainingPenetration = 0;
             return;
@@ -198,8 +199,8 @@ public class AerialBombEntity extends AmmoEntity {
             this.setPos(this.getX(), pos.getY(), this.getZ());
             return;
         }
-        float hardness = state.getDestroySpeed(level(), pos);
-        if (hardness < 0) {
+        float hardness = state.getDestroySpeed(level, pos);
+        if (hardness < 0 || !state.canEntityDestroy(level, pos, this)) {
             remainingPenetration = 0;
             return;
         }
@@ -208,8 +209,17 @@ public class AerialBombEntity extends AmmoEntity {
             remainingPenetration = 0;
             return;
         }
+        Entity owner = getOwner();
+        if (owner instanceof Player player && (!player.mayBuild() || !level.mayInteract(player, pos)
+                || MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, state, player)))) {
+            remainingPenetration = 0;
+            return;
+        }
+        if (!level.destroyBlock(pos, false, owner)) {
+            remainingPenetration = 0;
+            return;
+        }
         remainingPenetration -= cost;
-        level().destroyBlock(pos, false, this.getOwner());
         this.setPos(this.getX(), pos.getY(), this.getZ());
     }
 

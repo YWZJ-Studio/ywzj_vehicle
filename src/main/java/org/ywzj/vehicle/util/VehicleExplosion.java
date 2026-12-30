@@ -2,6 +2,7 @@ package org.ywzj.vehicle.util;
 
 import com.mojang.datafixers.util.Pair;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -33,8 +34,8 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.network.PacketDistributor;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.all.AllDamageTypes;
@@ -106,9 +107,9 @@ public class VehicleExplosion {
     }
 
     public void explode(List<Entity> excludedEntities) {
-        Explosion vanillaExplosion = new Explosion(level, source, x, y, z, radius, false, Explosion.BlockInteraction.KEEP);
-        ExplosionEvent.Start startEvent = new ExplosionEvent.Start(level, vanillaExplosion);
-        if (MinecraftForge.EVENT_BUS.post(startEvent)) {
+        Explosion vanillaExplosion = new Explosion(level, source, x, y, z, radius, false,
+                destroyBlocks ? Explosion.BlockInteraction.DESTROY_WITH_DECAY : Explosion.BlockInteraction.KEEP);
+        if (ForgeEventFactory.onExplosionStart(level, vanillaExplosion)) {
             return;
         }
         try {
@@ -145,8 +146,10 @@ public class VehicleExplosion {
 
     private void destroyBlocksImmediately(Explosion vanillaExplosion, ObjectArrayList<BlockPos> affectedBlocks,
                                           List<OBB> vehicleBodies) {
+        vanillaExplosion.getToBlow().addAll(affectedBlocks);
+        ForgeEventFactory.onExplosionDetonate(level, vanillaExplosion, new ArrayList<>(), radius * 2.0F);
         ObjectArrayList<Pair<ItemStack, BlockPos>> dropsBuffer = new ObjectArrayList<>();
-        for (BlockPos pos : affectedBlocks) {
+        for (BlockPos pos : vanillaExplosion.getToBlow()) {
             if (!canModifyBlock(blocks, pos) || isBlockDestructionBlockedByVehicle(vehicleBodies, x, y, z, radius, pos)) {
                 continue;
             }
@@ -299,18 +302,15 @@ public class VehicleExplosion {
         }
     }
 
-    private static void transformBlockState(Level level, BlockPos pos, BlockState state) {
+    private static void transformBlockState(Level level, BlockPos pos, BlockState state, Set<BlockPos> allowedBlocks) {
         Block block = state.getBlock();
         if (isFlammable(state)) {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             BlockPos firePos = findAirNeighbor(level, pos);
-            if (firePos == null && level.getBlockState(pos.above()).isAir()) {
-                firePos = pos.above();
-            }
             if (firePos == null) {
                 firePos = pos;
             }
-            if (BaseFireBlock.canBePlacedAt(level, firePos, Direction.UP)) {
+            if (allowedBlocks.contains(firePos) && BaseFireBlock.canBePlacedAt(level, firePos, Direction.UP)) {
                 level.setBlock(firePos, BaseFireBlock.getState(level, firePos), 3);
             }
             return;
@@ -727,6 +727,7 @@ public class VehicleExplosion {
         private final int totalRays;
         private final Set<BlockPos> dedup = new HashSet<>();
         private final ObjectArrayList<BlockPos> pendingBlocks = new ObjectArrayList<>();
+        private final Set<BlockPos> allowedBlocks = new ObjectOpenHashSet<>();
         private int currentRay;
         private int flushCursor;
 
@@ -836,40 +837,67 @@ public class VehicleExplosion {
             }
         }
 
-        private int flushBlocks(int blockLimit, Explosion vanillaExplosion, Entity source, float radius, boolean dropBlocks,
-                                ObjectArrayList<Pair<ItemStack, BlockPos>> dropsBuffer) {
+        private int filterBlocks(int blockLimit) {
+            List<BlockPos> affectedBlocks = vanillaExplosion.getToBlow();
+            affectedBlocks.clear();
             int processed = 0;
-            int size = pendingBlocks.size();
-            while (processed < blockLimit && flushCursor < size) {
+            while (processed < blockLimit && flushCursor < pendingBlocks.size()) {
                 BlockPos pos = pendingBlocks.get(flushCursor);
                 if (!canModifyBlock(blocks, pos) || isBlockDestructionBlockedByVehicle(vehicleBodies, x, y, z, radius, pos)) {
                     flushCursor++;
                     processed++;
                     continue;
                 }
-                double dx = pos.getX() + 0.5 - x;
-                double dy = pos.getY() + 0.5 - y;
-                double dz = pos.getZ() + 0.5 - z;
-                double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                BlockState state = level.getBlockState(pos);
-                if (state.getDestroySpeed(level, pos) < 0) {
-                    flushCursor++;
+                // 邻格可能跨越领地边界，和燃烧方块一起检查
+                if (pos.distToCenterSqr(x, y, z) > destroyRadius * destroyRadius && isFlammable(level.getBlockState(pos))) {
+                    if (processed + 1 == blockLimit) {
+                        break;
+                    }
+                    BlockPos firePos = findAirNeighbor(level, pos);
+                    if (firePos != null) {
+                        affectedBlocks.add(firePos);
+                        processed++;
+                    }
+                }
+                affectedBlocks.add(pos);
+                flushCursor++;
+                processed++;
+            }
+            allowedBlocks.clear();
+            if (!affectedBlocks.isEmpty()) {
+                ForgeEventFactory.onExplosionDetonate(level, vanillaExplosion, new ArrayList<>(), radius * 2.0F);
+                allowedBlocks.addAll(affectedBlocks);
+            }
+            return processed;
+        }
+
+        private int flushBlocks(int blockLimit, Explosion vanillaExplosion, Entity source, float radius, boolean dropBlocks,
+                                ObjectArrayList<Pair<ItemStack, BlockPos>> dropsBuffer) {
+            if (blockLimit <= 0 || pendingBlocks.isEmpty()) {
+                return 0;
+            }
+            int start = flushCursor;
+            int size = pendingBlocks.size();
+            int processed = filterBlocks(blockLimit);
+            for (int i = start; i < flushCursor; i++) {
+                BlockPos pos = pendingBlocks.get(i);
+                if (!allowedBlocks.contains(pos)) {
                     continue;
                 }
-                if (dist <= destroyRadius) {
-                    if (!level.getFluidState(pos).isEmpty()) {
+                BlockState state = level.getBlockState(pos);
+                if (state.getDestroySpeed(level, pos) < 0) {
+                    continue;
+                }
+                if (pos.distToCenterSqr(x, y, z) <= destroyRadius * destroyRadius) {
+                    if (!state.getFluidState().isEmpty()) {
                         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
                     } else {
                         destroyOneBlock(level, source, radius, dropBlocks, vanillaExplosion, pos, dropsBuffer);
                     }
-                } else {
-                    if (!state.isAir() && level.getFluidState(pos).isEmpty()) {
-                        level.levelEvent(2001, pos, Block.getId(state));
-                        transformBlockState(level, pos, state);
-                    }
+                } else if (!state.isAir() && state.getFluidState().isEmpty()) {
+                    level.levelEvent(2001, pos, Block.getId(state));
+                    transformBlockState(level, pos, state, allowedBlocks);
                 }
-                flushCursor++;
-                processed++;
             }
             if (flushCursor >= size && pendingBlocks.size() > size) {
                 ObjectArrayList<BlockPos> keep = new ObjectArrayList<>(pendingBlocks.subList(size, pendingBlocks.size()));

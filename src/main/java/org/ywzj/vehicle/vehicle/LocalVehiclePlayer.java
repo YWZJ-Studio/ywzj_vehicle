@@ -11,11 +11,14 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.apache.commons.lang3.tuple.Pair;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.api.entity.RemoteTickEntity;
+import org.ywzj.vehicle.client.resource.ClientAssetsManager;
+import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
 import org.ywzj.vehicle.client.screen.CoordinateInputScreen;
 import org.ywzj.vehicle.client.shader.CrtHandler;
 import org.ywzj.vehicle.client.shader.OverloadHandler;
@@ -29,6 +32,7 @@ import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.control.InputHandler;
+import org.ywzj.vehicle.vehicle.control.SightControl;
 import org.ywzj.vehicle.vehicle.part.PartUnit;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
@@ -70,6 +74,8 @@ public class LocalVehiclePlayer {
     public PartUnit<?> lookAtPartUnit;
     public ConcurrentHashMap<Integer, ServerEntity> serverEntities = new ConcurrentHashMap<>();
     public ConcurrentHashMap<MissileEntity, Integer> missiles = new ConcurrentHashMap<>();
+    public final SightControl.Input sightInput = new SightControl.Input();
+    private SightControl sightControl;
     static {
         instance = new LocalVehiclePlayer();
     }
@@ -348,6 +354,9 @@ public class LocalVehiclePlayer {
             toLeave = false;
             clear();
             return;
+        }
+        if (this.seat != seat) {
+            clearSight();
         }
         this.seat = seat;
         this.vehicle = vehicle;
@@ -630,6 +639,7 @@ public class LocalVehiclePlayer {
         displayG = 1;
         serverEntities.clear();
         missiles.clear();
+        clearSight();
         CrtHandler.setActive(false);
         ThermalHandler.setActive(false);
         OverloadHandler.setActive(false);
@@ -649,11 +659,50 @@ public class LocalVehiclePlayer {
         return cameraAimHit(0);
     }
 
+    public void rangeFinding(double x, double y) {
+        var mc = Minecraft.getInstance();
+        var window = mc.getWindow();
+        int[] viewport = {0, 0, window.getGuiScaledWidth(), window.getGuiScaledHeight()};
+        Vector3f origin = new Vector3f();
+        Vector3f direction = new Vector3f();
+        new Matrix4f(VectorUtil.projectionMatrix).mul(VectorUtil.modelViewMatrix)
+                .unprojectRay((float) x, window.getGuiScaledHeight() - (float) y, viewport, origin, direction);
+        Vec3 start = mc.gameRenderer.getMainCamera().getPosition().add(new Vec3(origin));
+        double distance = renderDistance() + start.distanceTo(getPlayer().position()) + 1;
+        Vec3 end = start.add(new Vec3(direction).normalize().scale(distance));
+        rangeFinding(VectorUtil.hitPosition(getPlayer(), start, end));
+    }
+
     public void rangeFinding(Vec3 worldPos) {
         double renderDistance = renderDistance();
         double aimLocationDistance = getPlayer().position().distanceTo(worldPos);
         this.outOfRangeFinding = aimLocationDistance > renderDistance;
         this.aimLocationDistance = Math.min(aimLocationDistance, renderDistance);
+    }
+
+    private void clearSight() {
+        sightInput.release();
+        sightControl = null;
+    }
+
+    public SightControl getSightControl() {
+        if (viewType != ViewType.SCOPE || !onVehicle() || getPlayer() == null || vehicle.isRemoved() || vehicle.isDestroyed()) {
+            return null;
+        }
+        WeaponUnit unit = getWeaponUnit();
+        if (unit == null || unit.getVehicle() != vehicle || unit.getOpticalSightType() == WeaponUnitData.OpticalSightType.NONE) {
+            return null;
+        }
+        SightDisplay display = null;
+        if (unit.getOpticalSightType() == WeaponUnitData.OpticalSightType.CUSTOM) {
+            display = ClientAssetsManager.INSTANCE.getSightDisplay(unit.getData().getOpticalSightDisplay())
+                    .filter(sight -> sight.getUi().matches(vehicle, this)).orElse(null);
+        }
+        if (sightControl == null || sightControl.display != display) {
+            sightInput.release();
+            sightControl = new SightControl(display);
+        }
+        return sightControl;
     }
 
     public WeaponUnit getWeaponUnit() {
@@ -665,8 +714,8 @@ public class LocalVehiclePlayer {
         return null;
     }
 
-    public void sendMessage(String message) {
-        getPlayer().displayClientMessage(Component.translatable(message), true);
+    public void sendMessage(String message, Object... args) {
+        getPlayer().displayClientMessage(Component.translatable(message, args), true);
     }
 
     public static class ServerEntity {

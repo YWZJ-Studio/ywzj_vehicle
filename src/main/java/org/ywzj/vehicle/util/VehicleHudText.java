@@ -3,6 +3,7 @@ package org.ywzj.vehicle.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import org.ywzj.vehicle.client.render.util.Color;
 
 import java.util.Locale;
 
@@ -15,7 +16,7 @@ public final class VehicleHudText {
     }
 
     public static void telemetry(GuiGraphics graphics, Component label, Component value, float x, float y, int color) {
-        drawString(graphics, label, x, y, org.ywzj.vehicle.client.render.util.Color.GREEN);
+        drawString(graphics, label, x, y, Color.HUD_PRIMARY);
         float columnWidth = Math.max(54, Minecraft.getInstance().font.width(label) + 10);
         drawString(graphics, value, x + columnWidth, y, color);
     }

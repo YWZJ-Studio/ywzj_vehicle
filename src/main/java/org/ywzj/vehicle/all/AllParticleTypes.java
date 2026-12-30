@@ -64,8 +64,8 @@ public class AllParticleTypes {
             () -> createOptions(SmokeCloudOption.CODEC, SmokeCloudOption.DESERIALIZER)
     );
 
-    public static final RegistryObject<ParticleType<MissileTrailOption>> MISSILE_TRAIL = PARTICLE_TYPES.register("missile_trail",
-            () -> createOptions(MissileTrailOption.CODEC, MissileTrailOption.DESERIALIZER)
+    public static final RegistryObject<ParticleType<RocketPropulsionSmokeOption>> ROCKET_PROPULSION_SMOKE = PARTICLE_TYPES.register("rocket_propulsion_smoke",
+            () -> createOptions(RocketPropulsionSmokeOption.CODEC, RocketPropulsionSmokeOption.DESERIALIZER)
     );
 
     public static void register(IEventBus eventBus) {
