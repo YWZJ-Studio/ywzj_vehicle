@@ -1,0 +1,9 @@
+{
+    "ui": [
+        {
+            "id": "ywzj_vehicle:sight/optical_scope",
+            "script": "ywzj_vehicle:ui/sight/optical_scope",
+            "target": "screen"
+        }
+    ]
+}

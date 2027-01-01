@@ -57,7 +57,7 @@ public class VehicleScopeOverlay implements IGuiOverlay {
         }
         SightControl sight = instance.getSightControl();
         if (sight != null) {
-            sight.beginFrame(instance.getPlayer().tickCount + (double) partialTick);
+            sight.beginFrame(instance.getPlayer().tickCount, partialTick);
         }
         AbstractVehicle vehicle = instance.vehicle;
         renderCrosshair(guiGraphics, partialTick, vehicle);
@@ -74,6 +74,9 @@ public class VehicleScopeOverlay implements IGuiOverlay {
                     return;
                 }
                 GuiHelper.drawOpticalScope(guiGraphics, guiGraphics.guiWidth(), guiGraphics.guiHeight(), zeroingOffset(weaponUnit));
+                if (type == WeaponUnitData.OpticalSightType.OPTICAL_SCOPE) {
+                    VehicleUiRenderer.drawSight(guiGraphics, partialTick);
+                }
                 return;
             }
             if (type != WeaponUnitData.OpticalSightType.CRT || weaponUnit.weaponHitPosO == null || weaponUnit.weaponHitPos == null) {
@@ -110,24 +113,16 @@ public class VehicleScopeOverlay implements IGuiOverlay {
 
     static float zeroingOffset(WeaponUnit weaponUnit) {
         var sight = LocalVehiclePlayer.instance.getSightControl();
-        var weapon = weaponUnit.getCurrentWeapon().orElse(null);
-        if (sight == null || weapon == null) {
+        if (sight == null || weaponUnit.getCurrentWeapon().isEmpty()) {
             return 0;
         }
-        double distance = sight.reticle.getDisplayZeroingDistance();
-        if (distance == 0) {
-            return 0;
+        if (sight.type == WeaponUnitData.OpticalSightType.CUSTOM && Float.isFinite(sight.zeroingOffset)) {
+            return sight.reticle.getDisplayZeroingDistance() == 0 ? 0 : sight.zeroingOffset;
         }
-        if (Float.isFinite(sight.zeroingOffset)) {
-            return sight.zeroingOffset;
-        }
-        double sampleDistance = Math.max(SightControl.ZEROING_STEP, distance);
-        double angle = weapon.getZeroingAngle(sampleDistance);
         var window = Minecraft.getInstance().getWindow();
         double focalLength = window.getGuiScaledHeight() * VectorUtil.projectionMatrix.m11() * 0.5;
-        double offset = Math.tan(Math.toRadians(angle)) * focalLength;
-        double limit = Math.min(window.getGuiScaledWidth(), window.getGuiScaledHeight()) * 0.4;
-        return (float) (Math.min(offset, limit) * (distance / sampleDistance));
+        int shortSide = Math.min(window.getGuiScaledWidth(), window.getGuiScaledHeight());
+        return (float) sight.reticle.getZeroingOffset(focalLength, shortSide);
     }
 
     private static void renderCrtReticle(GuiGraphics guiGraphics, boolean focusLocked) {

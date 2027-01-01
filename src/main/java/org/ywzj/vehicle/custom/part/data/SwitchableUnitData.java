@@ -3,7 +3,10 @@ package org.ywzj.vehicle.custom.part.data;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockBone;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.model.BedrockModel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.util.SoundUtil;
 import org.ywzj.vehicle.vehicle.structure.SwitchAnimation;
 import org.ywzj.vehicle.vehicle.structure.VehicleCubeGroup;
 
@@ -15,14 +18,24 @@ public class SwitchableUnitData extends PartUnitData {
 
     protected String switchAnimationName;
     protected SwitchAnimation switchAnimation;
+    private final SoundEvent openSound;
+    private final SoundEvent closeSound;
 
     public SwitchableUnitData(String id) {
         super(id);
+        this.openSound = SoundEvents.IRON_TRAPDOOR_OPEN;
+        this.closeSound = SoundEvents.IRON_TRAPDOOR_CLOSE;
     }
 
     public SwitchableUnitData(SwitchableUnitPojo pojo) {
         super(pojo);
         this.switchAnimationName = pojo.switchAnimation;
+        this.openSound = SoundUtil.resolveSound(pojo.openSound, SoundEvents.IRON_TRAPDOOR_OPEN);
+        this.closeSound = SoundUtil.resolveSound(pojo.closeSound, SoundEvents.IRON_TRAPDOOR_CLOSE);
+    }
+
+    public SoundEvent getSwitchSound(boolean open) {
+        return open ? openSound : closeSound;
     }
 
     public void initSwitchAnimation(BedrockModel model, Map<String, BedrockAnimation> animations,

@@ -41,6 +41,7 @@ import org.ywzj.vehicle.all.AllDamageTypes;
 import org.ywzj.vehicle.api.scripts.ParticleUtil.ParticleOptionsWrapper;
 import org.ywzj.vehicle.api.scripts.math.ScriptVec3;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
+import org.ywzj.vehicle.util.SoundUtil;
 import org.ywzj.vehicle.vehicle.control.ControlUnit;
 import org.ywzj.vehicle.vehicle.part.*;
 import org.ywzj.vehicle.vehicle.passenger.VehicleSupport;
@@ -934,7 +935,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         if (!Float.isFinite(volume) || volume <= 0 || !Float.isFinite(pitch) || pitch <= 0) {
             return;
         }
-        SoundEvent sound = resolveSound(soundId);
+        SoundEvent sound = SoundUtil.resolveSound(soundId);
         if (sound == null) {
             return;
         }
@@ -942,7 +943,7 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
     }
 
     public void stopSound(String soundId) {
-        SoundEvent sound = resolveSound(soundId);
+        SoundEvent sound = SoundUtil.resolveSound(soundId);
         if (sound == null) {
             return;
         }
@@ -1197,17 +1198,6 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         }
         level.updateNeighborsAt(pos, state.getBlock());
         return true;
-    }
-
-    private static SoundEvent resolveSound(String soundId) {
-        if (soundId == null || soundId.isBlank()) {
-            return null;
-        }
-        ResourceLocation location = ResourceLocation.tryParse(soundId);
-        if (location == null || location.getPath().isEmpty()) {
-            return null;
-        }
-        return SoundEvent.createVariableRangeEvent(location);
     }
 
 }

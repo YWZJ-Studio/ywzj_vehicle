@@ -351,11 +351,6 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
     }
 
     @Override
-    public boolean shouldBeSaved() {
-        return true;
-    }
-
-    @Override
     public boolean isPushable() {
         return true;
     }

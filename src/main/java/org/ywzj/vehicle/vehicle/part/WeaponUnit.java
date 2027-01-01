@@ -485,13 +485,17 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         indexedWeapons.forEach(AbstractVehicleWeapon::tick);
     }
 
+    private boolean canStabilize() {
+        return withStabilizer && getOwner() != null
+                && !isDestroyed() && (!needPower || vehicle.hasPower())
+                && VectorUtil.angleBetween(worldAimVec, worldVec) < Math.PI / 36;
+    }
+
     @Override
     protected void tickRot() {
         super.tickRot();
         // 武器站双向稳定系统
-        if (withStabilizer && getOwner() != null
-                && !isDestroyed() && (!needPower || vehicle.hasPower())
-                && VectorUtil.angleBetween(worldAimVec, worldVec) < Math.PI / 36) {
+        if (canStabilize()) {
             Vec2 aimLocalRot = worldVecToLocalRot(worldAimVec);
             Vec2 currentLocalRot = worldVecToLocalRot(worldVec);
             float aimXRot = Mth.clamp(aimLocalRot.x, xRotMin - xSelfRot, xRotMax - xSelfRot);
@@ -588,6 +592,19 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
         if (getOwner() != LocalVehiclePlayer.instance.getPlayer()) {
             lockedEntity = null;
             return;
+        }
+        var sight = LocalVehiclePlayer.instance.getSightControl();
+        if (sight != null && sight.weaponUnit == this) {
+            float delta = sight.tickZeroing(LocalVehiclePlayer.instance.getPlayer().tickCount + 1);
+            if (delta != 0 && rotByAim && xRotSpeed > 0 && focusLockPos == null && lockedEntity == null) {
+                Vec2 aim = canStabilize() ? worldVecToLocalRot(worldAimVec) : new Vec2(xAimRot, yAimRot);
+                xAimRot = Mth.clamp(aim.x - delta, xRotMin - xSelfRot, xRotMax - xSelfRot);
+                // 保留稳定器瞄准精度，避免连续调距时反复查表取整
+                worldAimVec = new Vec3(baseRot()
+                        .rotateY((float) Math.toRadians(-aim.y))
+                        .rotateX((float) Math.toRadians(xAimRot))
+                        .transformPositiveZ(new Vector3f()));
+            }
         }
         if (withFocusLocker && focusLockPos != null) {
             aim(focusLockPos);

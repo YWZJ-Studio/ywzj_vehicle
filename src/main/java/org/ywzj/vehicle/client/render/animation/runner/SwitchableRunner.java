@@ -7,7 +7,7 @@ import com.maydaymemory.mae.control.runner.AnimationContext;
 import com.maydaymemory.mae.control.runner.AnimationRunner;
 import com.maydaymemory.mae.control.runner.PauseState;
 import com.maydaymemory.mae.control.runner.PlayingState;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
@@ -18,19 +18,19 @@ import org.ywzj.vehicle.vehicle.part.SwitchableUnit;
  */
 public class SwitchableRunner {
 
-    private final SwitchableUnit<?> unit;
+    private final SwitchableUnit<?> switchableUnit;
     private AnimationRunner runner;
     private boolean lastState;
     private final boolean invert;
 
-    public SwitchableRunner(SwitchableUnit<?> unit, BedrockAnimation animation, boolean invert) {
-        this.unit = unit;
+    public SwitchableRunner(SwitchableUnit<?> switchableUnit, BedrockAnimation animation, boolean invert) {
+        this.switchableUnit = switchableUnit;
         this.invert = invert;
-        this.lastState = unit.isOn();
+        this.lastState = switchableUnit.isOn();
         AnimationContext animContext = new AnimationContext(animation.getSpecifiedEndTimeS());
         runner = new AnimationRunner(animation, animContext);
 
-        boolean effectiveState = unit.isOn();
+        boolean effectiveState = switchableUnit.isOn();
         if (invert) {
             effectiveState = !effectiveState;
         }
@@ -47,26 +47,29 @@ public class SwitchableRunner {
     }
 
     public void tick(float partialTick) {
-        boolean followStructure = unit.getData().getSwitchAnimation() != null;
+        boolean followStructure = switchableUnit.getData().getSwitchAnimation() != null;
         if (runner != null) {
             if (followStructure) {
                 // 结构动画按游戏刻推进，渲染只做帧间插值
-                float progress = unit.getSwitchProgress(partialTick);
+                float progress = switchableUnit.getSwitchProgress(partialTick);
                 var context = runner.getAnimationContext();
                 context.setProgress((long) (context.getMaxProgress() * (invert ? 1 - progress : progress)));
             } else {
                 runner.tick();
             }
         }
-        if (unit.isOn() != lastState) {
-            AbstractVehicle vehicle = unit.getVehicle();
-            vehicle.level().playSound(LocalVehiclePlayer.instance.getPlayer(), vehicle.blockPosition(),
-                    unit.isOn() ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.PLAYERS,
-                    1f, 1f);
-            lastState = unit.isOn();
+        boolean open = switchableUnit.isOn();
+        if (open != lastState) {
+            SoundEvent sound = switchableUnit.getData().getSwitchSound(open);
+            if (sound != null) {
+                AbstractVehicle vehicle = switchableUnit.getVehicle();
+                vehicle.level().playSound(LocalVehiclePlayer.instance.getPlayer(), vehicle.blockPosition(),
+                        sound, SoundSource.PLAYERS, 1f, 1f);
+            }
+            lastState = open;
             if (runner != null && !followStructure) {
                 PlayingState playingState = new PlayingState(System::nanoTime, PauseState::new);
-                playingState.setSpeed(unit.isOn() != invert ? 1.0f : -1.0f);
+                playingState.setSpeed(open != invert ? 1.0f : -1.0f);
                 runner.setState(playingState);
             }
         }

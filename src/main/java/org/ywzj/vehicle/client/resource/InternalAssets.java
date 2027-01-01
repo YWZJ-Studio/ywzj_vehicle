@@ -39,6 +39,7 @@ public class InternalAssets extends SimplePreparableReloadListener<Void> {
     public static final ResourceLocation ROCKET_MOTOR_FLAME_ANIMATION = YwzjVehicle.modLocation("effect/rocket_motor_flame.animation");
     public static final ResourceLocation MACHINE_MAX_BLOCK_MODEL = YwzjVehicle.modLocation("block/machine_max_block");
     public static final ResourceLocation MACHINE_MAX_BLOCK_TEXTURE = YwzjVehicle.modLocation("textures/block/machine_max_block.png");
+    public static final ResourceLocation OPTICAL_SCOPE_DISPLAY = YwzjVehicle.modLocation("optical_scope");
     private HandedBedrockModel repairToolModel;
     private Map<String, BedrockAnimation> repairToolAnimations;
     private VehicleBedrockModel rocketMotorFlameModel;

@@ -17,7 +17,6 @@ import org.joml.Vector3f;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.all.AllConfigs;
 import org.ywzj.vehicle.api.entity.RemoteTickEntity;
-import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
 import org.ywzj.vehicle.client.screen.CoordinateInputScreen;
 import org.ywzj.vehicle.client.shader.CrtHandler;
@@ -693,14 +692,11 @@ public class LocalVehiclePlayer {
         if (unit == null || unit.getVehicle() != vehicle || unit.getOpticalSightType() == WeaponUnitData.OpticalSightType.NONE) {
             return null;
         }
-        SightDisplay display = null;
-        if (unit.getOpticalSightType() == WeaponUnitData.OpticalSightType.CUSTOM) {
-            display = ClientAssetsManager.INSTANCE.getSightDisplay(unit.getData().getOpticalSightDisplay())
-                    .filter(sight -> sight.getUi().matches(vehicle, this)).orElse(null);
-        }
-        if (sightControl == null || sightControl.display != display) {
+        SightDisplay display = SightControl.resolveDisplay(unit, this);
+        if (sightControl == null || sightControl.weaponUnit != unit
+                || sightControl.type != unit.getOpticalSightType() || sightControl.display != display) {
             sightInput.release();
-            sightControl = new SightControl(display);
+            sightControl = new SightControl(unit, display);
         }
         return sightControl;
     }
