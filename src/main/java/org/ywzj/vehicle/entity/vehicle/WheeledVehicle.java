@@ -50,6 +50,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     public long lastRenderTime;
     private WheelSolver wheels;
     private double axleCenter;
+    private VehicleSound engineStartSoundInstance;
     private VehicleSound engineIdleSoundInstance;
     private VehicleSound engineRunSoundInstance;
     private VehicleSound tireSquealSoundInstance;
@@ -247,11 +248,15 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         super.tickSound();
         tickTireSqueal();
 
-        if (getPower() == 5 && isEngineOn()) {
+        if (getPower() == 5 && isEngineOn() && engineStartSoundInstance == null) {
             SoundEvent engineStartSound = getEngineStartSound();
             if (engineStartSound != null) {
-                new VehicleSound(engineStartSound, 1f, viewInfo.soundDistance, 1f, false, 50, true, true, this.getId()).play();
+                engineStartSoundInstance = new VehicleSound(engineStartSound, 1f, viewInfo.soundDistance, 1f, false, 50, true, true, this.getId());
+                engineStartSoundInstance.play();
             }
+        } else if (engineStartSoundInstance != null && (!isEngineOn() || getPower() == 0)) {
+            engineStartSoundInstance.stop();
+            engineStartSoundInstance = null;
         }
         if (!hasPower()) {
             if (engineIdleSoundInstance != null) {

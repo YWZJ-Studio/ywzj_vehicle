@@ -52,6 +52,7 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
     private Vec3 trackMidpoint;
     private Vec3 lastSingleFlowDrive = Vec3.ZERO;
     public double trackLength;
+    private VehicleSound engineStartSoundInstance;
     private VehicleSound engineIdleSoundInstance;
     private VehicleSound engineRunSoundInstance;
     private VehicleSound trackRunSoundInstance;
@@ -368,11 +369,15 @@ public class TrackedVehicle extends AbstractVehicle implements IAnimationEntity<
             trackRunSoundInstance.stop();
             trackRunSoundInstance = null;
         }
-        if (getPower() == 5 && isEngineOn()) {
+        if (getPower() == 5 && isEngineOn() && engineStartSoundInstance == null) {
             SoundEvent engineStartSound = getEngineStartSound();
             if (engineStartSound != null) {
-                new VehicleSound(engineStartSound, 1f, viewInfo.soundDistance, 1f, false, 50, true, true, this.getId()).play();
+                engineStartSoundInstance = new VehicleSound(engineStartSound, 1f, viewInfo.soundDistance, 1f, false, 50, true, true, this.getId());
+                engineStartSoundInstance.play();
             }
+        } else if (engineStartSoundInstance != null && (!isEngineOn() || getPower() == 0)) {
+            engineStartSoundInstance.stop();
+            engineStartSoundInstance = null;
         }
         if (!hasPower()) {
             if (engineIdleSoundInstance != null) {
