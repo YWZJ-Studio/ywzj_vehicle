@@ -419,35 +419,27 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         }
         airSpeed = airSpeed.add(thrustDirection.scale(a));
         // 迎角
-        double angelX = VectorUtil.angleBetween(airSpeed, upDirection) - Math.PI / 2;
+        double degreeX = angleOfAttack(airSpeed, upDirection, forwardDirection);
+        Vec3 liftAxis = airSpeed.cross(leftDirection);
         // 空气阻力
         float scaleAir = Math.max(0.001f, airDensity);
-        double liftToDragK = this.liftToDragK * scaleAir;
-        double k = ((airDragKMax - airDragKMin) * Math.abs(Math.sin(angelX)) + airDragKMin);
+        Vec3 airDirection = airSpeed.normalize();
+        double k = Mth.lerp(Math.abs(airDirection.dot(upDirection)), airDragKMin, airDragKMax);
         double al = airSpeed.length();
         double speedSquared = al * al * PhysicsHelper.TICKS_PER_SECOND_SQUARED;
         double f = speedSquared * k;
-        airSpeed = airSpeed.normalize().scale(al - PhysicsHelper.accelerationPerTick(f, mass));
+        airSpeed = airDirection.scale(al - PhysicsHelper.accelerationPerTick(f, mass));
         // 升力
         double aRaw = airSpeed.length();
-        double degreeX = Math.toDegrees(angelX);
-        double fl;
-        if (degreeX >= angleOfAttackMin && degreeX <= angleOfAttackMax) {
-            // 升力区间
-            fl = f * (liftToDragK + 2 * scaleAir * degreeX / angleOfAttackMax);
-        } else {
-            // 失速区间
-            double exceed = (degreeX > angleOfAttackMax) ?
-                    (degreeX - angleOfAttackMax) :
-                    (angleOfAttackMin - degreeX);
-            fl = f * liftToDragK * Math.exp(-1 * exceed);
-        }
+        double wingSpeedSquared = liftAxis.lengthSqr() * PhysicsHelper.TICKS_PER_SECOND_SQUARED;
+        double fl = wingSpeedSquared * scaleAir * liftFactor(degreeX);
         if (isDestroyed()) {
             fl *= 0.2;
         }
-        Vec3 force = upDirection.scale(fl);
+        Vec3 liftDirection = liftAxis.normalize();
+        Vec3 force = liftDirection.scale(fl);
         if (fl != 0) {
-            airSpeed = airSpeed.add(upDirection.scale(PhysicsHelper.accelerationPerTick(fl, mass)));
+            airSpeed = airSpeed.add(liftDirection.scale(PhysicsHelper.accelerationPerTick(fl, mass)));
         }
         // 尾舵力
         double angelY = VectorUtil.angleBetween(airSpeed, leftDirection) - Math.PI / 2;
@@ -462,13 +454,13 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         double drag = PhysicsHelper.accelerationPerTick(speedSquared * airDragKMin, mass);
         aRaw -= drag * controlDrag;
         double pitchDrag = drag * xRotInputDragK;
-        Vec3 airDirection = airSpeed.normalize();
+        airDirection = airSpeed.normalize();
         Quaternionf q = rotYXZ();
         boolean airborne = !onGround && !supported && !isInWater();
         if (airborne && angleOfAttackLimiterEnabled && !manualPitch && !controlUnit.xRotKeep
                 && getDriver() instanceof Player && xRotInput != 0 && aRaw > 0) {
             boolean dive = xRotInput > 0 && upDirection.y > 0 && aimVec.y < 0 && aimVec.y < forwardDirection.y;
-            xRotInput = limitPitchInput(xRotInput, zRotInput, degreeX, q, upDirection, airDirection,
+            xRotInput = limitPitchInput(xRotInput, zRotInput, degreeX, q, axes, airDirection,
                     aRaw, pitchDrag, scaleAir, thrustDirection.scale(a), dive);
         }
         airSpeed = airDirection.scale(aRaw - Math.abs(xRotInput) * pitchDrag);
@@ -524,6 +516,26 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         return (float) Math.sqrt((ceiling - altitude) / (ceiling - 64));
     }
 
+    private double angleOfAttack(Vec3 airSpeed, Vec3 upDirection, Vec3 forwardDirection) {
+        return Math.toDegrees(Math.atan2(-airSpeed.dot(upDirection), airSpeed.dot(forwardDirection)));
+    }
+
+    private double liftFactor(double degreeX) {
+        double angle = Mth.clamp(degreeX, angleOfAttackMin, angleOfAttackMax);
+        double k = airDragKMin * liftToDragK;
+        if (angle < 0) {
+            k *= 1 - 2 * angle / angleOfAttackMin;
+        } else if (angle > 0) {
+            double dragK = Mth.lerp(Math.sin(Math.toRadians(angle)), airDragKMin, airDragKMax);
+            k = dragK * (liftToDragK + 2 * angle / angleOfAttackMax);
+        }
+        if (degreeX != angle) {
+            double exceed = (degreeX - angle) / 5;
+            k *= Math.exp(-exceed * exceed);
+        }
+        return k;
+    }
+
     private void applyRollAndPitch(Quaternionf q, float zRotInput, float xRotInput, double ke) {
         if (zRotInput != 0) {
             double d = Math.min(zTurnRate, ke * zTurnRate);
@@ -535,9 +547,10 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         }
     }
 
-    private float limitPitchInput(float xRotInput, float zRotInput, double degreeX, Quaternionf q, Vec3 upDirection,
+    private float limitPitchInput(float xRotInput, float zRotInput, double degreeX, Quaternionf q, Vector3f[] axes,
                                   Vec3 airDirection, double speed, double pitchDrag, float scaleAir, Vec3 thrust, boolean dive) {
-        Vector3f localUp = q.transformInverse(upDirection.toVector3f());
+        Vec3 localUp = new Vec3(q.transformInverse(axes[1], new Vector3f()));
+        Vec3 localForward = new Vec3(q.transformInverse(axes[2], new Vector3f()));
         Vector3f localThrust = q.transformInverse(thrust.toVector3f());
         // 按下一刻的空速和机翼朝向预测攻角
         DoubleUnaryOperator predictAngle = input -> {
@@ -545,7 +558,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
             Quaternionf rotation = new Quaternionf(q);
             applyRollAndPitch(rotation, zRotInput, (float) input, scaleAir * velocity.length() * turnRateBySpeed);
             Vector3f nextSpeed = rotation.transformInverse(velocity.add(0, -PhysicsEngine.G, 0).toVector3f()).add(localThrust);
-            return Math.toDegrees(VectorUtil.angleBetween(new Vec3(nextSpeed), new Vec3(localUp)) - Math.PI / 2);
+            return angleOfAttack(new Vec3(nextSpeed), localUp, localForward);
         };
         double angle = predictAngle.applyAsDouble(xRotInput);
         if (angle <= angleOfAttackMax && (dive || angle >= angleOfAttackMin)) {
@@ -697,9 +710,8 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         super.tickParticle();
         Vec3 airSpeed = getDeltaMovement();
         if (airSpeed.length() > 1) {
-            Vector3f[] axes = mainCubeOBB.obb().getAxes();
-            double angleX = VectorUtil.angleBetween(airSpeed, new Vec3(axes[1])) - Math.PI / 2;
-            double degreesX = Math.toDegrees(angleX);
+            Vector3f[] axes = aerodynamicCubeOBB.obb().getAxes();
+            double degreesX = angleOfAttack(airSpeed, new Vec3(axes[1]), new Vec3(axes[2]));
             if (degreesX < angleOfAttackMin * 3f || degreesX > angleOfAttackMax * 0.9f) {
                 ParticleUtil.spawnWingVortices(this, vortexOffsets);
             }

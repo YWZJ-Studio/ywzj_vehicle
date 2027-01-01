@@ -8,6 +8,7 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
@@ -45,7 +46,14 @@ public final class WingVortexParticle extends Particle {
         lifetime = 24;
         TextureAtlas atlas = (TextureAtlas) Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES);
         sprite = atlas.getSprite(TEXTURE);
-        setBoundingBox(new AABB(point(0, 0), point(1, 0)).inflate(1));
+        AABB bounds = new AABB(point(0, 0), point(1, 0));
+        Vec3 center = bounds.getCenter();
+        BlockPos pos = BlockPos.containing(center);
+        if (level.hasChunkAt(pos) && level.getBlockState(pos).isSolidRender(level, pos)) {
+            center = center.add(0, 1, 0);
+        }
+        setPos(center.x, center.y, center.z);
+        setBoundingBox(bounds.inflate(1));
     }
 
     @Override
