@@ -34,6 +34,12 @@ public class ReloadCommand {
 
     private static final String RELOAD_NAME = "reload";
 
+    private record VehicleSnapshot(
+            ResourceLocation type,
+            CompoundTag nbt,
+            ServerLevel level
+    ) {}
+
     public static LiteralArgumentBuilder<CommandSourceStack> get() {
         LiteralArgumentBuilder<CommandSourceStack> reloadCommand = Commands.literal(RELOAD_NAME);
         reloadCommand.executes(ReloadCommand::reload);
@@ -54,13 +60,14 @@ public class ReloadCommand {
         AllConfigs.loadExternal();
         CompletableFuture<Void> clientReload = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> () -> {
             Minecraft client = Minecraft.getInstance();
-            return client.submit(() -> {
-                ClientAssetsManager.INSTANCE.reload(client.getResourceManager());
-                LocalPlayer player = client.player;
-                if (player != null) {
-                    CreativeModeTabs.tryRebuildTabContents(player.connection.enabledFeatures(), true, player.level().registryAccess());
-                }
-            });
+            return client.submit(() -> ClientAssetsManager.INSTANCE.reload(client.getResourceManager()))
+                    .thenCompose(reload -> reload)
+                    .thenRunAsync(() -> {
+                        LocalPlayer player = client.player;
+                        if (player != null) {
+                            CreativeModeTabs.tryRebuildTabContents(player.connection.enabledFeatures(), true, player.level().registryAccess());
+                        }
+                    }, client);
         });
         if (clientReload == null) {
             clientReload = CompletableFuture.completedFuture(null);
@@ -81,11 +88,6 @@ public class ReloadCommand {
 
     private static void reloadAllVehicles(CommandSourceStack source) {
         MinecraftServer server = source.getServer();
-        record VehicleSnapshot(
-                ResourceLocation type,
-                CompoundTag nbt,
-                ServerLevel level
-        ) {}
         List<VehicleSnapshot> snapshots = new ArrayList<>();
         List<AbstractVehicle> vehicles = new ArrayList<>();
         for (ServerLevel level : server.getAllLevels()) {

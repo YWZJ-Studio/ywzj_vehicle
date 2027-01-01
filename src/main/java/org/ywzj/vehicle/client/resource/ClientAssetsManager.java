@@ -2,13 +2,14 @@ package org.ywzj.vehicle.client.resource;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockAnimationFile;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockModelPOJO;
+import com.google.gson.JsonElement;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
-import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.util.profiling.InactiveProfiler;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
@@ -24,14 +25,16 @@ import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 public enum ClientAssetsManager {
 
     INSTANCE;
-    private JsonDataManager<BedrockModelPOJO> models;
+    private CompletableFuture<Void> applying = CompletableFuture.completedFuture(null);
     private JsonDataManager<BedrockAnimationFile> animations;
     private AnimationControllerDefinitionManager animationControllerDefinitionManager;
     private DisplayManager vehicleDisplayManager;
@@ -41,8 +44,12 @@ public enum ClientAssetsManager {
     private ScriptManager scriptManager;
     private InternalAssets internalAssets;
 
+    private record Prepared(Map<ResourceLocation, BedrockAnimationFile> animations,
+                            Map<ResourceLocation, AnimationControllerDefinition> controllers,
+                            Map<ResourceLocation, Script> scripts,
+                            Map<DisplayManager, Map<ResourceLocation, JsonElement>> displays) {}
+
     public void registerListeners(Consumer<PreparableReloadListener> consumer) {
-        models = new JsonDataManager<>(BedrockModelPOJO.class, GsonUtil.GSON, "models/bedrock", "BedrockModelPojo");
         animations = new JsonDataManager<>(BedrockAnimationFile.class, GsonUtil.GSON, "animations/bedrock", "BedrockAnimationPojo");
         animationControllerDefinitionManager = new AnimationControllerDefinitionManager();
         scriptManager = new ScriptManager();
@@ -55,42 +62,64 @@ public enum ClientAssetsManager {
 
         internalAssets = new InternalAssets();
 
-        consumer.accept(models);
-        consumer.accept(animations);
-        consumer.accept(animationControllerDefinitionManager);
-        consumer.accept(scriptManager);
-        consumer.accept(vehicleDisplayManager);
-        consumer.accept(weaponDisplayManager);
-        consumer.accept(sightDisplayManager);
-        consumer.accept(decorationDisplayManager);
-        consumer.accept(internalAssets);
+        consumer.accept((barrier, resources, preparationProfiler, reloadProfiler, background, client) ->
+                prepare(resources, background).thenCompose(barrier::wait)
+                        .thenComposeAsync(data -> apply(resources, data, client), client));
+    }
 
-        // 完成加载后清理临时数据
-        consumer.accept(new SimplePreparableReloadListener<Void>() {
-            @Override
-            @ParametersAreNonnullByDefault
-            protected @NotNull Void prepare(ResourceManager pResourceManager, ProfilerFiller pProfiler) {
-                return null;
-            }
+    private List<DisplayManager> displayManagers() {
+        return List.of(vehicleDisplayManager, weaponDisplayManager, sightDisplayManager, decorationDisplayManager);
+    }
 
-            @Override
-            @ParametersAreNonnullByDefault
-            protected void apply(Void pObject, ResourceManager pResourceManager, ProfilerFiller pProfiler) {
-                models.clearData();
-                animations.clearData();
+    private CompletableFuture<Prepared> prepare(ResourceManager resources, Executor background) {
+        var profiler = InactiveProfiler.INSTANCE;
+        var clips = CompletableFuture.supplyAsync(() -> animations.prepare(resources, profiler), background);
+        var controllers = CompletableFuture.supplyAsync(() -> animationControllerDefinitionManager.prepare(resources, profiler), background);
+        var scripts = CompletableFuture.supplyAsync(() -> scriptManager.prepare(resources, profiler), background);
+        var displays = CompletableFuture.supplyAsync(() -> {
+            Map<DisplayManager, Map<ResourceLocation, JsonElement>> data = new LinkedHashMap<>();
+            for (var manager : displayManagers()) {
+                data.put(manager, manager.prepare(resources));
             }
-        });
+            return data;
+        }, background);
+        return CompletableFuture.allOf(clips, controllers, scripts, displays)
+                .thenApply(ignored -> new Prepared(clips.join(), controllers.join(), scripts.join(), displays.join()));
+    }
+
+    private CompletableFuture<Void> apply(ResourceManager resources, Prepared data, Executor client) {
+        // 指令重载和资源包重载可能重叠，上一批完成绑定后再替换动画、控制器和脚本
+        applying = applying.handle((ignored, failure) -> null)
+                .thenComposeAsync(ignored -> bake(resources, data, client), client)
+                .whenCompleteAsync((ignored, failure) -> animations.clearData(), client);
+        return applying;
+    }
+
+    private CompletableFuture<Void> bake(ResourceManager resources, Prepared data, Executor client) {
+        var profiler = InactiveProfiler.INSTANCE;
+        animations.apply(data.animations(), resources, profiler);
+        animationControllerDefinitionManager.apply(data.controllers(), resources, profiler);
+        scriptManager.apply(data.scripts(), resources, profiler);
+
+        var bakery = new ModelBakery(resources);
+        List<Runnable> bindings = new ArrayList<>();
+        bindings.add(internalAssets.prepareModels(bakery, resources));
+        data.displays().forEach((manager, json) -> bindings.add(manager.prepareModels(json, resources, bakery)));
+        // 全部烘焙完成后再回到客户端线程绑定动画和脚本，等待期间不阻塞渲染
+        return bakery.completion().thenRunAsync(() -> bindings.forEach(Runnable::run), client);
     }
 
     @OnlyIn(Dist.CLIENT)
-    public void reload(ResourceManager resourceManager) {
-        models.apply(models.prepare(resourceManager, null), null, null);
-        animations.apply(animations.prepare(resourceManager, null), null, null);
-        animationControllerDefinitionManager.apply(animationControllerDefinitionManager.prepare(resourceManager, null), null, null);
-        scriptManager.apply(scriptManager.prepare(resourceManager, null), null, null);
+    public CompletableFuture<Void> reload(ResourceManager resources) {
+        var client = Minecraft.getInstance();
+        return prepare(resources, Util.backgroundExecutor())
+                .thenComposeAsync(data -> apply(resources, data, client), client)
+                .thenRunAsync(this::reloadTextures, client);
+    }
+
+    private void reloadTextures() {
         var textures = new LinkedHashSet<ResourceLocation>();
-        for (var manager : List.of(vehicleDisplayManager, weaponDisplayManager, sightDisplayManager, decorationDisplayManager)) {
-            manager.apply(manager.prepare(resourceManager, null), resourceManager, null);
+        for (var manager : displayManagers()) {
             for (BaseDisplay display : manager.getDisplayMap().values()) {
                 if (display.getTexture() != null) {
                     textures.add(display.getTexture());
@@ -106,18 +135,20 @@ public enum ClientAssetsManager {
         }
     }
 
-    @UnmodifiableView
-    @Nullable
-    public Map<ResourceLocation, BedrockModelPOJO> getModels() {
-        return models != null ? models.getAllData() : null;
+    /**
+     * 异步读取原始模型
+     */
+    @OnlyIn(Dist.CLIENT)
+    public CompletableFuture<BedrockModelPOJO> loadModel(ResourceLocation modelPath) {
+        return loadModel(modelPath, Function.identity());
     }
 
-    @NotNull
-    public Optional<BedrockModelPOJO> getModel(ResourceLocation id) {
-        if (id == null || models == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(models.getAllData().get(id));
+    /**
+     * 在模型加载线程中读取并转换原始模型
+     */
+    @OnlyIn(Dist.CLIENT)
+    public <T> CompletableFuture<T> loadModel(ResourceLocation modelPath, Function<BedrockModelPOJO, T> mapper) {
+        return ModelBakery.loadModel(Minecraft.getInstance().getResourceManager(), modelPath, mapper);
     }
 
     @UnmodifiableView
@@ -128,7 +159,7 @@ public enum ClientAssetsManager {
 
     @NotNull
     public Optional<BedrockAnimationFile> getAnimation(ResourceLocation id) {
-        if (animations == null) {
+        if (id == null || animations == null) {
             return Optional.empty();
         }
         return Optional.ofNullable(animations.getAllData().get(id));

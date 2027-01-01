@@ -2,21 +2,18 @@ package org.ywzj.vehicle.client.resource;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.model.HandedBedrockModel;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.maydaymemory.mae.basic.BasicAnimation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
-import net.minecraft.util.profiling.ProfilerFiller;
 import org.jetbrains.annotations.NotNull;
 import org.ywzj.vehicle.YwzjVehicle;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-import java.util.List;
+import java.io.IOException;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-public class InternalAssets extends SimplePreparableReloadListener<Void> {
+public class InternalAssets {
 
     public static final ResourceLocation BASIC_BULLET_MODEL = YwzjVehicle.modLocation("entity/basic_bullet");
     public static final ResourceLocation BASIC_BULLET_TEXTURE = YwzjVehicle.modLocation("textures/entity/basic_bullet.png");
@@ -32,8 +29,8 @@ public class InternalAssets extends SimplePreparableReloadListener<Void> {
     public static final ResourceLocation DECORATION_ITEM_TEXTURE = YwzjVehicle.modLocation("textures/item/decoration_item.png");
     public static final ResourceLocation REPAIR_TOOL_MODEL = YwzjVehicle.modLocation("item/repair_tool");
     public static final ResourceLocation REPAIR_TOOL_TEXTURE = YwzjVehicle.modLocation("textures/bedrock/item/repair_tool.png");
-    public static final ResourceLocation REPAIR_TOOL_ANIMATION = YwzjVehicle.modLocation("item/repair_tool.animation");
     public static final ResourceLocation REPAIR_TOOL_SLOT_TEXTURE = YwzjVehicle.modLocation("textures/item/repair_tool.png");
+    public static final ResourceLocation REPAIR_TOOL_ANIMATION = YwzjVehicle.modLocation("item/repair_tool.animation");
     public static final ResourceLocation ROCKET_MOTOR_FLAME_MODEL = YwzjVehicle.modLocation("effect/rocket_motor_flame");
     public static final ResourceLocation ROCKET_MOTOR_FLAME_TEXTURE = YwzjVehicle.modLocation("textures/effect/rocket_motor_flame.png");
     public static final ResourceLocation ROCKET_MOTOR_FLAME_ANIMATION = YwzjVehicle.modLocation("effect/rocket_motor_flame.animation");
@@ -44,26 +41,35 @@ public class InternalAssets extends SimplePreparableReloadListener<Void> {
     public static final ResourceLocation OPTICAL_SCOPE_DISPLAY = YwzjVehicle.modLocation("optical_scope");
     private HandedBedrockModel repairToolModel;
     private Map<String, BedrockAnimation> repairToolAnimations;
-    private VehicleBedrockModel rocketMotorFlameModel;
+    private BakedModelInstance rocketMotorFlameModel;
     private BedrockAnimation rocketMotorFlameAnimation;
 
-    @NotNull
-    @Override
-    @ParametersAreNonnullByDefault
-    protected Void prepare(ResourceManager pResourceManager, ProfilerFiller pProfiler) {
-        return null;
+    Runnable prepareModels(ModelBakery bakery, ResourceManager resources) {
+        var pendingRocketMotorFlameModel = bakery.bake(ROCKET_MOTOR_FLAME_MODEL, ModelBakery.PRESERVE_ALL_BONES);
+        return () -> {
+            loadRepairTool(resources);
+            var baked = pendingRocketMotorFlameModel.join();
+            if (baked == null) {
+                throw new IllegalStateException("Failed to load rocket motor flame model.");
+            }
+            rocketMotorFlameModel = baked.createInstance();
+            for (var bone : rocketMotorFlameModel.getBoneIndexes()) {
+                bone.illuminated = true;
+            }
+            rocketMotorFlameAnimation = ClientAssetsManager.INSTANCE.getAnimation(ROCKET_MOTOR_FLAME_ANIMATION)
+                    .map(pojo -> BedrockAnimation.createAnimation(pojo, baked))
+                    .flatMap(animations -> animations.stream().findFirst())
+                    .orElseThrow(() -> new IllegalStateException("Failed to load rocket motor flame animation."));
+        };
     }
 
-    @Override
-    @ParametersAreNonnullByDefault
-    protected void apply(Void pObject, ResourceManager pResourceManager, ProfilerFiller pProfiler) {
-        repairToolModel = ClientAssetsManager.INSTANCE.getModel(REPAIR_TOOL_MODEL)
-                .map(modelPojo -> {
-                    var model = new HandedBedrockModel(modelPojo, null);
-                    model.getBone("fire").illuminated = true;
-                    return model;
-                })
-                .orElseThrow(()-> new IllegalStateException("Failed to load repair tool model. The mod may be corrupted."));
+    private void loadRepairTool(ResourceManager resources) {
+        try {
+            repairToolModel = new HandedBedrockModel(ModelBakery.read(resources, REPAIR_TOOL_MODEL), null);
+            repairToolModel.getBone("fire").illuminated = true;
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to load repair tool model.", e);
+        }
         repairToolAnimations = ClientAssetsManager.INSTANCE.getAnimation(REPAIR_TOOL_ANIMATION)
                 .map(pojo -> {
                     return BedrockAnimation.createAnimation(pojo, repairToolModel)
@@ -71,17 +77,6 @@ public class InternalAssets extends SimplePreparableReloadListener<Void> {
                             .collect(Collectors.toMap(BasicAnimation::getName, anim -> anim));
                 })
                 .orElseThrow(()-> new IllegalStateException("Failed to load repair tool animation. The mod may be corrupted."));
-        rocketMotorFlameModel = ClientAssetsManager.INSTANCE.getModel(ROCKET_MOTOR_FLAME_MODEL)
-                .map(modelPojo -> {
-                    var model = new VehicleBedrockModel(modelPojo, List.of());
-                    model.getBoneMap().values().forEach(bone -> bone.illuminated = true);
-                    return model;
-                })
-                .orElseThrow(() -> new IllegalStateException("Failed to load rocket motor flame model."));
-        rocketMotorFlameAnimation = ClientAssetsManager.INSTANCE.getAnimation(ROCKET_MOTOR_FLAME_ANIMATION)
-                .map(pojo -> BedrockAnimation.createAnimation(pojo, rocketMotorFlameModel))
-                .flatMap(animations -> animations.stream().findFirst())
-                .orElseThrow(() -> new IllegalStateException("Failed to load rocket motor flame animation."));
     }
 
     @NotNull
@@ -95,7 +90,7 @@ public class InternalAssets extends SimplePreparableReloadListener<Void> {
     }
 
     @NotNull
-    public VehicleBedrockModel getRocketMotorFlameModel() {
+    public BakedModelInstance getRocketMotorFlameModel() {
         return rocketMotorFlameModel;
     }
 

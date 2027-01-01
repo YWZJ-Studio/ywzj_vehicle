@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.client.render.entity.weapon;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.client.renderer.BedrockModelRenderTypes;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -11,7 +12,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.entity.weapon.RocketEntity;
 
 import static org.ywzj.vehicle.client.render.animation.util.PoseBlenders.BLENDER;
@@ -31,7 +31,7 @@ public class RocketEntityRenderer extends AmmoEntityRenderer<RocketEntity> {
             return;
         }
         InternalAssets assets = ClientAssetsManager.INSTANCE.getInternalAssets();
-        VehicleBedrockModel flameModel = assets.getRocketMotorFlameModel();
+        BakedModelInstance flameModel = assets.getRocketMotorFlameModel();
         rocket.animationRunner.tick();
         flameModel.applyPose(BLENDER.blend(flameModel.getBindPose(), rocket.animationRunner.evaluate()));
         poseStack.pushPose();

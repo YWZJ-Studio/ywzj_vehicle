@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.vehicle.part;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.maydaymemory.mae.control.runner.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -14,7 +15,6 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.client.render.ModRenderTypes;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.custom.part.data.SwitchableUnitData;
 import org.ywzj.vehicle.custom.part.data.SwitchableUnitPojo;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
@@ -96,10 +96,10 @@ public class AfterburnerUnit extends SwitchableUnit<SwitchableUnitData> {
         if (display == null) {
             return;
         }
-        VehicleBedrockModel afterburnerModel = display.getAfterburnerModel();
-        Map<String, BedrockAnimation> animMap = display.getAfterburnerAnimations();
+        BakedModelInstance afterburnerModel = display.getAfterburnerModel();
         ResourceLocation texture = display.getAfterburnerTexture();
-        if (afterburnerModel == null || animMap == null || texture == null) {
+        Map<String, BedrockAnimation> animMap = display.getAfterburnerAnimations();
+        if (afterburnerModel == null || texture == null || animMap == null) {
             return;
         }
         if (currentRunner != null) {

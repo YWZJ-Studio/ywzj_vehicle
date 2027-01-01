@@ -1,18 +1,19 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakerOptions;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.ywzj.vehicle.client.render.animation.context.ClientTrackedVehicleContext;
-import org.ywzj.vehicle.client.resource.ClientAssetsManager;
+import org.ywzj.vehicle.client.resource.ModelBakery;
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
 
 import javax.annotation.Nullable;
-import java.util.List;
 
 public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, ClientTrackedVehicleContext> {
 
     private final TrackConfig trackConfig;
-    private final VehicleBedrockModel trackModel;
+    private BakedModelInstance trackModel;
     private final ResourceLocation trackTexture;
     private BedrockAnimation leftTrackAnimation;
     private BedrockAnimation rightTrackAnimation;
@@ -20,21 +21,25 @@ public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, Client
     public TrackedVehicleDisplay(TrackedVehicleDisplayPojo pojo) {
         super(pojo);
         this.trackConfig = pojo.trackConfig;
-        if (trackConfig != null) {
-            this.trackModel = trackConfig.model == null
-                    ? null
-                    : ClientAssetsManager.INSTANCE.getModel(trackConfig.model)
-                    .map(modelPojo -> new VehicleBedrockModel(modelPojo, List.of()))
-                    .orElse(null);
-            this.trackTexture = trackConfig.texture;
+        this.trackTexture = trackConfig == null ? null : trackConfig.texture;
+    }
+
+    @Override
+    public Runnable prepareModels(ModelBakery bakery) {
+        Runnable body = super.prepareModels(bakery);
+        if (trackConfig == null) {
+            return body;
+        }
+        var pendingTrackModel = bakery.bake(trackConfig.model, BakerOptions.defaults());
+        return () -> {
+            body.run();
+            var baked = pendingTrackModel.join();
+            trackModel = baked == null ? null : baked.createInstance();
             if (trackConfig.isValid()) {
                 leftTrackAnimation = animations.get(trackConfig.leftTrack);
                 rightTrackAnimation = animations.get(trackConfig.rightTrack);
             }
-        } else {
-            this.trackModel = null;
-            this.trackTexture = null;
-        }
+        };
     }
 
     @Override
@@ -48,7 +53,7 @@ public class TrackedVehicleDisplay extends VehicleDisplay<TrackedVehicle, Client
     }
 
     @Nullable
-    public VehicleBedrockModel getTrackModel() {
+    public BakedModelInstance getTrackModel() {
         return trackModel;
     }
 

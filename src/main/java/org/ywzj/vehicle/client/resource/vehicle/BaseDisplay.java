@@ -2,20 +2,19 @@ package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.BoneIndexProvider;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
-import com.github.mcmodderanchor.simplebedrockmodel.v1.common.resource.pojo.BedrockModelPOJO;
 import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.baked.BakerOptions;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import org.jetbrains.annotations.Nullable;
-import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
+import org.ywzj.vehicle.client.resource.ModelBakery;
 import org.ywzj.vehicle.client.resource.animation.AnimationControllerDefinition;
 import org.ywzj.vehicle.client.resource.animation.PoseNodeDefinition;
 
 import java.util.*;
 
 /**
- * 基础载具效果配置实例
+ * 基础显示配置实例
  * 只保留基本的模型、纹理、动画、音效等资源信息
  */
 public class BaseDisplay {
@@ -23,10 +22,10 @@ public class BaseDisplay {
     protected ResourceLocation displayId;
     protected ResourceLocation displayGroup;
     protected ResourceLocation modelPath;
-    protected BedrockModelPOJO modelPojo;
     protected VehicleBedrockModel model;
     protected ResourceLocation texture;
     protected ResourceLocation slotTexture;
+    protected ResourceLocation animationPath;
     protected Map<String, BedrockAnimation> animations = Map.of();
     protected ResourceLocation animationControllerPath;
     protected Map<String, SoundEvent> soundEvents = new HashMap<>();
@@ -35,42 +34,17 @@ public class BaseDisplay {
     protected int tabIndex;
     protected ResourceLocation tabIcon;
     protected List<SpecialBoneEffect> specialBoneEffects = new ArrayList<>();
-    protected BakerOptions bakerOptions;
 
     public BaseDisplay() {}
 
-    /**
-     * 需要在资源包重载期间构造，否则无法正常获取模型等资源
-     * @param pojo 配置数据
-     */
     public BaseDisplay(BaseDisplayPojo pojo) {
-        var animationPojo = pojo.animations == null ? null : ClientAssetsManager.INSTANCE.getAnimation(pojo.animations).orElse(null);
-        Set<String> animatedBones = animationPojo == null ? Set.of() : BakerOptions.collectAnimatedBones(animationPojo);
-        var loadedModelPojo = ClientAssetsManager.INSTANCE.getModel(pojo.model);
         this.displayGroup = pojo.displayGroup;
         this.modelPath = pojo.model;
-        this.specialBoneEffects = pojo.specialBoneEffects == null ? List.of() : List.copyOf(pojo.specialBoneEffects);
-        this.bakerOptions = createBakerOptions(pojo, animatedBones);
-        loadedModelPojo.ifPresent(bedrockModelPOJO -> {
-            this.modelPojo = bedrockModelPOJO;
-            this.model = new VehicleBedrockModel(bedrockModelPOJO, specialBoneEffects, bakerOptions);
-        });
-
         this.texture = pojo.texture;
         this.slotTexture = pojo.slotTexture;
+        this.animationPath = pojo.animations;
         this.animationControllerPath = pojo.animationController;
-
-        BoneIndexProvider animationIndexProvider = getAnimationIndexProvider();
-        if (animationPojo != null && animationIndexProvider != null) {
-            var loadedAnimations = BedrockAnimation.createAnimation(animationPojo, animationIndexProvider);
-            var map = new HashMap<String, BedrockAnimation>();
-            for (var animation : loadedAnimations) {
-                map.put(animation.getName(), animation);
-            }
-            this.animations = map;
-        } else {
-            this.animations = Map.of();
-        }
+        this.specialBoneEffects = pojo.specialBoneEffects == null ? List.of() : List.copyOf(pojo.specialBoneEffects);
 
         if (pojo.sounds != null) {
             pojo.sounds.forEach((soundName, soundResourceLocation) ->
@@ -83,31 +57,59 @@ public class BaseDisplay {
         this.tabIcon = pojo.tabIcon;
     }
 
-    @Nullable
-    protected BoneIndexProvider getAnimationIndexProvider() {
-        if (model == null) {
-            return null;
+    /**
+     * 提交模型烘焙任务
+     * @return 烘焙完成后由客户端线程执行的初始化任务
+     */
+    public Runnable prepareModels(ModelBakery bakery) {
+        if (modelPath == null) {
+            return () -> {};
         }
-        BoneIndexProvider bakedModel = model.getBakedModel();
-        return bakedModel != null ? bakedModel : model;
+        var animation = ClientAssetsManager.INSTANCE.getAnimation(animationPath).orElse(null);
+        Set<String> animated = animation == null ? Set.of() : BakerOptions.collectAnimatedBones(animation);
+        var pendingModel = bakery.bake(modelPath, createBakerOptions(animated));
+        return () -> {
+            var baked = pendingModel.join();
+            if (baked == null) {
+                return;
+            }
+            model = new VehicleBedrockModel(baked, specialBoneEffects);
+            if (animation != null) {
+                var map = new HashMap<String, BedrockAnimation>();
+                for (var clip : BedrockAnimation.createAnimation(animation, baked)) {
+                    map.put(clip.getName(), clip);
+                }
+                animations = map;
+            }
+        };
     }
 
     @Nullable
-    private static BakerOptions createBakerOptions(BaseDisplayPojo pojo, Set<String> animatedBones) {
+    protected BoneIndexProvider getAnimationIndexProvider() {
+        return model == null ? null : model.getBakedModel();
+    }
+
+    private BakerOptions createBakerOptions(Set<String> animatedBones) {
         Set<String> preservedBones = new LinkedHashSet<>(animatedBones);
-        if (pojo.animationController != null) {
+        if (animationControllerPath != null) {
             AnimationControllerDefinition controller = ClientAssetsManager.INSTANCE
-                    .getAnimationControllerDefinition(pojo.animationController)
+                    .getAnimationControllerDefinition(animationControllerPath)
                     .orElse(null);
             if (controller == null) {
-                YwzjVehicle.LOGGER.warn("Baked model disabled because animation controller is missing: {}", pojo.animationController);
-                return null;
+                // 控制器缺失时无法确定脚本引用的骨骼，保留完整骨骼树供静态渲染
+                return new BakerOptions(animatedBones, preservedBones, Set.of(ModelBakery.ALL_BONES), true, false, true);
             }
             collectControllerBindingBones(controller.getGraph(), preservedBones);
             var script = controller.resolveScript(ClientAssetsManager.INSTANCE.getScriptManager());
             preservedBones.addAll(ScriptBoneCollector.collect(controller, script));
         }
-        return new BakerOptions(animatedBones, preservedBones, new HashSet<>(), true, false, true);
+        for (SpecialBoneEffect effect : specialBoneEffects) {
+            if (effect.isValid()) {
+                preservedBones.add(effect.bone);
+            }
+        }
+        return new BakerOptions(animatedBones, preservedBones,
+                Set.of(VehicleBedrockModel.ILLUMINATED_BONE_PATTERN), true, false, true);
     }
 
     private static void collectControllerBindingBones(@Nullable PoseNodeDefinition node, Set<String> preservedBones) {
@@ -171,8 +173,8 @@ public class BaseDisplay {
         return modelPath;
     }
 
-    public BedrockModelPOJO getModelPojo() {
-        return modelPojo;
+    public VehicleBedrockModel getModel() {
+        return model;
     }
 
     public ResourceLocation getTexture() {
@@ -181,10 +183,6 @@ public class BaseDisplay {
 
     public ResourceLocation getSlotTexture() {
         return slotTexture;
-    }
-
-    public VehicleBedrockModel getModel() {
-        return model;
     }
 
     public Map<String, BedrockAnimation> getAnimations() {

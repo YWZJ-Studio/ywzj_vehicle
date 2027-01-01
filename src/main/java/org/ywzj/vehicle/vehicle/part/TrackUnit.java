@@ -1,5 +1,6 @@
 package org.ywzj.vehicle.vehicle.part;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,7 +14,6 @@ import org.joml.Quaternionf;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.TrackConfig;
 import org.ywzj.vehicle.client.resource.vehicle.TrackedVehicleDisplay;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleBedrockModel;
 import org.ywzj.vehicle.custom.part.data.TrackUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.vehicle.TrackedVehicle;
@@ -25,6 +25,12 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
     private static final double CURVE_SAMPLES_PER_METER = 16.0;
     private final List<TrackPath> tracks;
     private long lastAnimationRenderTime = -1;
+
+    private record PathSample(Vec3 position, Vec3 tangent, Vec3 inwardNormal) {}
+    private record PathSegment(Vec3 start, Vec3 end, Vec3 tangent, double length) {}
+    private record PositionSample(Vec3 position, Vec3 tangent) {}
+    private record OrderedPoint(double distance, int order, Vec3 point) {}
+    private record SuspensionPoint(SuspensionUnit<?> suspension, Vec3 reference, double distance) {}
 
     public TrackUnit(int index, AbstractVehicle vehicle, TrackUnitData data) {
         super(index, vehicle, data);
@@ -64,7 +70,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
             return;
         }
         TrackConfig config = display.getTrackConfig();
-        VehicleBedrockModel model = display.getTrackModel();
+        BakedModelInstance model = display.getTrackModel();
         var texture = display.getTrackTexture();
         if (config == null || config.moduleLength <= 0 || model == null || texture == null) {
             return;
@@ -126,7 +132,7 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private static void renderTrack(TrackPath track, VehicleBedrockModel model, PoseStack poseStack,
+    private static void renderTrack(TrackPath track, BakedModelInstance model, PoseStack poseStack,
                                     VertexConsumer buffer, int packedLight) {
         for (int index = 0; index < track.linkCount(); index++) {
             PathSample sample = track.sample(track.phase() + index * track.spacing());
@@ -148,12 +154,6 @@ public class TrackUnit extends PartUnit<TrackUnitData> {
         rotation.setColumn(2, forward.toVector3f());
         return new Quaternionf().setFromNormalized(rotation);
     }
-
-    private record PathSample(Vec3 position, Vec3 tangent, Vec3 inwardNormal) {}
-    private record PathSegment(Vec3 start, Vec3 end, Vec3 tangent, double length) {}
-    private record PositionSample(Vec3 position, Vec3 tangent) {}
-    private record OrderedPoint(double distance, int order, Vec3 point) {}
-    private record SuspensionPoint(SuspensionUnit<?> suspension, Vec3 reference, double distance) {}
 
     private static final class TrackPath {
 

@@ -90,7 +90,6 @@ public class AmmoEntityRenderer<T extends AmmoEntity> extends EntityRenderer<T> 
                 }
             }
             ammoModel.renderToBuffer(modelInstance, pPoseStack, bufferSource, ammoTexture, pPackedLight);
-            ammoModel.applyPose(ammoModel.getBindPose());
         }
         pPoseStack.popPose();
     }

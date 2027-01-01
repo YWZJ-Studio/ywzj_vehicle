@@ -1,51 +1,53 @@
 package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import com.github.mcmodderanchor.simplebedrockmodel.v2.common.model.runtime.BakedModelInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.ywzj.vehicle.client.render.animation.context.ClientFixedWingVehicleContext;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
+import org.ywzj.vehicle.client.resource.ModelBakery;
 import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 public class FixedWingVehicleDisplay extends VehicleDisplay<FixedWingVehicle, ClientFixedWingVehicleContext> {
 
-    private final VehicleBedrockModel afterburnerModel;
+    private final ResourceLocation afterburnerModelPath;
+    private BakedModelInstance afterburnerModel;
     private final ResourceLocation afterburnerTexture;
-    private final Map<String, BedrockAnimation> afterburnerAnimations;
+    private final ResourceLocation afterburnerAnimationPath;
+    private Map<String, BedrockAnimation> afterburnerAnimations = Map.of();
 
     public FixedWingVehicleDisplay(FixedWingVehicleDisplayPojo pojo) {
         super(pojo);
-
-        if (pojo.afterburnerModel != null) {
-            var modelPojo = ClientAssetsManager.INSTANCE.getModel(pojo.afterburnerModel);
-            this.afterburnerModel = modelPojo
-                    .map(bedrockModelPOJO -> new VehicleBedrockModel(bedrockModelPOJO, List.of()))
-                    .orElse(null);
-            if (this.afterburnerModel != null) {
-                this.afterburnerModel.getBoneMap().values().forEach(bone -> bone.illuminated = true);
-            }
-        } else {
-            this.afterburnerModel = null;
-        }
-
+        this.afterburnerModelPath = pojo.afterburnerModel;
         this.afterburnerTexture = pojo.afterburnerTexture;
+        this.afterburnerAnimationPath = pojo.afterburnerAnimations;
+    }
 
-        if (pojo.afterburnerAnimations != null && this.afterburnerModel != null) {
-            var animPojo = ClientAssetsManager.INSTANCE.getAnimation(pojo.afterburnerAnimations);
-            var anims = animPojo
-                    .map(animationPOJO -> BedrockAnimation.createAnimation(animationPOJO, this.afterburnerModel))
-                    .orElse(List.of());
-            var map = new HashMap<String, BedrockAnimation>();
-            for (var anim : anims) {
-                map.put(anim.getName(), anim);
+    @Override
+    public Runnable prepareModels(ModelBakery bakery) {
+        Runnable body = super.prepareModels(bakery);
+        var pendingAfterburnerModel = bakery.bake(afterburnerModelPath, ModelBakery.PRESERVE_ALL_BONES);
+        return () -> {
+            body.run();
+            var baked = pendingAfterburnerModel.join();
+            if (baked == null) {
+                return;
             }
-            this.afterburnerAnimations = map;
-        } else {
-            this.afterburnerAnimations = Map.of();
-        }
+            afterburnerModel = baked.createInstance();
+            for (var bone : afterburnerModel.getBoneIndexes()) {
+                bone.illuminated = true;
+            }
+            ClientAssetsManager.INSTANCE.getAnimation(afterburnerAnimationPath).ifPresent(animation -> {
+                var map = new HashMap<String, BedrockAnimation>();
+                for (var clip : BedrockAnimation.createAnimation(animation, baked)) {
+                    map.put(clip.getName(), clip);
+                }
+                afterburnerAnimations = map;
+            });
+        };
     }
 
     @Override
@@ -53,7 +55,7 @@ public class FixedWingVehicleDisplay extends VehicleDisplay<FixedWingVehicle, Cl
         return new ClientFixedWingVehicleContext(entity);
     }
 
-    public VehicleBedrockModel getAfterburnerModel() {
+    public BakedModelInstance getAfterburnerModel() {
         return afterburnerModel;
     }
 

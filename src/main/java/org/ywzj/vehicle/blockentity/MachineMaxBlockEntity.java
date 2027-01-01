@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 public class MachineMaxBlockEntity extends BlockEntity {
 
@@ -50,6 +51,7 @@ public class MachineMaxBlockEntity extends BlockEntity {
     public ResourceLocation craftingVehicleId;
     public VehicleDisplay<?, ?> vehicleDisplay;
     public TreeModelInstance printingModelInstance;
+    private CompletableFuture<TreeBedrockModel> pendingPrintingModel;
     public PrintingLayout printingLayout;
     private Vec3[] printingPoints = NO_POINTS;
     public ICube[] staticPrintingCubes = NO_CUBES;
@@ -63,6 +65,8 @@ public class MachineMaxBlockEntity extends BlockEntity {
         private static final float PRINT_WIDTH = 8.75F;
         private static final float PRINT_DEPTH = 11.0F;
     }
+
+    private record PrintingCube(ICube cube, Vec3 top) {}
 
     private static class PrintingBounds {
 
@@ -295,17 +299,23 @@ public class MachineMaxBlockEntity extends BlockEntity {
      * Tree 模型与其绑定姿势实例仅由当前方块实体持有。cube 会在此处烘焙为模型空间静态几何
      */
     private void prepareAnimation() {
-        if (printingModelInstance != null || craftingVehicleId == null) {
+        var display = craftingVehicleId == null ? null : ClientAssetsManager.INSTANCE.getVehicleDisplay(craftingVehicleId).orElse(null);
+        if (vehicleDisplay != display) {
+            clearPrintingPreview();
+            vehicleDisplay = display;
+            if (display != null && display.getModelPath() != null) {
+                pendingPrintingModel = ClientAssetsManager.INSTANCE.loadModel(display.getModelPath(), TreeBedrockModel::bake);
+            }
+        }
+        if (pendingPrintingModel == null || !pendingPrintingModel.isDone()) {
             return;
         }
 
-        vehicleDisplay = ClientAssetsManager.INSTANCE.getVehicleDisplay(craftingVehicleId).orElse(null);
-        if (vehicleDisplay == null || vehicleDisplay.getModelPojo() == null) {
+        TreeBedrockModel treeModel = pendingPrintingModel.join();
+        pendingPrintingModel = null;
+        if (treeModel == null) {
             return;
         }
-
-        record PrintingCube(ICube cube, Vec3 top) {}
-        TreeBedrockModel treeModel = TreeBedrockModel.bake(vehicleDisplay.getModelPojo());
         TreeModelInstance treeInstance = treeModel.createInstance();
         PrintingBounds bounds = new PrintingBounds();
         List<PrintingCube> cubes = new ArrayList<>();
@@ -353,6 +363,10 @@ public class MachineMaxBlockEntity extends BlockEntity {
     }
 
     public void clearPrintingPreview() {
+        if (pendingPrintingModel != null) {
+            pendingPrintingModel.cancel(false);
+            pendingPrintingModel = null;
+        }
         vehicleDisplay = null;
         printingLayout = null;
         printingModelInstance = null;

@@ -6,17 +6,17 @@ import org.ywzj.vehicle.YwzjVehicle;
 
 public class TrackConfig {
 
-    @SerializedName("left_track")
-    public String leftTrack;
-
-    @SerializedName("right_track")
-    public String rightTrack;
-
     @SerializedName("model")
     public ResourceLocation model = YwzjVehicle.resourceLocation("ywzj_vehicle:effect/track_link");
 
     @SerializedName("texture")
     public ResourceLocation texture = YwzjVehicle.resourceLocation("ywzj_vehicle:textures/effect/track_link.png");
+
+    @SerializedName("left_track")
+    public String leftTrack;
+
+    @SerializedName("right_track")
+    public String rightTrack;
 
     @SerializedName("module_length")
     public float moduleLength = 6f / 16.0f;
