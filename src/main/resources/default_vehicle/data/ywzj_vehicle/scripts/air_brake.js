@@ -19,7 +19,9 @@ function tick() {
         previousDrive = drive;
     }
     var braking = control.up || serviceBrake;
-    if (braking === applied) return;
+    if (braking === applied) {
+        return;
+    }
     applied = braking;
     if (braking) {
         context.stopSound("ywzj_vehicle:air_brake_release");

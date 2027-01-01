@@ -77,7 +77,9 @@ public class VehicleMissile extends AbstractVehicleWeapon<VehicleMissileWeaponDa
 
         WeaponUnit weaponUnit = getWeaponUnit();
         WeaponUnit rootWeaponUnit = weaponUnit.getRootParentWeaponUnit();
-        for (AimContext aimContext : aimContexts) {
+        boolean fired = false;
+        for (int i = 0; i < aimContexts.size(); i++) {
+            AimContext aimContext = aimContexts.get(i);
             MissileEntity missileEntity = new MissileEntity(AllEntities.MISSILE.get(), vehicle.level(), data, rootWeaponUnit);
             missileEntity.initColdLaunch(weaponUnit);
             if (data.getGuidance() == VehicleMissileWeaponData.Guidance.PRESET
@@ -92,10 +94,9 @@ public class VehicleMissile extends AbstractVehicleWeapon<VehicleMissileWeaponDa
             missileEntity.shoot(vehicle, this.getDisplayName(),
                     aimContext.from, aimContext.direction.x, aimContext.direction.y,
                     this.weaponUnit.getOwner());
-            vehicle.level().addFreshEntity(missileEntity);
-            vehicle.physicsEngine.recoil(weaponUnit, data.getRecoil());
+            fired |= launch(missileEntity, aimContext, i);
         }
-        return true;
+        return fired;
     }
 
     @Override

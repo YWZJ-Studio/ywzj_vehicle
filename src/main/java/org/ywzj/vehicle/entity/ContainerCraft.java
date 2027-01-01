@@ -129,7 +129,9 @@ public abstract class ContainerCraft extends Entity implements ContainerEntity, 
     }
 
     public void heal(float pHealAmount) {
-        if (pHealAmount <= 0) return;
+        if (pHealAmount <= 0) {
+            return;
+        }
         float f = this.getHealth();
         if (f > 0.0F) {
             this.setHealth(f + pHealAmount);

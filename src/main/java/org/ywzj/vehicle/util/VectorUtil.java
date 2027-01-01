@@ -292,7 +292,9 @@ public class VectorUtil {
         double dot = a.dot(b); // 点积
         double magA = a.length(); // 向量长度
         double magB = b.length();
-        if (magA == 0 || magB == 0) return 0; // 避免除以0
+        if (magA == 0 || magB == 0) {
+            return 0; // 避免除以0
+        }
         double cos = dot / (magA * magB);
         // 限制范围防止浮点误差导致 NaN
         cos = Math.max(-1.0, Math.min(1.0, cos));
@@ -302,7 +304,9 @@ public class VectorUtil {
     public static Vec3 project(Vec3 a, Vec3 b) {
         double dot = a.dot(b); // 点积
         double len2 = b.lengthSqr(); // |b|^2
-        if (len2 == 0) return Vec3.ZERO; // 防止除零
+        if (len2 == 0) {
+            return Vec3.ZERO; // 防止除零
+        }
         return b.scale(dot / len2);
     }
 
@@ -331,12 +335,16 @@ public class VectorUtil {
      * 从一系列点构建最大凸包
      */
     public static List<Vector2f> convexHull(List<Vector2f> points) {
-        if (points.size() <= 1) return new ArrayList<>(points);
+        if (points.size() <= 1) {
+            return new ArrayList<>(points);
+        }
 
         // 按 x 排序（若相等则按 y）
         List<Vector2f> sorted = new ArrayList<>(points);
         sorted.sort((a, b) -> {
-            if (a.x == b.x) return Float.compare(a.y, b.y);
+            if (a.x == b.x) {
+                return Float.compare(a.y, b.y);
+            }
             return Float.compare(a.x, b.x);
         });
 

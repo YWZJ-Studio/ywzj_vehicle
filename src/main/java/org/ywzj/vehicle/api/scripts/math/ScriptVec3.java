@@ -18,7 +18,9 @@ public final class ScriptVec3 {
     }
 
     public static ScriptVec3 of(Vec3 v) {
-        if (v == null) return new ScriptVec3(0, 0, 0);
+        if (v == null) {
+            return new ScriptVec3(0, 0, 0);
+        }
         return new ScriptVec3(v.x, v.y, v.z);
     }
 

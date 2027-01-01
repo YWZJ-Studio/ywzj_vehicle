@@ -226,7 +226,9 @@ public enum VehiclePackLoader implements RepositorySource {
         }
         try (ZipFile zip = new ZipFile(path.toFile())) {
             ZipEntry entry = zip.getEntry(filename);
-            if (entry == null) throw new IOException("Missing " + filename);
+            if (entry == null) {
+                throw new IOException("Missing " + filename);
+            }
             try (var reader = new InputStreamReader(zip.getInputStream(entry), StandardCharsets.UTF_8)) {
                 return GsonUtil.GSON.fromJson(reader, PackMeta.class);
             }
@@ -246,7 +248,9 @@ public enum VehiclePackLoader implements RepositorySource {
             }
             VersionRange range = VersionRange.createFromVersionSpec(spec);
             var installed = ModList.get().getModContainerById(id).map(mod -> mod.getModInfo().getVersion());
-            if (installed.isPresent() && range.containsVersion(installed.get())) continue;
+            if (installed.isPresent() && range.containsVersion(installed.get())) {
+                continue;
+            }
             Component required = Component.literal(spec);
             if (range.getRestrictions().size() == 1) {
                 var bound = range.getRestrictions().get(0);

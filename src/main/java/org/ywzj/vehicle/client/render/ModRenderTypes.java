@@ -61,7 +61,7 @@ public class ModRenderTypes extends RenderType {
                 .setCullState(NO_CULL)
                 .setOverlayState(OVERLAY)
                 .setLightmapState(LIGHTMAP)
-                .setWriteMaskState(COLOR_WRITE)
+                .setWriteMaskState(COLOR_DEPTH_WRITE)
                 .createCompositeState(true);
         return RenderType.create("ywzj_vehicle:transparent",
                 DefaultVertexFormat.NEW_ENTITY,

@@ -5,6 +5,8 @@
     "life": 12000,
     "damage": 1000,
     "headshot_multiplier": 1.5,
+    "recoil_impulse": 60000,
+    "recoil_duration": 0.75,
     "shoot_interval": 1000,
     "max_capacity": 1,
     "reload": {

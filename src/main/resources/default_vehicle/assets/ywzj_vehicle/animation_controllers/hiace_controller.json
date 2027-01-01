@@ -43,9 +43,9 @@
                     },
                     {
                         "bones": ["control"],
-                        "source": "steering_angle",
+                        "source": "steering_input",
                         "axis": "y",
-                        "multiplier": 12
+                        "multiplier": 576
                     }
                 ]
             },

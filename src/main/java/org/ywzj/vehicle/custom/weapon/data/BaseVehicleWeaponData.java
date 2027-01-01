@@ -31,8 +31,14 @@ public class BaseVehicleWeaponData {
     @SerializedName("headshot_multiplier")
     private float headshotMultiplier = 1.5f;
 
-    @SerializedName("recoil")
-    private float recoil = 0f;
+    @SerializedName("recoil_impulse")
+    private float recoilImpulse;
+
+    @SerializedName("recoil_duration")
+    private float recoilDuration;
+
+    @SerializedName("muzzle_blast")
+    private float muzzleBlast;
 
     @SerializedName("shoot_interval")
     private long shootInterval = 100;
@@ -156,12 +162,28 @@ public class BaseVehicleWeaponData {
         this.headshotMultiplier = headshotMultiplier;
     }
 
-    public float getRecoil() {
-        return recoil;
+    public float getRecoilImpulse() {
+        return recoilImpulse;
     }
 
-    public void setRecoil(float recoil) {
-        this.recoil = recoil;
+    public void setRecoilImpulse(float recoilImpulse) {
+        this.recoilImpulse = recoilImpulse;
+    }
+
+    public float getRecoilDuration() {
+        return recoilDuration;
+    }
+
+    public void setRecoilDuration(float recoilDuration) {
+        this.recoilDuration = recoilDuration;
+    }
+
+    public float getMuzzleBlast() {
+        return muzzleBlast;
+    }
+
+    public void setMuzzleBlast(float muzzleBlast) {
+        this.muzzleBlast = muzzleBlast;
     }
 
     public long getShootInterval() {

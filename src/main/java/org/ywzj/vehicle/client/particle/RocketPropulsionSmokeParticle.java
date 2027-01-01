@@ -55,6 +55,7 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
     private static final float MISSILE_SMOKE_ALPHA = 0.38f;
     private static final float ROCKET_INITIAL_ALPHA = 0.5f;
     private static final float ROCKET_SMOKE_ALPHA = 0.65f;
+    private static final int DUST_RISE_TICKS = 4;
     private final RocketPropulsionSmokeOption option;
     private final Vec3 exhaust;
     private Vec3 surfaceNormal;
@@ -75,7 +76,16 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
     private boolean missilePlume;
     private int blockLight;
 
-    private record LaunchJet(Vec3 nozzle, BlockHitResult impact, int ticks, double fraction, int dustCount) {}
+    private record LaunchJet(Vec3 nozzle, Vec3 target, float growth, BlockHitResult impact,
+                             int ticks, double fraction, int dustCount) {
+
+        double progress(int age) {
+            // 将沿喷流轴线的行程换算为当前烟团到自身终点的进度。
+            double remaining = 1 - (double) age / ticks;
+            return Math.max(0, 1 - remaining * remaining / fraction);
+        }
+
+    }
 
     protected RocketPropulsionSmokeParticle(ClientLevel level, double x, double y, double z,
                                              double vx, double vy, double vz,
@@ -122,11 +132,27 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
     }
 
     void launch(Vec3 nozzle, BlockHitResult impact, int ticks, double fraction, int dustCount) {
-        jet = new LaunchJet(nozzle, impact, ticks, fraction, dustCount);
+        // 每团烟只采样一次喷射方向，锥面随距离张开，远处按口径限制宽度。
+        Vec3 center = nozzle.lerp(impact.getLocation(), fraction);
+        double width = nozzle.distanceTo(center) * 0.16;
+        double radius = width / (1 + width / (6 * initialSize));
+        Vec3 target = dustCount > 0 ? impact.getLocation() : spreadTarget(center, radius, impact);
+        jet = new LaunchJet(nozzle, target, (float) radius * 0.45f, impact, ticks, fraction, dustCount);
         releaseTime = 1 + ticks * (1 - Mth.sqrt((float) fraction));
         int reduction = (int) (option.lingerTicks() * fraction);
         lifetime -= reduction;
         fadeStart = Math.max(40, fadeStart - reduction);
+    }
+
+    private Vec3 spreadTarget(Vec3 center, double radius, BlockHitResult impact) {
+        // 均匀采样半径，让烟束中心比边缘更密。
+        double angle = random.nextDouble() * Mth.TWO_PI;
+        Vec3 radial = sideways.scale(Math.cos(angle)).add(upwards.scale(Math.sin(angle)));
+        Vec3 target = center.add(radial.scale(radius * random.nextDouble()));
+        // 斜射时将下缘截在命中面上，避免烟团钻入地面。
+        Vec3 normal = Vec3.atLowerCornerOf(impact.getDirection().getNormal());
+        double depth = impact.getLocation().subtract(target).dot(normal);
+        return depth > 0 ? target.add(normal.scale(depth)) : target;
     }
 
     private void tickJet() {
@@ -137,11 +163,10 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
             jet = null;
             return;
         }
-        double remaining = 1 - (double) age / jet.ticks;
-        double travel = Math.max(0, jet.fraction - remaining * remaining);
-        Vec3 point = jet.nozzle.lerp(jet.impact.getLocation(), travel);
+        double travel = jet.progress(age);
+        Vec3 point = jet.nozzle.lerp(jet.target, travel);
         setPos(point.x, point.y, point.z);
-        startSize = initialSize * (1 + 0.45f * (float) travel);
+        startSize = initialSize + jet.growth * (float) travel;
     }
 
     private void drift(float maturity) {
@@ -202,21 +227,48 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-        if (age + partialTick < releaseTime) {
+        float delay = releaseTime - age;
+        if (delay >= 1 || partialTick < delay) {
             return;
+        }
+        float size = quadSize;
+        float opacity = alpha;
+        float motionTick = partialTick;
+        if (surfaceNormal != null) {
+            float rise = smoothstep((age + partialTick) / DUST_RISE_TICKS);
+            quadSize *= Mth.lerp(rise, 0.45f, 1);
+            alpha *= rise;
+        } else if (startSize > initialSize) {
+            float jetSize = startSize;
+            // 首帧从离开喷口的时刻开始插值，烟团的大小和浓度随位置同步变化。
+            if (jet != null) {
+                if (delay > 0) {
+                    motionTick = (partialTick - delay) / (1 - delay);
+                }
+                float previous = initialSize + jet.growth * (float) jet.progress(age - 1);
+                jetSize = Mth.lerp(motionTick, previous, startSize);
+                quadSize *= jetSize / startSize;
+            }
+            alpha *= initialSize / Mth.lerp(0.7f, initialSize, jetSize);
         }
         if (emitter == null) {
-            super.render(buffer, camera, partialTick);
-            return;
+            super.render(buffer, camera, motionTick);
+        } else {
+            float distanceSqr = jet == null ? emitter.distanceSqr(x, y, z, partialTick)
+                    : emitter.distanceSqr(Mth.lerp(motionTick, xo, x), Mth.lerp(motionTick, yo, y),
+                            Mth.lerp(motionTick, zo, z), partialTick);
+            renderLit(buffer, camera, motionTick, distanceSqr);
         }
-        float distanceSqr = emitter.distanceSqr(x, y, z, partialTick);
+        quadSize = size;
+        alpha = opacity;
+    }
+
+    private void renderLit(VertexConsumer buffer, Camera camera, float partialTick, float distanceSqr) {
         float glow = emitter.glow(distanceSqr);
-        float size = quadSize;
         if (missilePlume) {
-            quadSize = Mth.lerp(emitter.coneProgress(distanceSqr), 0.4f * initialSize, size);
+            quadSize = Mth.lerp(emitter.coneProgress(distanceSqr), 0.4f * initialSize, quadSize);
         }
         float base = rCol;
-        float opacity = alpha;
         Vec3 color = emitter.color;
         float tint = missilePlume ? 0.22f : 0.1f;
         float brightness = missilePlume ? Math.min(1, glow * 1.8f) : glow;
@@ -226,7 +278,7 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
         setColor(Mth.lerp(weight, base, 1 - tint * (1 - (float) color.x)),
                 Mth.lerp(weight, base, 1 - tint * (1 - (float) color.y)),
                 Mth.lerp(weight, base, 1 - tint * (1 - (float) color.z)));
-        alpha = Math.min(1, opacity * (1 + (missilePlume ? 1.15f : 0.6f) * brightness));
+        alpha = Math.min(1, alpha * (1 + (missilePlume ? 1.15f : 0.6f) * brightness));
         super.render(buffer, camera, partialTick);
         if (missilePlume && glow > 0.1f && EMISSION.building()) {
             // 按烟团直径衰减亮度，避免重叠过曝
@@ -237,9 +289,7 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
             blockLight = 15;
             super.render(EMISSION, camera, partialTick);
         }
-        quadSize = size;
         setColor(base, base, base);
-        alpha = opacity;
         blockLight = 0;
     }
 

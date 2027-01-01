@@ -42,7 +42,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     private float extensionVelocity;
     private int extensionTick = Integer.MIN_VALUE;
     private boolean grounded;
-    private AbstractVehicle supportVehicle;
+    private PhysicsEngine.VehicleHit supportHit;
     private double contactCompression;
     private List<Vec3> supportOffsets = List.of(Vec3.ZERO);
     private Vec3 supportCenter = Vec3.ZERO;
@@ -264,7 +264,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     public void simulate() {
         Vec3 mountWorld = worldPositionWithBaseRot(pivotOffset);
         grounded = false;
-        supportVehicle = null;
+        supportHit = null;
         supportContacts.clear();
         compression = clampCompression(compression);
         contactCompression = compression;
@@ -288,28 +288,24 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     }
 
     private void advanceCompression(float target) {
-        // 物理解算前、角积分后都会采样；一个 tick 只能推进一次行程
+        // 接地压缩直接跟随轮底，只有自由伸长受加速度限制
+        if (target >= compression) {
+            compression = target;
+            extensionVelocity = 0;
+            return;
+        }
         if (extensionTick == vehicle.tickCount) {
             return;
         }
         extensionTick = vehicle.tickCount;
-        float remaining = compression - target;
-        if (remaining == 0) {
-            extensionVelocity = 0;
-            return;
-        }
-        if (extensionVelocity * remaining < 0) {
-            extensionVelocity = 0;
-        }
         float acceleration = data.getAcceleration() / PhysicsHelper.TICKS_PER_SECOND_SQUARED;
-        float signedAcceleration = Math.copySign(acceleration, remaining);
-        float travel = extensionVelocity + 0.5f * signedAcceleration;
-        if (Math.abs(travel) >= Math.abs(remaining)) {
+        float travel = extensionVelocity + 0.5f * acceleration;
+        if (travel >= compression - target) {
             compression = target;
             extensionVelocity = 0;
         } else {
-            compression = clampCompression(compression - travel);
-            extensionVelocity += signedAcceleration;
+            compression -= travel;
+            extensionVelocity += acceleration;
         }
     }
 
@@ -358,7 +354,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
                 }
                 if (length <= nearest) {
                     nearest = length;
-                    supportVehicle = null;
+                    supportHit = null;
                 }
             }
             var vehicleSupport = vehicle.physicsEngine.findVehicleSupportHit(boxes, start, end);
@@ -367,7 +363,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
                 double length = hit.position().subtract(origin).dot(direction);
                 if (length < nearest) {
                     nearest = length;
-                    supportVehicle = hit.vehicle();
+                    supportHit = hit;
                 }
             }
         }
@@ -377,7 +373,8 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     @Override
     public void tick() {
         if (vehicle.level().isClientSide()) {
-            compression = clampCompression(remoteCompression);
+            // 车轮和履带跟随车身姿态一起插值
+            compression += (clampCompression(remoteCompression) - compression) / (vehicle.lerpRotSteps + 1);
         } else {
             // 角积分后重新采样安装轴
             simulate();
@@ -435,7 +432,12 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
     }
 
     public AbstractVehicle getSupportVehicle() {
-        return isGrounded() ? supportVehicle : null;
+        var hit = getSupportHit();
+        return hit == null ? null : hit.vehicle();
+    }
+
+    public PhysicsEngine.VehicleHit getSupportHit() {
+        return isGrounded() ? supportHit : null;
     }
 
     @Override
@@ -558,7 +560,7 @@ public class SuspensionUnit<T extends SuspensionUnitData> extends PartUnit<T> {
             compression = remoteCompression = clampCompression(tag.getFloat("Compression"));
         }
         float savedExtensionVelocity = tag.getFloat("ExtensionVelocity");
-        extensionVelocity = Float.isFinite(savedExtensionVelocity) ? savedExtensionVelocity : 0;
+        extensionVelocity = Float.isFinite(savedExtensionVelocity) ? Math.max(0, savedExtensionVelocity) : 0;
         extensionTick = Integer.MIN_VALUE;
         contactCompression = compression;
         grounded = tag.getBoolean("Grounded");

@@ -1,9 +1,9 @@
 {
     "type": "ywzj_vehicle:tracked_vehicle",
     "attributes": {
-        "brake_acceleration": 0.025,
-        "forward_acceleration": 0.01,
-        "backward_acceleration": 0.01,
+        "brake_force": 503250,
+        "forward_force": 372100,
+        "backward_force": 372100,
         "max_speed_forward": 0.83333336,
         "max_speed_backward": 0.41666668,
         "turn_acceleration": 1,

@@ -25,6 +25,7 @@ import org.ywzj.vehicle.custom.part.data.HookUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.util.RenderHelper;
 import org.ywzj.vehicle.util.VectorUtil;
+import org.ywzj.vehicle.vehicle.passenger.VehicleSupport;
 import org.ywzj.vehicle.vehicle.physics.PhysicsEngine;
 
 import java.util.ArrayList;
@@ -76,17 +77,23 @@ public class HookUnit extends PartUnit<HookUnitData> {
 
     private Chain freeChain() {
         for (Chain chain : chains) {
-            if (!chain.isConnected()) return chain;
+            if (!chain.isConnected()) {
+                return chain;
+            }
         }
         return null;
     }
 
     private Chain findChain(HookUnit other) {
         for (Chain chain : chains) {
-            if (!chain.isConnected() || !chain.connectedPart.equals(other.id)) continue;
+            if (!chain.isConnected() || !chain.connectedPart.equals(other.id)) {
+                continue;
+            }
             boolean matches = vehicle.level().isClientSide()
                     ? chain.connectedEntityId == other.vehicle.getId() : other.vehicle.getUUID().equals(chain.connectedVehicle);
-            if (matches) return chain;
+            if (matches) {
+                return chain;
+            }
         }
         return null;
     }
@@ -192,15 +199,24 @@ public class HookUnit extends PartUnit<HookUnitData> {
             return;
         }
         for (Chain chain : chains) {
-            if (shorten && chain.length == 0) continue;
+            if (shorten && chain.length == 0) {
+                continue;
+            }
             Chain end = chain.other();
-            if (end == null) continue;
+            if (end == null) {
+                continue;
+            }
             float next = chain.length + (shorten ? -LENGTH_STEP : LENGTH_STEP);
-            // 多链保留最后一档软连接，避免把多个挂点拉到同一点
-            boolean sling = getSlingHook(end.hook) != null;
-            chain.setLength(sling || next > 0 ? Math.max(LENGTH_STEP, next) : 0);
+            // 已有支撑约束时，缩短自由长度只消除松弛量，不强制改变接触姿态。
+            boolean supported = getSupportedEnd(end.hook) != null;
+            if (shorten && supported) {
+                float distance = (float) getAnchorPosition(1).distanceTo(end.hook.getAnchorPosition(1));
+                next = Math.max(next, Math.min(distance, chain.length));
+            }
+            boolean keepFlexible = supported || getSlingHook(end.hook) != null;
+            chain.setLength(keepFlexible || next > 0 ? Math.max(LENGTH_STEP, next) : 0);
             end.setLength(chain.length);
-            if (shorten && !sling) {
+            if (shorten && !keepFlexible) {
                 enforceLength(end.hook, chain.length);
             }
             end.hook.syncData.tick();
@@ -226,14 +242,20 @@ public class HookUnit extends PartUnit<HookUnitData> {
     public void tick() {
         lastTick = vehicle.level().getGameTime();
         for (Chain chain : chains) {
-            if (!chain.isConnected()) continue;
+            if (!chain.isConnected()) {
+                continue;
+            }
             if (vehicle.level().isClientSide()) {
                 chain.tautProgressO = chain.tautProgress;
                 chain.tautProgress = Mth.approach(chain.tautProgress, chain.taut ? 1f : 0f, 0.2f);
-                if (chain.length != 0) continue;
+                if (chain.length != 0) {
+                    continue;
+                }
                 Chain end = chain.other();
                 if (end == null || end.length != 0 || end.hook.lastTick != lastTick
-                        || !isUsable() || !end.hook.isUsable()) continue;
+                        || !isUsable() || !end.hook.isUsable()) {
+                    continue;
+                }
                 // 两车独立插值后，按挂点对齐从车及其碰撞盒
                 HookUnit follower = follows(end.hook) ? this : end.hook;
                 HookUnit leader = follower == this ? end.hook : this;
@@ -275,9 +297,13 @@ public class HookUnit extends PartUnit<HookUnitData> {
 
     @OnlyIn(Dist.CLIENT)
     public Vec3 getPivotRenderOffset(float partialTick) {
-        if (!isUsable()) return Vec3.ZERO;
+        if (!isUsable()) {
+            return Vec3.ZERO;
+        }
         for (Chain chain : chains) {
-            if (!chain.isConnected() || chain.length != 0) continue;
+            if (!chain.isConnected() || chain.length != 0) {
+                continue;
+            }
             Chain end = chain.other();
             if (end != null && end.length == 0 && end.hook.isUsable() && follows(end.hook)) {
                 // 车体中心走直线插值，偏离中心的挂点随车身转动走圆弧
@@ -287,26 +313,60 @@ public class HookUnit extends PartUnit<HookUnitData> {
         return Vec3.ZERO;
     }
 
+    private boolean hasMovableAnchor() {
+        return basePartUnit instanceof RotatableUnit<?>;
+    }
+
     private HookUnit getSlingHook(HookUnit other) {
-        // 活动吊钩要计入吊臂位移，普通挂钩在多链时才合并求解
-        boolean moving = basePartUnit instanceof RotatableUnit<?>;
-        boolean otherMoving = other.basePartUnit instanceof RotatableUnit<?>;
-        if (moving != otherMoving) return moving ? this : other;
+        // 可动锚点具有独立于刚体的位移，共用锚点的距离约束需要联合求解。
+        boolean moving = hasMovableAnchor();
+        boolean otherMoving = other.hasMovableAnchor();
+        if (moving != otherMoving) {
+            return moving ? this : other;
+        }
         boolean multi = connectionCount() > 1;
         boolean otherMulti = other.connectionCount() > 1;
-        if (multi != otherMulti) return multi ? this : other;
-        if (!moving && !multi) return null;
+        if (multi != otherMulti) {
+            return multi ? this : other;
+        }
+        if (!moving && !multi) {
+            return null;
+        }
         return ownsConnection(other) ? this : other;
+    }
+
+    private HookUnit getSupportedEnd(HookUnit other) {
+        if (hasMovableAnchor() || other.hasMovableAnchor()) {
+            return null;
+        }
+        if (VehicleSupport.isSupportedBy(vehicle, other.vehicle)) {
+            return this;
+        }
+        if (VehicleSupport.isSupportedBy(other.vehicle, vehicle)) {
+            return other;
+        }
+        return null;
     }
 
     private void tickTow(Chain chain, Chain end) {
         HookUnit other = end.hook;
+        HookUnit supported = chain.length > 0 ? getSupportedEnd(other) : null;
         HookUnit hub = getSlingHook(other);
-        if (chain.length == 0 || hub != null) {
+        if (chain.length == 0 || supported != null || hub != null) {
             // 两端各自移动后，由本刻后更新的一端求解一次
-            if (other.lastTick != lastTick) return;
+            if (other.lastTick != lastTick) {
+                return;
+            }
             if (chain.length == 0) {
                 tickPivot(other);
+            } else if (supported != null) {
+                HookUnit carrier = supported == this ? other : this;
+                Vec3 anchor = VehicleSupport.carrierPointInSupportFrame(supported.vehicle, carrier.getAnchorPosition(1));
+                Vec3 separation = supported.getAnchorPosition(1).subtract(anchor);
+                chain.towYawStep = end.towYawStep = 0;
+                chain.lastTensionTick = end.lastTensionTick = -1;
+                chain.taut = end.taut = separation.length() >= chain.length - TAUT_SLOP;
+                supported.vehicle.physicsEngine.limitDistanceOnSupport(separation, chain.length);
             } else {
                 hub.tickSling(lastTick);
             }
@@ -360,7 +420,9 @@ public class HookUnit extends PartUnit<HookUnitData> {
     }
 
     private void tickSling(long tick) {
-        if (lastSolveTick == tick) return;
+        if (lastSolveTick == tick) {
+            return;
+        }
         // 两端都更新完再统一求解，避免各根链分别把车身转向自己的挂点
         Vec3 pin = getAnchorPosition(1);
         Vec3 local = structureGroup.globalTransform().offset();
@@ -369,10 +431,16 @@ public class HookUnit extends PartUnit<HookUnitData> {
                 : Vec3.ZERO;
         List<SlingLeg> legs = new ArrayList<>(chains.length);
         for (Chain chain : chains) {
-            if (chain.length == 0) continue;
+            if (chain.length == 0) {
+                continue;
+            }
             Chain end = chain.other();
-            if (end == null || !end.hook.isUsable() || getSlingHook(end.hook) != this) continue;
-            if (end.hook.lastTick != tick) return;
+            if (end == null || !end.hook.isUsable() || getSupportedEnd(end.hook) != null || getSlingHook(end.hook) != this) {
+                continue;
+            }
+            if (end.hook.lastTick != tick) {
+                return;
+            }
             Vec3 point = end.hook.getAnchorPosition(1);
             Vec3 delta = point.subtract(pin);
             double extension = delta.length() - chain.length;
@@ -386,7 +454,9 @@ public class HookUnit extends PartUnit<HookUnitData> {
         }
         previousLocalAnchor = local;
         lastSolveTick = tick;
-        if (legs.isEmpty()) return;
+        if (legs.isEmpty()) {
+            return;
+        }
 
         // 各链只承受拉力，交替正反遍历，让其他链分担已施加的拉力
         double[] tension = new double[legs.size()];
@@ -396,7 +466,9 @@ public class HookUnit extends PartUnit<HookUnitData> {
                 SlingLeg leg = legs.get(i);
                 double relative = leg.joint.relativeSpeed() - leg.travel;
                 double change = Math.max(-tension[i], (relative + leg.bias) / leg.joint.inverseEffectiveMass);
-                if (Math.abs(change) < SPEED_EPSILON) continue;
+                if (Math.abs(change) < SPEED_EPSILON) {
+                    continue;
+                }
                 tension[i] += change;
                 leg.joint.apply(change);
             }
@@ -473,7 +545,9 @@ public class HookUnit extends PartUnit<HookUnitData> {
         // 保留空位，拆掉前一条链后，后面的链仍对应原来的同步字段
         for (int i = 0; i < chains.length; i++) {
             Chain chain = chains[i];
-            if (!chain.isConnected() || chain.connectedVehicle == null) continue;
+            if (!chain.isConnected() || chain.connectedVehicle == null) {
+                continue;
+            }
             CompoundTag data = new CompoundTag();
             data.putUUID("Vehicle", chain.connectedVehicle);
             data.putString("Part", chain.connectedPart);
@@ -492,7 +566,9 @@ public class HookUnit extends PartUnit<HookUnitData> {
             Chain chain = chains[i];
             chain.clear();
             CompoundTag data = tag.getCompound("Chain" + i);
-            if (!data.hasUUID("Vehicle")) continue;
+            if (!data.hasUUID("Vehicle")) {
+                continue;
+            }
             chain.connectedVehicle = data.getUUID("Vehicle");
             chain.connectedPart = data.getString("Part");
             chain.connectionId = data.getString("Connection");
@@ -508,9 +584,13 @@ public class HookUnit extends PartUnit<HookUnitData> {
     @Override
     @OnlyIn(Dist.CLIENT)
     public void render(PoseStack poseStack, MultiBufferSource buffer, int light, float partialTick) {
-        if (!isUsable()) return;
+        if (!isUsable()) {
+            return;
+        }
         for (Chain chain : chains) {
-            if (chain.length == 0) continue;
+            if (chain.length == 0) {
+                continue;
+            }
             Chain end = chain.other();
             if (end != null && end.hook.isUsable() && ownsConnection(end.hook)) {
                 renderChain(chain, end.hook, poseStack, buffer, light, partialTick);
@@ -556,7 +636,9 @@ public class HookUnit extends PartUnit<HookUnitData> {
             hints.add(Component.translatable("tips.hook.connect"));
         }
         for (Chain chain : chains) {
-            if (!chain.isConnected()) continue;
+            if (!chain.isConnected()) {
+                continue;
+            }
             Component status = chain.length == 0 ? Component.translatable("tips.hook.pivot")
                     : Component.translatable("tips.hook.length", String.format(Locale.ROOT, "%.1f", chain.length));
             rows.add(new RenderHelper.TipRow(status, false));
@@ -596,13 +678,17 @@ public class HookUnit extends PartUnit<HookUnitData> {
         }
 
         private Chain other() {
-            if (!isConnected()) return null;
+            if (!isConnected()) {
+                return null;
+            }
             Entity entity = hook.vehicle.level() instanceof ServerLevel level
                     ? level.getEntity(connectedVehicle) : hook.vehicle.level().getEntity(connectedEntityId);
             if (entity instanceof AbstractVehicle other && other != hook.vehicle
                     && other.getPartUnit(connectedPart).orElse(null) instanceof HookUnit target) {
                 Chain end = target.findChain(hook);
-                if (end != null && connectionId.equals(end.connectionId)) return end;
+                if (end != null && connectionId.equals(end.connectionId)) {
+                    return end;
+                }
             }
             return null;
         }

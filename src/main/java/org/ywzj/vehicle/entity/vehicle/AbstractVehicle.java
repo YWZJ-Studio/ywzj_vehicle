@@ -138,8 +138,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
     private float lerpYRot;
     private float zRot;
     public float zRotO;
-    private float lerpZRot;
-    private int lerpRotSteps;
+    public float lerpZRot;
+    public int lerpRotSteps;
     protected List<VehicleCubeOBB> vehicleCubeOBBs;
     protected VehicleCubeOBB mainCubeOBB;
     protected double structureLength;
@@ -1782,8 +1782,8 @@ public abstract class AbstractVehicle extends ContainerCraft implements RemoteTi
 
         this.level().getProfiler().push("travel");
         if (!VehicleSupport.isInterpolating(this)) {
-            travelY = dy;
-            this.move(MoverType.SELF, this.getDeltaMovement());
+            travelY = level().isClientSide() && hasSuspension() && onGround() ? 0 : dy;
+            this.move(MoverType.SELF, new Vec3(dx, travelY, dz));
         }
         this.level().getProfiler().pop();
 

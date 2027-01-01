@@ -6,6 +6,7 @@ import org.ywzj.vehicle.custom.weapon.data.VehicleGrenadeWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.entity.weapon.ActiveProtectionGrenadeEntity;
 import org.ywzj.vehicle.entity.weapon.FragGrenadeEntity;
+import org.ywzj.vehicle.entity.weapon.GrenadeEntity;
 import org.ywzj.vehicle.entity.weapon.SmokeGrenadeEntity;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
@@ -31,27 +32,23 @@ public class VehicleGrenade extends AbstractVehicleWeapon<VehicleGrenadeWeaponDa
         var vehicle = getVehicle();
         var data = this.getData();
 
-        for (AimContext aimContext : aimContexts) {
-            LivingEntity owner = this.getWeaponUnit().getOwner();
-            if ("smoke".equals(data.getGrenade())) {
-                SmokeGrenadeEntity entity = new SmokeGrenadeEntity(AllEntities.SMOKE_GRENADE.get(), vehicle.level(), data);
-                entity.shoot(vehicle, this.getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y,
-                        data.getVelocity(), data.getInaccuracy(), owner);
-                vehicle.level().addFreshEntity(entity);
-            } else if ("frag".equals(data.getGrenade())) {
-                FragGrenadeEntity entity = new FragGrenadeEntity(AllEntities.FRAG_GRENADE.get(), vehicle.level(), data);
-                entity.shoot(vehicle, this.getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y,
-                        data.getVelocity(), data.getInaccuracy(), owner);
-                vehicle.level().addFreshEntity(entity);
-            } else if ("aps".equals(data.getGrenade())) {
-                ActiveProtectionGrenadeEntity entity = new ActiveProtectionGrenadeEntity(AllEntities.APS_GRENADE.get(), vehicle.level(), data);
-                entity.shoot(vehicle, this.getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y,
-                        data.getVelocity(), data.getInaccuracy(), owner);
-                vehicle.level().addFreshEntity(entity);
+        boolean fired = false;
+        for (int i = 0; i < aimContexts.size(); i++) {
+            AimContext aimContext = aimContexts.get(i);
+            GrenadeEntity entity = switch (data.getGrenade()) {
+                case "smoke" -> new SmokeGrenadeEntity(AllEntities.SMOKE_GRENADE.get(), vehicle.level(), data);
+                case "frag" -> new FragGrenadeEntity(AllEntities.FRAG_GRENADE.get(), vehicle.level(), data);
+                case "aps" -> new ActiveProtectionGrenadeEntity(AllEntities.APS_GRENADE.get(), vehicle.level(), data);
+                default -> null;
+            };
+            if (entity == null) {
+                continue;
             }
-            vehicle.physicsEngine.recoil(getWeaponUnit(), data.getRecoil());
+            entity.shoot(vehicle, getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y,
+                    data.getVelocity(), data.getInaccuracy(), weaponUnit.getOwner());
+            fired |= launch(entity, aimContext, i);
         }
-        return true;
+        return fired;
     }
 
 }

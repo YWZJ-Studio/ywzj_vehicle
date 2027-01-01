@@ -112,7 +112,9 @@ function drawRadar(ui, id, radar, x, y, size) {
 
 function render(context, ui) {
     const radar = context.getRadar()
-    if (!radar) return false
+    if (!radar) {
+        return false
+    }
     ui.getContext2D("radar").reset()
     drawRadar(ui, "radar", radar, 0, 0, Math.min(ui.getWidth(), ui.getHeight()))
 }

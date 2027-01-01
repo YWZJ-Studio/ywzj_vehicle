@@ -62,7 +62,7 @@ public class Ztl11Renderer extends EntityRenderer<Ztl11> {
 
             // 轮子转向幅度
             float vt = Mth.lerp(pPartialTick, vehicle.turnAngleO, vehicle.turnAngle);
-            float turnRotation = vt * 16;
+            float turnRotation = vehicle.getSteeringAngle(vt);
 
             // 炮塔旋转
             float turretYRot = 0;

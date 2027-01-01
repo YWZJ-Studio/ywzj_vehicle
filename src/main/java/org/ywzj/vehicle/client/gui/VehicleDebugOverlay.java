@@ -125,7 +125,9 @@ public class VehicleDebugOverlay implements IGuiOverlay {
         for (Class<?> clazz = obj.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
             for (Field field : clazz.getDeclaredFields()) {
                 SerializedName annotation = field.getAnnotation(SerializedName.class);
-                if (annotation == null) continue;
+                if (annotation == null) {
+                    continue;
+                }
                 try {
                     field.setAccessible(true);
                     Object value = field.get(obj);

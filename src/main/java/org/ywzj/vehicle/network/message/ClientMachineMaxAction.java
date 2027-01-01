@@ -83,7 +83,9 @@ public class ClientMachineMaxAction {
                     stack.shrink(take);
                     needed -= take;
                 }
-                if (needed <= 0) break;
+                if (needed <= 0) {
+                    break;
+                }
             }
             if (needed > 0) {
                 return false;

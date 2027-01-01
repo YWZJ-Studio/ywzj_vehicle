@@ -28,14 +28,15 @@ public class VehicleCannon extends AbstractVehicleWeapon<VehicleCannonWeaponData
         var vehicle = getVehicle();
         var data = this.getData();
 
-        for (AimContext aimContext : aimContexts) {
+        boolean fired = false;
+        for (int i = 0; i < aimContexts.size(); i++) {
+            AimContext aimContext = aimContexts.get(i);
             BulletEntity bulletEntity = new BulletEntity(AllEntities.BULLET.get(), vehicle.level(), data);
             bulletEntity.shoot(vehicle, this.getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y,
                    data.getVelocity(), data.getInaccuracy(), this.getWeaponUnit().getOwner());
-            vehicle.level().addFreshEntity(bulletEntity);
-            vehicle.physicsEngine.recoil(getWeaponUnit(), data.getRecoil());
+            fired |= launch(bulletEntity, aimContext, i);
         }
-        return true;
+        return fired;
     }
 
     @Override

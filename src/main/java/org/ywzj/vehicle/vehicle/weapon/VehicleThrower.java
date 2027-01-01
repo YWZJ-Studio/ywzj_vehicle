@@ -92,10 +92,9 @@ public class VehicleThrower extends AbstractVehicleWeapon<VehicleThrowerWeaponDa
                     vehicle.level().random.triangle(0, spread)).normalize();
             entity.moveTo(aim.from.x, aim.from.y, aim.from.z, aim.direction.y, aim.direction.x);
             entity.setDeltaMovement(direction.scale(getData().getVelocity()).add(vehicle.getDeltaMovement()));
-            if (vehicle.level().addFreshEntity(entity)) {
+            if (launch(entity, aim, i)) {
                 remainAmmo--;
                 fired = true;
-                vehicle.physicsEngine.recoil(getWeaponUnit(), getData().getRecoil());
             }
         }
         if (fired) {

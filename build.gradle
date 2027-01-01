@@ -82,6 +82,9 @@ repositories {
     }
     maven {
         url = 'https://repo.spongepowered.org/repository/maven-public/'
+        content {
+            includeGroup 'org.spongepowered'
+        }
     }
     maven {
         url 'https://cursemaven.com'
@@ -91,6 +94,9 @@ repositories {
     }
     maven {
         url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
     }
     maven {
         url = 'https://jitpack.io'
@@ -100,22 +106,38 @@ repositories {
     }
     maven {
         url = 'https://maven.sighs.cc/repository/maven-public/'
+        content {
+            includeGroup 'com.sighs'
+        }
     }
     maven {
         name = "Jared's maven"
         url = 'https://maven.blamejared.com/'
+        content {
+            includeGroup 'mezz.jei'
+        }
     }
     maven {
         name = 'Mod Maven'
         url = 'https://modmaven.k-4u.nl'
+        content {
+            includeGroup 'mezz.jei'
+        }
     }
     maven {
         name = 'Valkyrien Skies'
         url = 'https://maven.valkyrienskies.org'
+        content {
+            includeGroup 'org.valkyrienskies.core'
+            includeGroup 'thedarkcolour'
+        }
     }
     maven {
         name = 'Kotlin for Forge'
         url = 'https://thedarkcolour.github.io/KotlinForForge/'
+        content {
+            includeGroup 'thedarkcolour'
+        }
     }
     mavenLocal()
 }
@@ -173,7 +195,7 @@ dependencies {
     // ar
     modLocalRuntime 'curse.maven:accelerated-rendering-1314021:8448250'
     // tacz
-    modImplementation 'curse.maven:timeless-and-classics-zero-1028108:7401617-sources-7401626'
+    modImplementation 'curse.maven:timeless-and-classics-zero-1028108:10115732'
     // sbw
     modCompileOnly 'curse.maven:superb-warfare-1218165:7292685'
     modCompileOnly 'curse.maven:curios-309927:6418456'

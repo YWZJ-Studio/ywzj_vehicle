@@ -8,6 +8,8 @@
     "damage": 10,
     "velocity": 16,
     "headshot_multiplier": 1.5,
+    "recoil_impulse": 10,
+    "recoil_duration": 0.01,
     "shoot_interval": 80,
     "max_capacity": 120,
     "reload": {

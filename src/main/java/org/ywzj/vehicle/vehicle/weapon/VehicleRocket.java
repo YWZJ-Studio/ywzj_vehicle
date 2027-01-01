@@ -29,16 +29,17 @@ public class VehicleRocket extends AbstractVehicleWeapon<VehicleRocketWeaponData
         var vehicle = getVehicle();
         var data = this.getData();
 
-        for (AimContext aimContext : aimContexts) {
+        boolean fired = false;
+        for (int i = 0; i < aimContexts.size(); i++) {
+            AimContext aimContext = aimContexts.get(i);
             RocketEntity rocketEntity = new RocketEntity(AllEntities.ROCKET.get(), vehicle.level(), data);
             rocketEntity.shoot(vehicle, this.getDisplayName(),
                     aimContext.from, aimContext.direction.x, aimContext.direction.y,
                     data.getInaccuracy(), this.getWeaponUnit().getOwner());
             rocketEntity.setDeltaMovement(rocketEntity.getLookAngle().scale(data.getVelocity()).add(vehicle.getDeltaMovement()));
-            vehicle.level().addFreshEntity(rocketEntity);
-            vehicle.physicsEngine.recoil(getWeaponUnit(), data.getRecoil());
+            fired |= launch(rocketEntity, aimContext, i);
         }
-        return true;
+        return fired;
     }
 
     @Override

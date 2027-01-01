@@ -19,7 +19,6 @@ import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.DamageSystem;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
-import org.ywzj.vehicle.vehicle.part.WeaponUnit;
 import org.ywzj.vehicle.vehicle.passenger.VehicleSupport;
 import org.ywzj.vehicle.vehicle.pojo.PhysicsInfo;
 import org.ywzj.vehicle.vehicle.structure.OBB;
@@ -34,6 +33,7 @@ public class PhysicsEngine {
     public static final double BODY_CONTACT_SLOP = 0.002;
     private static final double SPEED_EPSILON = 1.0E-6;
     private static final double IMPACT_FRICTION = 0.25;
+    private static final double SLIDE_FRICTION_SCALE = 5;
     public static final double HARD_IMPACT_SPEED = 0.5;
     public final AbstractVehicle vehicle;
     public PhysicsInfo physicsInfo;
@@ -45,18 +45,24 @@ public class PhysicsEngine {
     private final CollisionQuery collisions;
     private final RigidSupport rigid;
     private final Vector3f driveReference = new Vector3f();
+    private final List<Impulse> impulses = new ArrayList<>();
+    private Vec3 slideVelocity = Vec3.ZERO;
     public boolean lockZRot;
     private boolean suspensionGrounded;
+    private Vec3 supportNormal = Vec3.ZERO;
+    private Vec3 frameVelocity = Vec3.ZERO;
     private float suspensionPitchVelocity;
     private float suspensionRollVelocity;
+    private float wheelYawVelocity;
     private float impactYawVelocity;
     private float impactSlip;
     private float submergedRatio;
     public int stuckTick;
 
-    public record BodyContacts(List<VehicleCubeOBB.CubePoint> touchPoints, Map<VehicleCubeOBB.CubePoint, Double> supports, Map<VehicleCubeOBB.CubePoint, AbstractVehicle> vehicles) {}
+    private record Impulse(Vec3 linear, Vec3 angular, double remaining) {}
+    public record BodyContacts(List<VehicleCubeOBB.CubePoint> touchPoints, Map<VehicleCubeOBB.CubePoint, Double> supports, Map<VehicleCubeOBB.CubePoint, VehicleHit> vehicles) {}
     public record VehicleBox(AbstractVehicle vehicle, OBB box) {}
-    public record VehicleHit(AbstractVehicle vehicle, Vec3 position) {}
+    public record VehicleHit(AbstractVehicle vehicle, Vec3 position, Vec3 normal) {}
     public record SuspensionImpactContact(double pitchArm, double rollArm, double inverseEffectiveMass) {}
     public record ImpactAxis(Vec3 angularResponse, double inverseEffectiveMass, double speed) {}
     public record WallContact(Vec3 point, VehicleCubeOBB.CubeFace face, double depth) {}
@@ -107,44 +113,85 @@ public class PhysicsEngine {
             suspension.simulate();
             suspensionGrounded |= suspension.isGrounded();
         }
+        supportNormal = Vec3.ZERO;
+        AbstractVehicle carrier = findCarrier(contacts, suspensions, axes);
+        if (vehicle.isPassenger() || carrier != null && VehicleSupport.isSupportedBy(carrier, vehicle)) {
+            carrier = null;
+        }
+        Vec3 contactVelocity = VehicleSupport.contactVelocity(vehicle, carrier);
+        boolean sameSupport = carrier != null && VehicleSupport.isSupportedBy(vehicle, carrier);
+        // 先将世界速度换算为接触面的相对速度，再求碰撞和摩擦，避免共同速度产生阻力。
+        if (frameVelocity != Vec3.ZERO || contactVelocity != Vec3.ZERO) {
+            Vec3 change = frameVelocity.subtract(contactVelocity);
+            Vector3f delta = change.toVector3f();
+            velocity.add(delta);
+            driveReference.add(delta);
+            if (sameSupport && hasSuspension) {
+                slideVelocity = slideVelocity.add(change.x, 0, change.z);
+            }
+        }
         if (vehicle.collision) {
             motionByImpact(velocity, contacts.touchPoints, axes, walls);
         }
-        decelerationByFriction(velocity, contacts.touchPoints);
+        if (slideVelocity != Vec3.ZERO) {
+            slideVelocity = hasSuspension ? getSlideVelocity(new Vec3(velocity)) : Vec3.ZERO;
+        }
+        double grip = decelerationByFriction(velocity, contacts.touchPoints);
         double buoyancy = motionByBuoyancy(velocity, axes);
         Vector3f acceleration = new Vector3f(velocity).sub(driveReference);
         if (hasSuspension) {
-            motionBySuspension(velocity, acceleration, suspensions, contacts.supports);
+            motionBySuspension(velocity, acceleration, suspensions, contacts.supports, grip);
         } else {
+            applyImpulses(velocity, null);
             Vec3 force = appliedForce.scale(1.0 / PhysicsHelper.TICKS_PER_SECOND_SQUARED).add(0, buoyancy, 0);
             rigid.solve(contacts.touchPoints, axes, velocity, acceleration, force.toVector3f());
         }
         rightInLiquid();
         rotateByImpact(hasSuspension);
+        // 换支撑时不再随原支撑体移动。水平位移已在原参考系积分，悬挂的竖直位移则在新参考系积分。
+        if (!sameSupport || !vehicle.onGround()) {
+            Vec3 offset = hasSuspension ? new Vec3(frameVelocity.x, contactVelocity.y, frameVelocity.z) : frameVelocity;
+            if (offset.lengthSqr() > SPEED_EPSILON * SPEED_EPSILON) {
+                applyPositionCorrection(offset);
+            }
+        }
+        if (!vehicle.onGround()) {
+            velocity.add(contactVelocity.toVector3f());
+            carrier = null;
+            contactVelocity = Vec3.ZERO;
+        }
+        frameVelocity = contactVelocity;
         commitVelocity(new Vec3(velocity));
-        VehicleSupport.setCarrier(vehicle, vehicle.onGround() ? findCarrier(contacts, suspensions, axes) : null);
+        VehicleSupport.setCarrier(vehicle, carrier);
     }
 
     private AbstractVehicle findCarrier(BodyContacts contacts, List<SuspensionUnit<?>> suspensions, Vector3f[] axes) {
-        Map<AbstractVehicle, Integer> counts = new LinkedHashMap<>();
+        if (!suspensionGrounded && contacts.vehicles.isEmpty()) {
+            return null;
+        }
+        Map<AbstractVehicle, List<Vec3>> normals = new LinkedHashMap<>();
         int total = 0;
         if (suspensionGrounded) {
             for (SuspensionUnit<?> suspension : suspensions) {
                 if (suspension.isGrounded()) {
-                    counts.merge(suspension.getSupportVehicle(), 1, Integer::sum);
+                    VehicleHit hit = suspension.getSupportHit();
+                    if (hit != null) normals.computeIfAbsent(hit.vehicle, k -> new ArrayList<>()).add(hit.normal);
                     total++;
                 }
             }
         } else if (!contacts.vehicles.isEmpty()) {
             for (VehicleCubeOBB.CubePoint point : contacts.touchPoints) {
                 if (CollisionQuery.bodySupportAlignment(point, axes) > 0) {
-                    counts.merge(contacts.vehicles.get(point), 1, Integer::sum);
+                    VehicleHit hit = contacts.vehicles.get(point);
+                    if (hit != null) normals.computeIfAbsent(hit.vehicle, k -> new ArrayList<>()).add(hit.normal);
                     total++;
                 }
             }
         }
-        for (var entry : counts.entrySet()) {
-            if (entry.getValue() * 2 > total) {
+        for (var entry : normals.entrySet()) {
+            if (entry.getValue().size() * 2 > total) {
+                // 只合并同一支撑体的接触法线，其他接触仍参与支撑占比判断。
+                supportNormal = entry.getValue().stream().reduce(Vec3.ZERO, Vec3::add).normalize();
                 return entry.getKey();
             }
         }
@@ -161,7 +208,7 @@ public class PhysicsEngine {
         boolean hasSuspension = vehicle.hasSuspension();
         WallContact stuckContact = null;
         Vec3 stuckNormal = Vec3.ZERO;
-        double initialSpeed = motion.length();
+        Vec3 initialVelocity = new Vec3(motion);
         // 把法线相同的采样点合并，在平均位置施加一次冲量，避免重复计算同一次撞击
         for (var entry : walls.entrySet()) {
             // 撞地只修正穿透和下落速度，不参与撞墙冲量和破墙判定
@@ -222,10 +269,10 @@ public class PhysicsEngine {
                 stuckTick -= 2;
             }
             // 碰撞造成的姿态变化已经算过，调整上帧速度的参考值，避免悬挂再把撞墙当成刹车
-            driveReference.add(velocity.subtract(vehicle.getDeltaMovement()).toVector3f());
+            driveReference.add(velocity.subtract(initialVelocity).toVector3f());
         }
         motion.set((float) velocity.x, (float) velocity.y, (float) velocity.z);
-        double velocityDiff = initialSpeed - velocity.length();
+        double velocityDiff = initialVelocity.length() - velocity.length();
         if (velocityDiff > 0.5) {
             DamageSystem.impactHurt(velocityDiff, vehicle);
         }
@@ -275,16 +322,17 @@ public class PhysicsEngine {
 
     private void rotateByImpact(boolean hasSuspension) {
         impactSlip = Math.max(0, impactSlip - 0.06f);
-        // 有悬挂时，弹簧已经算过车头起伏和左右倾斜，这里只追加偏航
-        float pitch = hasSuspension ? 0 : Mth.clamp(suspensionPitchVelocity, -0.08f, 0.08f);
-        float roll = hasSuspension || lockZRot ? 0 : Mth.clamp(suspensionRollVelocity, -0.08f, 0.08f);
         float yaw = Mth.clamp(impactYawVelocity, -maxRotV, maxRotV);
         float damping = vehicle.onGround() ? angularDampingGround : angularDampingAir;
         impactYawVelocity = Math.abs(yaw) < 0.0001f ? 0 : yaw * damping;
-        if (!hasSuspension) {
-            suspensionPitchVelocity = Math.abs(pitch) < 0.0001f ? 0 : pitch * damping;
-            suspensionRollVelocity = Math.abs(roll) < 0.0001f ? 0 : roll * damping;
+        // 有悬挂时三个轴都已按子步积分
+        if (hasSuspension) {
+            return;
         }
+        float pitch = Mth.clamp(suspensionPitchVelocity, -0.08f, 0.08f);
+        float roll = lockZRot ? 0 : Mth.clamp(suspensionRollVelocity, -0.08f, 0.08f);
+        suspensionPitchVelocity = Math.abs(pitch) < 0.0001f ? 0 : pitch * damping;
+        suspensionRollVelocity = Math.abs(roll) < 0.0001f ? 0 : roll * damping;
         if (pitch == 0 && yaw == 0 && roll == 0) {
             return;
         }
@@ -296,7 +344,7 @@ public class PhysicsEngine {
     }
 
     private void motionBySuspension(Vector3f velocity, Vector3f acceleration, List<SuspensionUnit<?>> suspensions,
-                                    Map<VehicleCubeOBB.CubePoint, Double> bodySupports) {
+                                    Map<VehicleCubeOBB.CubePoint, Double> bodySupports, double grip) {
         float mass = physicsInfo.mass;
         rigid.stop();
         VehicleCubeOBB cube = physicsCube();
@@ -310,7 +358,8 @@ public class PhysicsEngine {
         Vec3 inertia = inverseInertia();
         double inversePitchInertia = inertia.x;
         double inverseRollInertia = inertia.z;
-        SuspensionSolver solver = new SuspensionSolver(inverseMass, inversePitchInertia, inverseRollInertia);
+        SuspensionSolver solver = new SuspensionSolver(inverseMass, inertia);
+        solver.friction = grip;
         double supportHeight = 0;
         double supportWeight = 0;
         double rollStiffness = 0;
@@ -328,8 +377,8 @@ public class PhysicsEngine {
                 double rollArm = arm.x * travelPerVertical;
                 double stiffness = PhysicsHelper.forcePerTick(suspension.getData().getSpringStiffness()) * point.weight();
                 double damping = PhysicsHelper.dampingPerTick(suspension.getData().getDamping()) * point.weight();
-                solver.addSpring(travelPerVertical, pitchArm, rollArm, point.compression(), point.minCompression(),
-                        point.maxCompression(), stiffness, damping);
+                solver.addSpring(travelPerVertical, pitchArm, rollArm, arm.y, point.compression(),
+                        point.minCompression(), point.maxCompression(), stiffness, damping);
                 rollStiffness += stiffness * rollArm * rollArm;
                 pitchStiffness += stiffness * pitchArm * pitchArm;
                 supportHeight += (support.y - centerWorld.y) * point.weight();
@@ -359,18 +408,36 @@ public class PhysicsEngine {
             rollAcceleration = driveRollTorque * inverseRollInertia;
         }
         solver.velocity.y = velocity.y;
+        solver.velocity.yaw = impactYawVelocity;
         for (var entry : bodySupports.entrySet()) {
             Vec3 point = new Vec3(entry.getKey().cachedWorldPos());
             Vector3f arm = inverseYaw.transform(point.subtract(centerWorld).toVector3f());
             double gap = point.y - entry.getValue();
-            solver.addBody(-arm.z, arm.x, gap);
+            solver.addBody(-arm.z, arm.x, arm.y, gap);
         }
+        // 只把外力引起的滑移交给接地点，避免重复计算驾驶力矩
+        if (slideVelocity != Vec3.ZERO) {
+            Vector3f slide = inverseYaw.transform(slideVelocity.toVector3f());
+            solver.velocity.x = slide.x;
+            solver.velocity.z = slide.z;
+            velocity.sub(slideVelocity.toVector3f());
+        }
+        applyImpulses(velocity, solver);
         solver.solve(G, pitchAcceleration, rollAcceleration, BODY_CONTACT_SLOP);
+        if (solver.velocity.x != 0 || solver.velocity.z != 0) {
+            slideVelocity = new Vec3(yaw.transform(new Vector3f((float) solver.velocity.x, 0, (float) solver.velocity.z)));
+            velocity.add(slideVelocity.toVector3f());
+            impactSlip = Math.max(impactSlip, Math.min(1, (float) Math.abs(solver.velocity.x) * 4));
+        } else {
+            slideVelocity = Vec3.ZERO;
+        }
+        impactYawVelocity = (float) solver.velocity.yaw;
         velocity.y = (float) (collisions.climbBlocked ? Math.min(solver.velocity.y, 0) : solver.velocity.y);
         suspensionPitchVelocity = (float) solver.velocity.pitch;
         suspensionRollVelocity = (float) solver.velocity.roll;
+        float yawStep = Mth.clamp((float) solver.displacement.yaw, -maxRotV, maxRotV);
         Quaternionf step = new Quaternionf(yaw)
-                .mul(new Quaternionf().rotationXYZ((float) solver.displacement.pitch, 0, (float) solver.displacement.roll))
+                .mul(new Quaternionf().rotationYXZ(yawStep, (float) solver.displacement.pitch, (float) solver.displacement.roll))
                 .mul(inverseYaw);
         Quaternionf rotation = step.mul(bodyRotation);
         setRotation(rotation);
@@ -392,16 +459,25 @@ public class PhysicsEngine {
     /**
      * 摩擦力影响
      */
-    private void decelerationByFriction(Vector3f motion, List<VehicleCubeOBB.CubePoint> touchPoints) {
-        Vec3 velocity = new Vec3(motion);
-        if (!touchPoints.isEmpty() || suspensionGrounded) {
-            // 车轮接地时只减水平速度，让悬挂自行处理竖直回弹
-            Vec3 frictionVelocity = suspensionGrounded ? new Vec3(velocity.x, 0, velocity.z) : velocity;
-            Vec3 slowed = frictionVelocity.normalize()
-                    .scale(Math.max(0, frictionVelocity.length() - PhysicsHelper.accelerationPerTick(physicsInfo.friction, physicsInfo.mass)));
-            velocity = suspensionGrounded ? new Vec3(slowed.x, velocity.y, slowed.z) : slowed;
+    private double decelerationByFriction(Vector3f motion, List<VehicleCubeOBB.CubePoint> touchPoints) {
+        double deceleration = PhysicsHelper.accelerationPerTick(physicsInfo.friction, physicsInfo.mass);
+        double grip = deceleration * SLIDE_FRICTION_SCALE;
+        if (touchPoints.isEmpty() && !suspensionGrounded) {
+            return grip / G;
         }
-        motion.set((float) velocity.x, (float) velocity.y, (float) velocity.z);
+        // 车轮接地时只减水平速度，让悬挂自行处理竖直回弹
+        Vec3 velocity = new Vec3(motion);
+        Vec3 sliding = velocity.subtract(slideVelocity);
+        if (suspensionGrounded) {
+            sliding = new Vec3(sliding.x, 0, sliding.z);
+        }
+        double speed = sliding.length();
+        // 行驶中按速度占比分配附着，给持续侧滑保留摩擦力
+        double totalSpeed = speed + slideVelocity.length();
+        double drag = totalSpeed > 0 ? speed * Math.min(1, deceleration / totalSpeed) : 0;
+        Vec3 slowed = sliding.normalize().scale(speed - drag).add(slideVelocity);
+        motion.set((float) slowed.x, suspensionGrounded ? motion.y : (float) slowed.y, (float) slowed.z);
+        return Math.max(0, grip - drag) / G;
     }
 
     /**
@@ -465,6 +541,9 @@ public class PhysicsEngine {
         submergedRatio = (float) (displacedVolume / physicsCubeVolume);
         double damping = Mth.clamp(1 - physicsInfo.liquidDamping * submergedRatio, 0, 1);
         velocity = velocity.scale(damping);
+        if (slideVelocity != Vec3.ZERO && damping < 1) {
+            slideVelocity = slideVelocity.scale(damping);
+        }
         if (buoyancyForce > 0) {
             velocity = new Vec3(velocity.x, velocity.y * 0.5, velocity.z);
         }
@@ -491,25 +570,6 @@ public class PhysicsEngine {
             vehicle.setZRot(rightInLiquid(vehicle.getZRot(), liquidInfluence));
         }
         vehicle.setPos(vehicle.position().add(center.subtract(getCenterOfMass())));
-    }
-
-    /**
-     * 后坐力影响
-     */
-    public void recoil(WeaponUnit weaponUnit, float recoil) {
-        Vec3 fireDirection = weaponUnit.worldVec();
-        if (vehicle.hasSuspension()) {
-            Vector3f localFireDirection = new Quaternionf()
-                    .rotateY(Math.toRadians(vehicle.getYRot()))
-                    .transform(fireDirection.normalize().toVector3f());
-            float impulse = 0.01f * recoil;
-            suspensionPitchVelocity -= localFireDirection.z * impulse;
-            if (!lockZRot) {
-                suspensionRollVelocity += localFireDirection.x * impulse;
-            }
-        } else {
-            rigid.recoil(weaponUnit.worldPivotPosition(), fireDirection, recoil);
-        }
     }
 
     /**
@@ -547,6 +607,39 @@ public class PhysicsEngine {
         suspensionRollVelocity -= (float) (contact.rollArm * contact.inverseRollInertia * impulse);
         follower.suspensionPitchVelocity += (float) (otherContact.pitchArm * otherContact.inversePitchInertia * impulse);
         follower.suspensionRollVelocity += (float) (otherContact.rollArm * otherContact.inverseRollInertia * impulse);
+    }
+
+    /** 支撑约束负责法向响应，单向距离约束只消除切平面内的分离运动。 */
+    public void limitDistanceOnSupport(Vec3 separation, double maxDistance) {
+        if (supportNormal.lengthSqr() == 0) {
+            return;
+        }
+        double height = separation.dot(supportNormal);
+        Vec3 tangent = separation.subtract(supportNormal.scale(height));
+        double distance = tangent.length();
+        if (distance <= SPEED_EPSILON) {
+            return;
+        }
+
+        double limit = Math.sqrt(Math.max(0, maxDistance * maxDistance - height * height));
+        Vec3 axis = tangent.scale(1 / distance);
+        Vec3 velocity = vehicle.getDeltaMovement();
+        // 速度以每刻位移计，剩余自由行程内允许继续分离。
+        double excessSpeed = velocity.dot(axis) - Math.max(0, limit - distance);
+        if (excessSpeed > SPEED_EPSILON) {
+            setVelocity(velocity.subtract(axis.scale(excessSpeed)));
+        }
+
+        // 当多个约束无法同时满足时，只消除本刻新增的超长量，避免静止时产生位移。
+        if (distance <= limit) {
+            return;
+        }
+        Vec3 movement = vehicle.position().subtract(vehicle.position(0));
+        Vec3 tangentMove = movement.subtract(supportNormal.scale(movement.dot(supportNormal)));
+        double excess = distance - Math.max(limit, tangent.subtract(tangentMove).length());
+        if (excess > SPEED_EPSILON) {
+            applyPositionCorrection(axis.scale(-excess));
+        }
     }
 
     /**
@@ -705,8 +798,17 @@ public class PhysicsEngine {
     }
 
     public void applyPairImpulse(PhysicsEngine other, Vec3 point, Vec3 otherPoint, Vec3 impulse) {
-        applyImpulse(point, impulse);
-        other.applyImpulse(otherPoint, impulse.scale(-1));
+        applyContactImpulse(point, impulse);
+        other.applyContactImpulse(otherPoint, impulse.scale(-1));
+    }
+
+    private void applyContactImpulse(Vec3 point, Vec3 impulse) {
+        if (impulse.lengthSqr() == 0 || !Double.isFinite(impulse.lengthSqr())) {
+            return;
+        }
+        Vector3f velocity = vehicle.getDeltaMovement().toVector3f();
+        applyImpact(velocity, impulse, impactArm(point, impulse).multiply(inverseInertia()));
+        setVelocity(new Vec3(velocity));
     }
 
     /** 世界坐标下，作用点沿单位方向的速度和冲量响应 */
@@ -722,7 +824,7 @@ public class PhysicsEngine {
 
     private double pointSpeed(Vector3f velocity, Vec3 direction, Vec3 arm) {
         return velocity.dot(direction.toVector3f()) + arm.x * suspensionPitchVelocity
-                + arm.y * impactYawVelocity + arm.z * suspensionRollVelocity;
+                + arm.y * getYawVelocity() + arm.z * suspensionRollVelocity;
     }
 
     private Vec3 impactArm(Vec3 point, Vec3 direction) {
@@ -736,27 +838,73 @@ public class PhysicsEngine {
         return point.subtract(center).cross(direction).yRot((float) Math.toRadians(vehicle.getYRot()));
     }
 
-    /** 在世界坐标点施加冲量，单位为质量 × 格/刻 */
+    /** 在世界坐标点施加冲量，单位为千克·格/刻 */
     public void applyImpulse(Vec3 point, Vec3 impulse) {
-        double magnitude = impulse.length();
-        if (!(magnitude > 0) || !Double.isFinite(magnitude)) {
+        applyImpulse(point, impulse, 0);
+    }
+
+    /** 总冲量在指定刻数内均匀施加，持续时间为零时立即生效 */
+    public void applyImpulse(Vec3 point, Vec3 impulse, double duration) {
+        if (!(physicsInfo.mass > 0) || !Float.isFinite(physicsInfo.mass) || !Double.isFinite(duration)
+                || duration < 0 || impulse.lengthSqr() == 0 || !Double.isFinite(impulse.lengthSqr())) {
             return;
         }
-        Vec3 direction = impulse.scale(1 / magnitude);
+        // 施力时确定绕重心的角冲量，避免载具移动后力臂发生变化
+        Vec3 angular = point.subtract(getCenterOfMass()).cross(impulse);
+        if (!Double.isFinite(angular.lengthSqr())) {
+            return;
+        }
+        if (duration > 0) {
+            impulses.add(new Impulse(impulse, angular, duration));
+            return;
+        }
         Vector3f velocity = vehicle.getDeltaMovement().toVector3f();
-        Vec3 response = impactArm(point, direction).multiply(inverseInertia());
-        applyImpact(velocity, direction, response, magnitude);
+        if (vehicle.hasSuspension()) {
+            slideVelocity = slideVelocity.add(impulse.x / physicsInfo.mass, 0, impulse.z / physicsInfo.mass);
+        }
+        Vec3 localAngular = angular.yRot((float) Math.toRadians(vehicle.getYRot()));
+        applyImpact(velocity, impulse, localAngular.multiply(inverseInertia()));
         setVelocity(new Vec3(velocity));
     }
 
+    private void applyImpulses(Vector3f velocity, SuspensionSolver solver) {
+        if (impulses.isEmpty()) {
+            return;
+        }
+        float yaw = (float) Math.toRadians(vehicle.getYRot());
+        for (int i = impulses.size() - 1; i >= 0; i--) {
+            Impulse impulse = impulses.get(i);
+            double duration = Math.min(1, impulse.remaining);
+            double fraction = duration / impulse.remaining;
+            Vec3 linear = impulse.linear.scale(fraction);
+            Vec3 angular = impulse.angular.scale(fraction);
+            if (solver != null) {
+                solver.addImpulse(linear.yRot(yaw), angular.yRot(yaw), duration);
+            } else {
+                applyImpact(velocity, linear, angular.yRot(yaw).multiply(inverseInertia()));
+            }
+            if (impulse.remaining <= 1) {
+                impulses.remove(i);
+            } else {
+                impulses.set(i, new Impulse(impulse.linear.subtract(linear), impulse.angular.subtract(angular),
+                        impulse.remaining - 1));
+            }
+        }
+        vehicle.hasImpulse = true;
+    }
+
     private void applyImpact(Vector3f velocity, Vec3 direction, Vec3 angularResponse, double impulse) {
-        double change = impulse / physicsInfo.mass;
-        velocity.add(direction.scale(change).toVector3f());
-        suspensionPitchVelocity += (float) (angularResponse.x * impulse);
-        impactYawVelocity += (float) (angularResponse.y * impulse);
-        suspensionRollVelocity += (float) (angularResponse.z * impulse);
+        applyImpact(velocity, direction.scale(impulse), angularResponse.scale(impulse));
+    }
+
+    private void applyImpact(Vector3f velocity, Vec3 impulse, Vec3 angularChange) {
+        Vec3 change = impulse.scale(1.0 / physicsInfo.mass);
+        velocity.add(change.toVector3f());
+        suspensionPitchVelocity += (float) angularChange.x;
+        impactYawVelocity += (float) angularChange.y;
+        suspensionRollVelocity += (float) angularChange.z;
         // 横向速度变化越大，轮胎越难立即把行驶方向拉回车头朝向
-        double lateral = direction.yRot((float) Math.toRadians(vehicle.getYRot())).x * change;
+        double lateral = change.yRot((float) Math.toRadians(vehicle.getYRot())).x;
         impactSlip = Math.min(1, impactSlip + (float) Math.abs(lateral) * 4);
     }
 
@@ -880,8 +1028,28 @@ public class PhysicsEngine {
         return vehicle.getMainCubeOBB();
     }
 
+    /** 保留车速中尚未被地面或碰撞抵消的滑移 */
+    public Vec3 getSlideVelocity(Vec3 velocity) {
+        double speedSqr = slideVelocity.lengthSqr();
+        if (speedSqr < SPEED_EPSILON * SPEED_EPSILON) {
+            return Vec3.ZERO;
+        }
+        double ratio = velocity.dot(slideVelocity) / speedSqr;
+        return ratio <= 0 ? Vec3.ZERO : slideVelocity.scale(Math.min(1, ratio));
+    }
+
     public float getImpactSlip() {
         return impactSlip;
+    }
+
+    public float getYawVelocity() {
+        return wheelYawVelocity + impactYawVelocity;
+    }
+
+    public void setWheelYawVelocity(float velocity) {
+        // 轮胎已积分此前的偏航，本刻只追加新碰撞的转动
+        wheelYawVelocity = velocity;
+        impactYawVelocity = 0;
     }
 
     /**

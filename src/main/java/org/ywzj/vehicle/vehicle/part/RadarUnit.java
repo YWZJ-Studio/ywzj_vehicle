@@ -287,8 +287,12 @@ public class RadarUnit extends RotatableUnit<RadarUnitData> {
 
         @Override
         public boolean equals(Object o) {
-            if (this == o) return true;
-            if (o == null || getClass() != o.getClass()) return false;
+            if (this == o) {
+                return true;
+            }
+            if (o == null || getClass() != o.getClass()) {
+                return false;
+            }
             DetectedObject that = (DetectedObject) o;
             return Objects.equals(entity, that.entity);
         }

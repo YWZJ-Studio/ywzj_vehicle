@@ -26,7 +26,9 @@ public class VehicleAerialBomb extends AbstractVehicleWeapon<VehicleAerialBombWe
         var vehicle = getVehicle();
         var data = this.getData();
         WeaponUnit weaponUnit = getWeaponUnit().getRootParentWeaponUnit();
-        for (AimContext aimContext : aimContexts) {
+        boolean fired = false;
+        for (int i = 0; i < aimContexts.size(); i++) {
+            AimContext aimContext = aimContexts.get(i);
             AerialBombEntity entity = new AerialBombEntity(AllEntities.AERIAL_BOMB.get(), vehicle.level(), data.getWeaponId());
             entity.mass = data.getMass();
             entity.life = data.getLife();
@@ -47,9 +49,9 @@ public class VehicleAerialBomb extends AbstractVehicleWeapon<VehicleAerialBombWe
                 }
             }
             entity.shoot(vehicle, this.getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y, data.getInaccuracy(), this.getWeaponUnit().getOwner());
-            vehicle.level().addFreshEntity(entity);
+            fired |= launch(entity, aimContext, i);
         }
-        return true;
+        return fired;
     }
 
 }

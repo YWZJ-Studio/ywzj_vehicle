@@ -16,7 +16,6 @@ import org.ywzj.vehicle.vehicle.structure.VehicleCubeOBB;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Optional;
 
 import static org.ywzj.vehicle.vehicle.physics.PhysicsEngine.*;
 
@@ -196,32 +195,6 @@ public final class RigidSupport {
         rotV *= retention;
         if (rotV < 0.001f) {
             rotV = 0;
-        }
-    }
-
-    public void recoil(Vec3 pivot, Vec3 fireDirection, float recoil) {
-        OBB obb = vehicle.getMainCubeOBB().obb();
-        Vector3f[] axes = obb.getAxes();
-        Vector3f forceStartLocal = obb.worldToLocal(pivot.add(fireDirection.scale(5)).toVector3f(), axes);
-        Vector3f forcePointLocal = obb.worldToLocal(pivot.toVector3f(), axes);
-        // 从射击方向的前方指回炮口，得到车体坐标系下的后坐力方向
-        Vector3f force = new Vector3f(forcePointLocal).sub(forceStartLocal);
-        setPlane(force);
-        Optional<Vector3f> forceEdge = obb.clip(new Vector3f(obb.center()).add(fireDirection.normalize().scale(16).toVector3f().negate()), obb.center());
-        if (forceEdge.isPresent()) {
-            Vector3f forceEdgeLocal = obb.worldToLocal(forceEdge.get(), axes);
-            Vec3 axis = new Vec3(-force.z, 0, force.x).add(forceEdgeLocal.x, 0, forceEdgeLocal.z);
-            localRotAxisStart = axis.normalize().scale(5).toVector3f();
-            localRotAxisEnd = axis.normalize().scale(-5).toVector3f();
-            checkDirection(forcePointLocal);
-            rotV = 0.05f * recoil;
-            Vec3 lastPosition = vehicle.position();
-            rot(axes);
-            vehicle.setPos(lastPosition);
-            // 只保留后坐力沿车身前后方向的分量
-            force = force.normalize();
-            double motion = force.dot(new Vector3f(0, 0, 1)) * 0.03 * recoil;
-            vehicle.setDeltaMovement(vehicle.getDeltaMovement().add(new Vec3(axes[2]).scale(motion)));
         }
     }
 

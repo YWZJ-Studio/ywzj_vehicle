@@ -64,7 +64,7 @@ public class DumpTruckRenderer extends EntityRenderer<DumpTruck> {
 
             // 轮子转向幅度
             float vt = Mth.lerp(pPartialTick, vehicle.turnAngleO, vehicle.turnAngle);
-            float turnRotation = vt * 16;
+            float turnRotation = vehicle.getSteeringAngle(vt);
 
             // 车斗
             float bedXRot = 0;
@@ -76,7 +76,7 @@ public class DumpTruckRenderer extends EntityRenderer<DumpTruck> {
             // 应用程序动画
             wheel1.rotation.mul(Axis.YN.rotationDegrees(turnRotation));
             wheel2.rotation.mul(Axis.YN.rotationDegrees(turnRotation));
-            control.rotation.mul(Axis.YN.rotationDegrees(turnRotation * 15));
+            control.rotation.mul(Axis.YN.rotationDegrees(vehicle.getSteeringInput(vt) * 480));
             bed.rotation.mul(Axis.XN.rotationDegrees(bedXRot));
             bedDoor.rotation.mul(Axis.XN.rotationDegrees(-bedXRot * 2));
             lift.rotation.mul(Axis.XN.rotationDegrees(-70 + 65 * (-bedXRot / 45)));

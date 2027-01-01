@@ -22,7 +22,9 @@ void main() {
     vec3 normal = cross(dFdx(p), dFdy(p));
     float distanceSq = dot(delta, delta);
     float t = distanceSq / (emitter.w * emitter.w);
-    if (depth >= 1.0 || t >= 1.0) discard;
+    if (depth >= 1.0 || t >= 1.0) {
+        discard;
+    }
 
     // 跳过背向光源的表面，避免墙背面被照亮
     float facing = (sourceRadius * length(normal) - dot(normal, delta)) * inversesqrt(max(dot(normal, normal) * distanceSq, 1e-18));

@@ -461,13 +461,17 @@ public record OBB(Vector3f center, Vector3f extents, Quaternionf rotation) {
         }
 
         for (Vector3f axis : testAxes) {
-            if (axis.lengthSquared() < 1e-6f) continue; // 忽略平行产生的零向量
+            if (axis.lengthSquared() < 1e-6f) {
+                continue; // 忽略平行产生的零向量
+            }
             axis.normalize();
 
             // 计算投影范围
             float overlap = getOverlap(axis, aabbCenter, aabbExtents, this.center(), this.extents(), axesOBB);
 
-            if (overlap <= 0) return new Vector3f(0); // 发现分离轴，说明不碰撞
+            if (overlap <= 0) {
+                return new Vector3f(0); // 发现分离轴，说明不碰撞
+            }
 
             if (overlap < minOverlap) {
                 minOverlap = overlap;

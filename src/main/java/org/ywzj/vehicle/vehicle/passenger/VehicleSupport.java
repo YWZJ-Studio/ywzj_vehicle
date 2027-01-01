@@ -47,6 +47,10 @@ public final class VehicleSupport {
 
     private VehicleSupport(AbstractVehicle vehicle, Vec3 position, float partialTick) {
         this.vehicle = vehicle;
+        resetFrame(position, partialTick);
+    }
+
+    private void resetFrame(Vec3 position, float partialTick) {
         rotation = vehicle.rotYXZ(partialTick);
         yaw = vehicle.getViewYRot(partialTick);
         world = position;
@@ -208,19 +212,41 @@ public final class VehicleSupport {
         return carried.level().isClientSide() && CLIENT_VEHICLES.containsKey(carried);
     }
 
+    public static Vec3 contactVelocity(AbstractVehicle carried, AbstractVehicle carrier) {
+        if (carrier == null) {
+            return Vec3.ZERO;
+        }
+        VehicleSupport support = SERVER_VEHICLES.get(carried);
+        return support != null && support.vehicle == carrier ? support.supportVelocity : carrier.getDeltaMovement();
+    }
+
     public static void setCarrier(AbstractVehicle carried, AbstractVehicle carrier) {
         if (carrier == null || carried.isPassenger() || isSupportedBy(carrier, carried)) {
             if (SERVER_VEHICLES.remove(carried) != null) {
                 sendDetach(carried);
             }
         } else if (!isSupportedBy(carried, carrier)) {
-            SERVER_VEHICLES.put(carried, new VehicleSupport(carrier, carried.position().add(carried.centerOffset), 1));
+            VehicleSupport support = new VehicleSupport(carrier, carried.position().add(carried.centerOffset), 1);
+            support.supportVelocity = carrier.getDeltaMovement();
+            SERVER_VEHICLES.put(carried, support);
         }
     }
 
     public static PhysicsEngine.VehicleBox carrierBox(AbstractVehicle carried) {
         VehicleSupport support = SERVER_VEHICLES.get(carried);
         return support != null && support.canCarry(carried) ? support.carrierBox : null;
+    }
+
+    /** 将支撑体上的点还原到本次接触求解的参考系，剔除尚未同步的共同平移和旋转。 */
+    public static Vec3 carrierPointInSupportFrame(AbstractVehicle carried, Vec3 point) {
+        VehicleSupport support = SERVER_VEHICLES.get(carried);
+        if (support == null) {
+            return point;
+        }
+        AbstractVehicle carrier = support.vehicle;
+        Vec3 offset = point.subtract(carrier.position().add(carrier.centerOffset));
+        Vec3 localPoint = carrier.relativeRotDirection(offset, true);
+        return support.world.add(new Vec3(support.rotation.transform(localPoint.subtract(support.local).toVector3f())));
     }
 
     private boolean canCarry(AbstractVehicle carried) {
@@ -245,8 +271,15 @@ public final class VehicleSupport {
 
     private void followVehicle(AbstractVehicle carried) {
         Vec3 center = carried.position().add(carried.centerOffset);
-        local = local.add(toLocal(center.subtract(world)));
-        updateWorldPosition();
+        // 首次接触前已按世界速度移动。两端更新完再建立相对坐标，避免重复积分。
+        if (ticks == 0) {
+            resetFrame(center, 1);
+        } else {
+            local = local.add(toLocal(center.subtract(world)));
+            updateWorldPosition();
+            // 同一局部位置在两次姿态下的位移包含转动分量，不包含相对运动。
+            supportVelocity = world.subtract(center);
+        }
         float turn = updateYaw();
         if (turn != 0) {
             carried.setYRot(carried.getYRot() + turn);

@@ -107,7 +107,7 @@ public final class CollisionQuery {
                 ? collectBodySupports(axes, states) : new LinkedHashMap<>();
         Set<VehicleCubeOBB.CubePoint> collected = new HashSet<>(touchPoints);
         // 载具支撑
-        Map<VehicleCubeOBB.CubePoint, AbstractVehicle> vehicles = new LinkedHashMap<>();
+        Map<VehicleCubeOBB.CubePoint, VehicleHit> vehicles = new LinkedHashMap<>();
         List<VehicleBox> vehicleBoxes = getVehicleCollisionBoxes(OBB.toAABB(List.of(vehicle.getMainCubeOBB().obb()))
                 .inflate(BODY_CONTACT_RECOVERY));
         if (!vehicleBoxes.isEmpty()) {
@@ -128,7 +128,7 @@ public final class CollisionQuery {
                 collected.add(point);
                 vehicleContactPoints.add(point);
                 if (support.isPresent()) {
-                    vehicles.put(point, support.get().vehicle());
+                    vehicles.put(point, support.get());
                     if (withBodySupports) {
                         supports.put(point, support.get().position().y);
                     }
@@ -387,9 +387,11 @@ public final class CollisionQuery {
         if (carrier != null) {
             boxes.add(carrier);
         }
+        // 同一支撑接触只在被支撑体一侧求解，避免反向重复施加位置修正。
         for (AbstractVehicle other : vehicle.level().getEntitiesOfClass(AbstractVehicle.class, bounds,
                 other -> other != vehicle && other.collision && !other.noPhysics
                         && (carrier == null || other != carrier.vehicle())
+                        && !VehicleSupport.isSupportedBy(other, vehicle)
                         && !vehicle.isPassengerOfSameVehicle(other))) {
             other.getMainCubeOBB().refresh(other);
             boxes.add(new VehicleBox(other, other.getMainCubeOBB().obb()));
@@ -430,7 +432,7 @@ public final class CollisionQuery {
                 continue;
             }
             if (nearest == null || start.distanceToSqr(position) < start.distanceToSqr(nearest.position())) {
-                nearest = new VehicleHit(candidate.vehicle(), position);
+                nearest = new VehicleHit(candidate.vehicle(), position, normal);
             }
         }
         return Optional.ofNullable(nearest);

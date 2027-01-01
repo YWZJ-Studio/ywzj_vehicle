@@ -6,8 +6,17 @@
         "backward_force": 42000,
         "max_speed_forward": 0.83333336,
         "max_speed_backward": 0.41666668,
-        "turn_step": 0.3,
-        "max_turn": 3
+        "turn_step": 0.375,
+        "max_turn": 3,
+        "handling": {
+            "front_peak": 14,
+            "rear_peak": 11,
+            "rear_drive_share": 1,
+            "high_speed_steer": 0.6,
+            "handbrake_grip": 0.15,
+            "recovery": 0.7,
+            "corner_drive_limit": 0.9
+        }
     },
     "physics_info": {
         "mass": 2100,

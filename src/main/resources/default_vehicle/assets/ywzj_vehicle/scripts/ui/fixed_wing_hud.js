@@ -51,7 +51,9 @@ function scaleTape(g, label, x, yCenter, side, value, step) {
     line(g, 0, -92, 0, 92)
     const center = Math.floor(value / step)
     for (let i = center - 4; i <= center + 4; i++) {
-        if (side < 0 && i < 0) continue
+        if (side < 0 && i < 0) {
+            continue
+        }
         let y = (value / step - i) * 29
         let major = i % 2 === 0
         line(g, 0, y, side * (major ? 13 : 7), y)
@@ -78,7 +80,9 @@ function attitude(g, label, focal, pitch, roll, gaps) {
     g.beginPath()
     const range = Math.atan(Math.hypot(FIELD.x, FIELD.y) / focal) / RAD
     for (let angle = Math.ceil((pitch - range) / 5) * 5; angle <= pitch + range; angle += 5) {
-        if (Math.abs(angle) > 90) continue
+        if (Math.abs(angle) > 90) {
+            continue
+        }
         let y = focal * Math.tan((pitch - angle) * RAD)
         for (let side = -1; side <= 1; side += 2) {
             if (angle === 0) {
@@ -92,7 +96,9 @@ function attitude(g, label, focal, pitch, roll, gaps) {
                 line(g, side * 72, y, side * 72, y + (angle > 0 ? 10 : -10))
                 let tx = side * 96 * Math.cos(roll) + y * Math.sin(roll)
                 let ty = -side * 96 * Math.sin(roll) + y * Math.cos(roll)
-                if (gaps.some(gap => Math.abs(tx - gap.x) < gap.w + 19 && Math.abs(ty - gap.y) < gap.h + 14)) continue
+                if (gaps.some(gap => Math.abs(tx - gap.x) < gap.w + 19 && Math.abs(ty - gap.y) < gap.h + 14)) {
+                    continue
+                }
                 if (Math.abs(tx) < FIELD.x - 21 && Math.abs(ty) < FIELD.y - 14) label(angle, side * 96, y, 22)
             }
         }
@@ -126,7 +132,9 @@ function flightPath(g, focal, v, yaw, pitch, roll) {
     const right = -v.x * Math.cos(yaw) - v.z * Math.sin(yaw)
     const up = v.y * Math.cos(pitch) - forward * Math.sin(pitch)
     const depth = forward * Math.cos(pitch) + v.y * Math.sin(pitch)
-    if (depth < 0.05) return
+    if (depth < 0.05) {
+        return
+    }
     const dx = focal * (right * Math.cos(roll) - up * Math.sin(roll)) / depth
     const dy = focal * (-right * Math.sin(roll) - up * Math.cos(roll)) / depth
     const limit = Math.max(1, Math.abs(dx) / (FIELD.x - MARKER.halfWidth), Math.abs(dy) / (FIELD.y - MARKER.top))
@@ -183,10 +191,14 @@ function targetPointer(g, x, y, marker) {
 }
 
 function radarTargets(g, ui, radar, marker, gaps) {
-    if (!radar) return
+    if (!radar) {
+        return
+    }
     function draw(target, locked) {
         const p = ui.projectWorld(target.position())
-        if (!p) return
+        if (!p) {
+            return
+        }
         let r = locked ? 21 : 13
         if (marker && Math.hypot(p.x - marker.x, p.y - marker.y) < 16) r = 31
         const w = r + (locked ? 10 : 4)

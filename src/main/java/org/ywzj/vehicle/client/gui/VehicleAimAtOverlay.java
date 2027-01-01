@@ -15,8 +15,6 @@ import org.ywzj.vehicle.client.render.util.Color;
 import org.ywzj.vehicle.client.render.util.GuiHelper;
 import org.ywzj.vehicle.custom.part.data.WeaponUnitData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
-import org.ywzj.vehicle.entity.vehicle.FixedWingVehicle;
-import org.ywzj.vehicle.entity.vehicle.RotaryWingVehicle;
 import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.util.RenderHelper;
 import org.ywzj.vehicle.util.VectorUtil;
@@ -57,9 +55,7 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
         }
         if (player.getVehicle() instanceof AbstractVehicle vehicle) {
             boolean isScope = LocalVehiclePlayer.instance.viewType == LocalVehiclePlayer.ViewType.SCOPE;
-            boolean isHelicopter = vehicle instanceof RotaryWingVehicle;
-            float markerScale = isHelicopter || vehicle instanceof FixedWingVehicle
-                    ? guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT * 1.2f : 1;
+            float markerScale = guiGraphics.guiHeight() / VehicleHudLayout.HEIGHT * 1.5f;
             int color = Color.WHITE;
             PartUnit<?> operatorUnit = vehicle.getOwnOperatorUnit(player);
             if (operatorUnit instanceof WeaponUnit weaponUnit) {
@@ -200,7 +196,8 @@ public class VehicleAimAtOverlay implements IGuiOverlay {
             if (sensorType == WeaponUnitData.FireControlSensorType.RF && mainRadarUnit.getLockedEntity() != null) {
                 RadarUnit.DetectedObject detectedObject = weaponUnit.getMainRadarUnit().getDetectedEntities().get(mainRadarUnit.getLockedEntity().getId());
                 if (detectedObject != null) {
-                    Vec3 screenPos = VectorUtil.worldToScreen(detectedObject.entity.getBoundingBox().getCenter());
+                    Vec3 targetPosition = VectorUtil.interpolatedCenter(detectedObject.entity, partialTick);
+                    Vec3 screenPos = VectorUtil.worldToScreen(targetPosition);
                     if (screenPos.z >= 0) {
                         PoseStack poseStack = guiGraphics.pose();
                         poseStack.pushPose();

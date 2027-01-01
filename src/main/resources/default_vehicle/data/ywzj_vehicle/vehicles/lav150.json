@@ -7,7 +7,11 @@
         "max_speed_forward": 0.83333336,
         "max_speed_backward": 0.41666668,
         "turn_step": 0.3,
-        "max_turn": 2
+        "max_turn": 2,
+        "handling": {
+            "handbrake_grip": 0.15,
+            "recovery": 0.7
+        }
     },
     "physics_info": {
         "mass": 1000,

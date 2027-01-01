@@ -17,7 +17,7 @@
                         "bones": ["front"],
                         "source": "steering_angle",
                         "axis": "y",
-                        "multiplier": 0.5
+                        "multiplier": 1.0
                     }
                 ]
             }

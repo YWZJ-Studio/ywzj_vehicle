@@ -33,7 +33,9 @@ void main() {
         for (int y = -1; y <= 1; y++) {
             for (int x = -1; x <= 1; x++) {
                 vec2 ndc = (center.xy + vec2(x, y) * size * 0.8) / center.w;
-                if (any(greaterThan(abs(ndc), vec2(1.0)))) continue;
+                if (any(greaterThan(abs(ndc), vec2(1.0)))) {
+                    continue;
+                }
                 float depth = textureLod(Sampler0, ndc * 0.5 + 0.5, 0.0).r;
                 visible += smoothstep(lensDepthRange.x, lensDepthRange.y, depth);
                 samples += 1.0;

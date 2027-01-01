@@ -35,7 +35,9 @@ float airLight(vec3 start, vec3 end) {
     vec3 entry = max((start - center - extent) / max(growth - ray, vec3(1e-5)),
                      (center - start - extent) / max(growth + ray, vec3(1e-5)));
     float t = max(0.0, max(entry.x, max(entry.y, entry.z)));
-    if (t >= 1.0) return 0.0;
+    if (t >= 1.0) {
+        return 0.0;
+    }
 
     // 按距离衰减将视线分成四个等比区间，避免长射程探照灯漏采灯源附近的散射光
     vec3 pos = mix(start, end, t);
@@ -61,7 +63,9 @@ void main() {
     vec2 uv = gl_FragCoord.xy / vec2(textureSize(Sampler0, 0));
     float depth = texture(Sampler0, uv).r;
     if (isLens == 1) {
-        if (depth <= lensDepthRange.x) discard;
+        if (depth <= lensDepthRange.x) {
+            discard;
+        }
         float visibility = smoothstep(lensDepthRange.x, lensDepthRange.y, depth);
         float r2 = dot(lensCoord, lensCoord);
         float core = 1.20 * exp(-2.8 * r2);

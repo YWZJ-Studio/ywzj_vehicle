@@ -177,7 +177,9 @@ public abstract class GrenadeEntity extends AmmoEntity {
             case ENTITY -> {
                 EntityHitResult entityResult = (EntityHitResult) result;
                 Entity entity = entityResult.getEntity();
-                if (entity == this.getOwner() || entity == this.vehicle) return;
+                if (entity == this.getOwner() || entity == this.vehicle) {
+                    return;
+                }
                 double speed = this.getDeltaMovement().length();
                 if (speed > 0.1) {
                     entity.hurt(entity.damageSources().thrown(this, this.getOwner()), this.damage);
@@ -215,7 +217,9 @@ public abstract class GrenadeEntity extends AmmoEntity {
             } else if (hitResult.getType() == HitResult.Type.ENTITY) {
                 EntityHitResult entityResult = (EntityHitResult) hitResult;
                 Entity entity = entityResult.getEntity();
-                if (entity == this.getOwner() || entity == this.vehicle) break;
+                if (entity == this.getOwner() || entity == this.vehicle) {
+                    break;
+                }
 
                 Direction direction = Direction.getNearest(endVecOffset.x(), endVecOffset.y(), endVecOffset.z()).getOpposite();
                 Vec3 hit = hitResult.getLocation();

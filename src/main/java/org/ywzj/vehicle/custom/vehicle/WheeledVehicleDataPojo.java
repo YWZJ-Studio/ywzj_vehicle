@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.custom.vehicle;
 
 import com.google.gson.annotations.SerializedName;
+import org.ywzj.vehicle.vehicle.pojo.WheelHandlingInfo;
 
 public class WheeledVehicleDataPojo extends BaseVehicleDataPojo {
 
@@ -32,6 +33,9 @@ public class WheeledVehicleDataPojo extends BaseVehicleDataPojo {
 
         @SerializedName("track_size")
         public float trackSize = 0.1f;
+
+        @SerializedName("handling")
+        public WheelHandlingInfo handling = new WheelHandlingInfo();
 
     }
 

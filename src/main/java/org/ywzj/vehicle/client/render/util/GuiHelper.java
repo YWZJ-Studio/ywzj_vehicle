@@ -22,7 +22,9 @@ public class GuiHelper {
         RenderSystem.defaultBlendFunc();
 
         ShaderInstance shader = ModShaders.getCircleShader();
-        if (shader == null) return; // Shader 尚未加载
+        if (shader == null) {
+            return; // Shader 尚未加载
+        }
         RenderSystem.setShader(() -> shader);
 
         Tesselator tesselator = Tesselator.getInstance();
@@ -66,7 +68,9 @@ public class GuiHelper {
      * 截断字符串至最大像素宽度，超出加省略号
      */
     public static String truncateText(Font font, String text, int maxPx) {
-        if (font.width(text) <= maxPx) return text;
+        if (font.width(text) <= maxPx) {
+            return text;
+        }
         String ellipsis = "..";
         int ellW = font.width(ellipsis);
         while (text.length() > 0 && font.width(text) + ellW > maxPx) {
@@ -81,7 +85,9 @@ public class GuiHelper {
      */
     public static void drawArc(GuiGraphics gg, float cx, float cy, float radius, float thickness,
                                float startFrac, float endFrac, int color) {
-        if (endFrac <= startFrac) return;
+        if (endFrac <= startFrac) {
+            return;
+        }
 
         float a = ((color >> 24) & 255) / 255f;
         float r = ((color >> 16) & 255) / 255f;

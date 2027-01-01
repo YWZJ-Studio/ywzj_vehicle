@@ -406,7 +406,10 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
                 airSpeed = airSpeed.normalize().scale(Math.max(0, al - 0.0001));
             }
         }
-        float power = throttleLevel / 100 * getPower() / 100;
+        float airDensity = airDensityAt(getY());
+        // 推力衰减
+        float thrustScale = Mth.lerp(airDensity, 0.2f, 1f);
+        float power = throttleLevel / 100 * getPower() / 100 * thrustScale;
         float thrust = this.thrust * power;
         // 推力加速度
         double a = PhysicsHelper.accelerationPerTick(thrust, mass);
@@ -418,8 +421,7 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         // 迎角
         double angelX = VectorUtil.angleBetween(airSpeed, upDirection) - Math.PI / 2;
         // 空气阻力
-        float scaleAir = position().y < 64 ? 1 : (float) (Math.pow(Math.max(0, ceiling - position().y), 0.5) / Math.pow(ceiling - 64, 0.5));
-        scaleAir = (float) Math.max(0.001, scaleAir);
+        float scaleAir = Math.max(0.001f, airDensity);
         double liftToDragK = this.liftToDragK * scaleAir;
         double k = ((airDragKMax - airDragKMin) * Math.abs(Math.sin(angelX)) + airDragKMin);
         double al = airSpeed.length();
@@ -510,6 +512,16 @@ public class FixedWingVehicle extends AbstractVehicle implements IAnimationEntit
         setYawInput(yRotInput);
         setRollInput(zRotInput);
         return force;
+    }
+
+    private float airDensityAt(double altitude) {
+        if (altitude >= ceiling) {
+            return 0f;
+        }
+        if (altitude <= 64) {
+            return 1f;
+        }
+        return (float) Math.sqrt((ceiling - altitude) / (ceiling - 64));
     }
 
     private void applyRollAndPitch(Quaternionf q, float zRotInput, float xRotInput, double ke) {

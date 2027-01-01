@@ -506,7 +506,9 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         for (var other : entity.level().getEntitiesOfClass(AbstractVehicle.class, bounds,
                 v -> v != entity && v.collision && !v.noPhysics && v.isPushable() && !entity.isPassengerOfSameVehicle(v))) {
             var body = other.getMainCubeOBB();
-            if (body == null || body.position == null || !(other.physicsEngine.physicsInfo.mass > 0)) continue;
+            if (body == null || body.position == null || !(other.physicsEngine.physicsInfo.mass > 0)) {
+                continue;
+            }
             var overlap = vehicleOverlap(box, body);
             if (overlap.lengthSquared() > deepest.lengthSquared()) {
                 target = other;
@@ -1040,7 +1042,9 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
          */
         public void applyImpulse(double impulse) {
             if (source.tickCount != tick || source.isRemoved() || target.isRemoved()
-                    || !(impulse > 0) || !Double.isFinite(impulse)) return;
+                    || !(impulse > 0) || !Double.isFinite(impulse)) {
+                return;
+            }
             target.physicsEngine.applyPairImpulse(source.physicsEngine, point, point, normal.scale(impulse));
         }
     }
@@ -1084,9 +1088,13 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         public boolean hurt(float amount) {
             if (!(amount > 0) || !Float.isFinite(amount) || source.tickCount != tick || source.isRemoved()
                     || !target.isAlive() || target.level() != source.level() || source.isPassengerOfSameVehicle(target)
-                    || VehicleSupport.isSupportedBy(target, source)) return false;
+                    || VehicleSupport.isSupportedBy(target, source)) {
+                return false;
+            }
             var driver = source.getDriver();
-            if (driver != null && target instanceof TamableAnimal pet && pet.getOwner() == driver) return false;
+            if (driver != null && target instanceof TamableAnimal pet && pet.getOwner() == driver) {
+                return false;
+            }
             return target.hurt(AllDamageTypes.Sources.vehicleCollision(source.level().registryAccess(), source, driver, null), amount);
         }
     }

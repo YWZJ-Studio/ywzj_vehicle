@@ -22,9 +22,9 @@
           },
           {
             "bones": ["ctrl"],
-            "source": "steering_angle",
+            "source": "steering_input",
             "axis": "y",
-            "multiplier": 6
+            "multiplier": 192
           }
         ]
       }

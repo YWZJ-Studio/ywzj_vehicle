@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -35,6 +36,7 @@ import org.ywzj.vehicle.custom.weapon.data.BaseVehicleWeaponData;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.network.Channel;
 import org.ywzj.vehicle.network.message.ClientVehicleAction;
+import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.part.AutoWeaponUnit;
@@ -98,6 +100,26 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     }
 
     public abstract boolean shoot(List<AimContext> aimContexts, LivingEntity shooter);
+
+    protected boolean launch(Entity projectile, AimContext aim, int index) {
+        if (!vehicle.level().addFreshEntity(projectile)) {
+            return false;
+        }
+        boolean ripple = weaponUnit.getFiringMode() == WeaponUnitData.FiringMode.RIPPLE;
+        if (data.getRecoilImpulse() > 0) {
+            // 炮闩位置取自服务端，避免把炮口的车速补偿计入力臂
+            var bolts = weaponUnit.getBolts();
+            var bolt = ripple ? weaponUnit.getCurrentBolt() : bolts.get(index % bolts.size());
+            Vec3 point = weaponUnit.worldBoltPosition(bolt);
+            Vec3 direction = VectorUtil.rotToVec(aim.direction.x, aim.direction.y).normalize();
+            Vec3 impulse = direction.scale(-data.getRecoilImpulse() / PhysicsHelper.TICKS_PER_SECOND);
+            vehicle.physicsEngine.applyImpulse(point, impulse, data.getRecoilDuration() * PhysicsHelper.TICKS_PER_SECOND);
+        }
+        if (ripple) {
+            weaponUnit.countFire(1);
+        }
+        return true;
+    }
 
     public double getZeroingAngle(double distance) {
         return 0;
@@ -283,13 +305,13 @@ public abstract class AbstractVehicleWeapon<T extends BaseVehicleWeaponData> imp
     @OnlyIn(Dist.CLIENT)
     protected void spawnMuzzleParticles(List<AimContext> aimContexts, float scale) {
         var random = vehicle.level().random;
-        float recoil = data.getRecoil();
+        float blast = data.getMuzzleBlast();
         for (AimContext aim : aimContexts) {
             Vec3 direction = VectorUtil.rotToVec(aim.direction.x, aim.direction.y);
-            for (int i = 0; i < 3 * recoil + 1; i++) {
-                double dx = (random.nextDouble() - 0.5) * 0.4 * recoil;
-                double dy = (random.nextDouble() - 0.5) * 0.2 * recoil;
-                double dz = (random.nextDouble() - 0.5) * 0.4 * recoil;
+            for (int i = 0; i < 3 * blast + 1; i++) {
+                double dx = (random.nextDouble() - 0.5) * 0.4 * blast;
+                double dy = (random.nextDouble() - 0.5) * 0.2 * blast;
+                double dz = (random.nextDouble() - 0.5) * 0.4 * blast;
                 double speed = scale * (0.04 + random.nextDouble() * 0.05);
                 MuzzleBlastParticle.spawn(aim.from.add(dx, dy, dz), direction.scale(speed), scale);
             }

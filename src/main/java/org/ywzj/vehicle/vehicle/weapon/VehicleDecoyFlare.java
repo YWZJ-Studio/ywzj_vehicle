@@ -26,14 +26,15 @@ public class VehicleDecoyFlare extends AbstractVehicleWeapon<BaseVehicleWeaponDa
         var vehicle = getVehicle();
         var data = this.getData();
 
-        for (AimContext aimContext : aimContexts) {
+        boolean fired = false;
+        for (int i = 0; i < aimContexts.size(); i++) {
+            AimContext aimContext = aimContexts.get(i);
             DecoyFlareEntity decoyFlareEntity = new DecoyFlareEntity(AllEntities.DECOY_FLARE.get(), vehicle.level(), data.getWeaponId());
             decoyFlareEntity.shoot(vehicle, getDisplayName(), aimContext.from, aimContext.direction.x, aimContext.direction.y, this.getWeaponUnit().getOwner());
             decoyFlareEntity.setDeltaMovement(decoyFlareEntity.getLookAngle().scale(data.getVelocity()).add(vehicle.getDeltaMovement()));
-            vehicle.level().addFreshEntity(decoyFlareEntity);
-            vehicle.physicsEngine.recoil(getWeaponUnit(), data.getRecoil());
+            fired |= launch(decoyFlareEntity, aimContext, i);
         }
-        return true;
+        return fired;
     }
 
 }

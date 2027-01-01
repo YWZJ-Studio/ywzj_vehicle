@@ -8,6 +8,8 @@
     "engine_nozzle_offset": [0, 0, -0.7],
     "damage": 999,
     "headshot_multiplier": 1.5,
+    "recoil_impulse": 120,
+    "recoil_duration": 0.08,
     "shoot_interval": 1000,
     "max_capacity": 8,
     "reload": {

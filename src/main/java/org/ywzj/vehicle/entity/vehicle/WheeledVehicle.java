@@ -24,7 +24,9 @@ import org.ywzj.vehicle.util.PhysicsHelper;
 import org.ywzj.vehicle.util.VectorUtil;
 import org.ywzj.vehicle.vehicle.context.WheeledVehicleContext;
 import org.ywzj.vehicle.vehicle.part.WeaponUnit;
+import org.ywzj.vehicle.vehicle.physics.WheelSolver;
 import org.ywzj.vehicle.vehicle.pojo.AimContext;
+import org.ywzj.vehicle.vehicle.pojo.WheelHandlingInfo;
 
 import java.util.List;
 
@@ -32,6 +34,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
 
     public static final EntityDataAccessor<Float> FORWARD_SPEED = SynchedEntityData.defineId(WheeledVehicle.class, EntityDataSerializers.FLOAT);
     public static final EntityDataAccessor<Float> TURN_ANGLE = SynchedEntityData.defineId(WheeledVehicle.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Byte> TIRE_SLIP = SynchedEntityData.defineId(WheeledVehicle.class, EntityDataSerializers.BYTE);
     public float brakeForce = 10000f;
     public float forwardForce = 4000f;
     public float backwardForce = 4000f;
@@ -40,20 +43,36 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     public float turnStep = 0.1f;
     public float maxTurn = 2f;
     public float trackSize = 0.1f;
-    public boolean loseTraction;
-    public int regainTractionTick;
     public float turnAngle;
     public float turnAngleO;
     public float wheelRotation;
     public double trackLength;
     public long lastRenderTime;
+    private WheelSolver wheels;
+    private double axleCenter;
     private VehicleSound engineIdleSoundInstance;
     private VehicleSound engineRunSoundInstance;
     private VehicleSound tireSquealSoundInstance;
+    private int tireSlipTicks;
     private IAnimationInstance<ClientWheeledVehicleContext> animationInstance;
 
     public WheeledVehicle(EntityType<? extends AbstractVehicle> pEntityType, Level pLevel) {
         super(pEntityType, pLevel);
+    }
+
+    public void initWheels(WheelHandlingInfo handling) {
+        double front = Double.NEGATIVE_INFINITY;
+        double rear = Double.POSITIVE_INFINITY;
+        for (var suspension : suspensionUnits) {
+            double z = suspension.getPivotOffset().z;
+            front = Math.max(front, z);
+            rear = Math.min(rear, z);
+        }
+        // 多轴车按最前、最后的悬挂估算轴距
+        double depth = Math.max(0.1, mainCubeOBB.depth);
+        double wheelbase = front - rear;
+        axleCenter = wheelbase > 0.01 ? (front + rear) * 0.5 : 0;
+        wheels = new WheelSolver(handling, wheelbase > 0.01 ? wheelbase : depth * 0.6, depth, mainCubeOBB.width);
     }
 
     @Override
@@ -79,6 +98,7 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         super.defineSynchedData();
         this.entityData.define(FORWARD_SPEED, 0f);
         this.entityData.define(TURN_ANGLE, 0f);
+        this.entityData.define(TIRE_SLIP, (byte) 0);
     }
 
     @Override
@@ -92,14 +112,36 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
     public void tick() {
         super.tick();
         if (level().isClientSide()) {
-            tickInput();
+            turnAngleO = turnAngle;
+            turnAngle = getTurnAngle();
         }
     }
 
-    private void tickInput() {
-        turnAngleO = turnAngle;
-        if (level().isClientSide()) {
-            turnAngle = getTurnAngle();
+    @Override
+    protected void tickPhysics(Vec3 appliedForce) {
+        super.tickPhysics(appliedForce);
+        int front = 0;
+        int rear = 0;
+        int frontGrounded = 0;
+        int rearGrounded = 0;
+        for (var suspension : suspensionUnits) {
+            if (suspension.getPivotOffset().z > axleCenter) {
+                front++;
+                if (suspension.isGrounded()) frontGrounded++;
+            } else {
+                rear++;
+                if (suspension.isGrounded()) rearGrounded++;
+            }
+        }
+        // 有悬挂时，底盘托底不算车轮接地
+        double contact = onGround() ? 1 : 0;
+        if (hasSuspension()) {
+            contact = (double) (frontGrounded + rearGrounded) / suspensionUnits.size();
+        }
+        wheels.frontContact = front > 0 ? (double) frontGrounded / front : contact;
+        wheels.rearContact = rear > 0 ? (double) rearGrounded / rear : contact;
+        if (contact == 0 && canWade && isInWater()) {
+            wheels.frontContact = wheels.rearContact = 1;
         }
     }
 
@@ -110,130 +152,49 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
             controlUnit.reset();
         }
 
-        double powerScale = (hasPower() ? 1 : 0) * getSuspensionPowerScale();
         Vec3 velocity = getDeltaMovement();
-        double gVelocity = velocity.y;
-        velocity = new Vec3(velocity.x, 0, velocity.z);
-        Vec3 vehicleDirection = getLookAngle();
-        double motion = velocity.length();
-        float angle = (float) Math.toDegrees(VectorUtil.angleBetween(velocity, vehicleDirection));
-        vehicleDirection = new Vec3(vehicleDirection.x, 0, vehicleDirection.z);
-        Vec3 turnDirection = new Vec3(-vehicleDirection.z, 0, vehicleDirection.x);
+        Vec3 heading = VectorUtil.rotToVec(0, getYRot());
+        double speed = velocity.horizontalDistance();
+        double forward = velocity.dot(heading);
+        double lateral = velocity.z * heading.x - velocity.x * heading.z;
+        wheels.yaw = getYRot();
+        wheels.yawVelocity = -physicsEngine.getYawVelocity();
 
-        // 手刹控制
-        boolean handbrake = controlUnit.up;
-        if (handbrake) {
-            velocity = velocity.scale(0.98);
-            motion = velocity.length();
+        int steering = (controlUnit.right ? 1 : 0) - (controlUnit.left ? 1 : 0);
+        float step = turnStep;
+        if (steering * wheels.yawVelocity * forward < 0 && speed > 0.2 && wheels.rearContact > 0) {
+            step *= wheels.counterSteerRate(forward, lateral);
         }
+        float turn = maxTurn > 0 ? Mth.approach(getTurnAngle(), steering * maxTurn, step) : 0;
+        setTurnAngle(turn);
 
-        // 转向控制
-        float turnAngle = getTurnAngle();
-        if (controlUnit.left || controlUnit.right) {
-            turnAngle += controlUnit.right ? turnStep : -turnStep;
-            turnAngle = Mth.clamp(turnAngle, -maxTurn, maxTurn);
-        } else {
-            if (turnAngle < 0) {
-                turnAngle += turnStep;
-                turnAngle = Math.min(turnAngle, 0);
-            } else if (turnAngle > 0) {
-                turnAngle -= turnStep;
-                turnAngle = Math.max(turnAngle, 0);
+        double target = controlUnit.holdGear ? manualTargetSpeed(maxSpeedForward, maxSpeedBackward)
+                : controlUnit.forward ? maxSpeedForward : controlUnit.backward ? -maxSpeedBackward : 0;
+        var physics = physicsEngine.physicsInfo;
+        double acceleration = physics.mass > 0 ? PhysicsHelper.accelerationPerTick(1, physics.mass) : 0;
+        double drive = 0;
+        double brake = 0;
+        if (controlUnit.up || forward * target < 0) {
+            brake = brakeForce * acceleration;
+        } else if (target != 0 && hasPower()) {
+            double force = target > 0 ? forwardForce : backwardForce;
+            double remaining = Math.abs(target) - (controlUnit.holdGear ? Math.abs(forward) : speed);
+            if (controlUnit.holdGear && onGround() && remaining >= 0) {
+                remaining += physics.friction * acceleration;
             }
-        }
-        setTurnAngle(turnAngle);
-        if (angle > 90) {
-            turnAngle *= -1;
+            double available = force * getSuspensionPowerScale() * acceleration;
+            drive = Math.copySign(Mth.clamp(remaining, 0, available), target);
         }
 
-        // 前后控制
-        Vec3 driveAcceleration = Vec3.ZERO;
-        double accelerationPerNewton = PhysicsHelper.accelerationPerTick(1, physicsEngine.physicsInfo.mass);
-        double driveFriction = controlUnit.holdGear && onGround() ? physicsEngine.physicsInfo.friction * accelerationPerNewton : 0;
-        if (controlUnit.holdGear) {
-            if (powerScale > 0 && !handbrake) {
-                Vec3 heading = vehicleDirection.normalize();
-                double speed = velocity.dot(heading);
-                double target = manualTargetSpeed(maxSpeedForward, maxSpeedBackward);
-                if (target != 0 && speed * Math.signum(target) <= Math.abs(target)) {
-                    double force = speed * target < 0 ? brakeForce : (target > 0 ? forwardForce : backwardForce) * powerScale;
-                    double delta = target + Math.signum(target) * driveFriction - speed;
-                    double step = force * accelerationPerNewton;
-                    driveAcceleration = heading.scale(Mth.clamp(delta, -step, step));
-                }
-            }
-        } else if (controlUnit.forward) {
-            if (motion != 0 && angle > 90) {
-                driveAcceleration = vehicleDirection.normalize().scale(brakeForce * accelerationPerNewton);
-            } else {
-                if (motion < maxSpeedForward) {
-                    driveAcceleration = vehicleDirection.normalize().scale(forwardForce * powerScale * accelerationPerNewton);
-                }
-            }
-        } else if (controlUnit.backward) {
-            if (motion != 0 && angle < 90) {
-                driveAcceleration = vehicleDirection.normalize().scale(-brakeForce * accelerationPerNewton);
-            } else {
-                if (motion < maxSpeedBackward) {
-                    driveAcceleration = vehicleDirection.normalize().scale(-backwardForce * powerScale * accelerationPerNewton);
-                }
-            }
+        Vec3 movement = wheels.solve(velocity, getSteeringInput(turn), speedRatio(speed),
+                drive, brake, controlUnit.up, physicsEngine.getImpactSlip());
+        physicsEngine.setWheelYawVelocity((float) -wheels.yawVelocity);
+        if (wheels.yaw != getYRot()) {
+            setYRot(wheels.yaw);
         }
-
-        // 失去抓地力
-        if (!onGround() && !(isInWater() && canWade)) {
-            motion *= 0.33f;
-            driveAcceleration = Vec3.ZERO;
-        }
-
-        // 速度与转向角度产生转向力，并产生车头偏转
-        float turnStep = (float) Math.toDegrees(Math.atan2(motion
-                * (turnAngle / maxTurn)
-                * (1 - motion / maxSpeedForward * 0.5)
-                * (loseTraction ? 0.8 : 1), mainCubeOBB.depth));
-        Vec3 turnAcceleration = turnDirection.normalize().scale(turnStep / 100);
-        this.setYRot(this.getYRot() + turnStep);
-        // 受力产生加速度
-        Vec3 deltaVelocity = driveAcceleration.add(turnAcceleration);
-        velocity = velocity.add(deltaVelocity);
-        motion = velocity.length();
-        angle = (float) Math.toDegrees(VectorUtil.angleBetween(velocity, vehicleDirection));
-        // 车头朝向与速度方向不一致，产生回正倾向
-        if (motion != 0) {
-            Vec3 turnVector = vehicleDirection.scale(angle > 90 ? -motion : motion).subtract(velocity);
-            if (turnVector.length() > 0.001f) {
-                float turnLength = (float) turnVector.length();
-                float k1 = (float) Math.max(0.01, 1 - Math.pow(motion / maxSpeedForward, 0.5));
-                float k2 = 0.1f / turnLength;
-                float k3 = handbrake ? (float) 0.01 : 1;
-                float k4 = k1 * k2 * k3;
-                if (k4 < 0.003) {
-                    loseTraction = true;
-                    regainTractionTick = 10;
-                } else if (regainTractionTick > 0) {
-                    regainTractionTick -= 1;
-                    if (regainTractionTick == 0) {
-                        loseTraction = false;
-                    }
-                }
-                float f = (float) (Math.min(1, 10 * k4 * (loseTraction ? 0.5 : 1)) * turnLength);
-                // 侧撞后逐步恢复轮胎抓地力，保留车身偏转时的横滑
-                f *= 1 - physicsEngine.getImpactSlip();
-                if (f != 0) {
-                    velocity = velocity.add(turnVector.normalize().scale(f));
-                    velocity = velocity.normalize().scale(Math.max(0, motion - 0.001 * angle / 90));
-                }
-            } else {
-                loseTraction = false;
-            }
-        }
-
-        // 轴向速度
-        motion = velocity.length();
-        angle = (float) Math.toDegrees(VectorUtil.angleBetween(velocity, vehicleDirection));
-        entityData.set(FORWARD_SPEED, (angle < 90 ? 1 : -1) * (float) motion);
-
-        this.setDeltaMovement(new Vec3(velocity.x, velocity.y + gVelocity, velocity.z));
+        entityData.set(FORWARD_SPEED, (float) movement.dot(VectorUtil.rotToVec(0, getYRot())));
+        entityData.set(TIRE_SLIP, (byte) Math.round(wheels.skid * 100));
+        setDeltaMovement(movement);
         return Vec3.ZERO;
     }
 
@@ -262,20 +223,30 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
         }
     }
 
+    @OnlyIn(Dist.CLIENT)
+    private void tickTireSqueal() {
+        float slip = getTireSlip();
+        if (tireSquealSoundInstance == null) {
+            tireSlipTicks = slip >= 0.2f ? tireSlipTicks + 1 : 0;
+            if (tireSlipTicks >= 5) {
+                tireSlipTicks = 0;
+                tireSquealSoundInstance = new VehicleSound(AllSounds.TIRE_SQUEAL.get(), slip, 1f, 1f, true, 5, true, true, getId());
+                tireSquealSoundInstance.play();
+            }
+        } else if (slip < 0.08f) {
+            tireSquealSoundInstance.stop();
+            tireSquealSoundInstance = null;
+        } else {
+            tireSquealSoundInstance.setVolume(slip);
+        }
+    }
+
     @Override
     @OnlyIn(Dist.CLIENT)
     protected void tickSound() {
         super.tickSound();
-        Vec3 velocity = new Vec3(getDeltaMovement().x, 0, getDeltaMovement().z);
-        if (velocity.length() > 0.1 && Math.sin(VectorUtil.angleBetween(velocity, getLookAngle())) > Math.sin(Math.PI / 10)) {
-            if (tireSquealSoundInstance == null) {
-                tireSquealSoundInstance = new VehicleSound(AllSounds.TIRE_SQUEAL.get(), 1f, 1f, 1f, true, 50, true, true, this.getId());
-                tireSquealSoundInstance.play();
-            }
-        } else if (tireSquealSoundInstance != null) {
-            tireSquealSoundInstance.stop();
-            tireSquealSoundInstance = null;
-        }
+        tickTireSqueal();
+
         if (getPower() == 5 && isEngineOn()) {
             SoundEvent engineStartSound = getEngineStartSound();
             if (engineStartSound != null) {
@@ -365,6 +336,24 @@ public class WheeledVehicle extends AbstractVehicle implements IAnimationEntity<
 
     public float getForwardSpeed() {
         return this.entityData.get(FORWARD_SPEED);
+    }
+
+    private double speedRatio(double speed) {
+        return maxSpeedForward > 0 ? Math.min(1, speed / maxSpeedForward) : 0;
+    }
+
+    public float getSteeringInput(float turn) {
+        return maxTurn > 0 ? turn / maxTurn : 0;
+    }
+
+    public float getSteeringAngle(float turn) {
+        // 前轮转角随车速变化，方向盘只跟随输入
+        double angle = wheels.steeringAngle(getSteeringInput(turn), speedRatio(getDeltaMovement().horizontalDistance()));
+        return (float) Math.toDegrees(angle);
+    }
+
+    public float getTireSlip() {
+        return this.entityData.get(TIRE_SLIP) / 100f;
     }
 
     public float getTurnAngle() {

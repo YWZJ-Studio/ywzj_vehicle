@@ -1,6 +1,7 @@
 package org.ywzj.vehicle.custom.vehicle;
 
 import com.google.gson.annotations.SerializedName;
+import org.ywzj.vehicle.vehicle.pojo.TrackHandlingInfo;
 
 public class TrackedVehicleDataPojo extends BaseVehicleDataPojo {
 
@@ -9,14 +10,14 @@ public class TrackedVehicleDataPojo extends BaseVehicleDataPojo {
 
     public static class TrackedVehicleAttributes {
 
-        @SerializedName("brake_acceleration")
-        public float brakeAcceleration;
+        @SerializedName("brake_force")
+        public Float brakeForce;
 
-        @SerializedName("forward_acceleration")
-        public float forwardAcceleration;
+        @SerializedName("forward_force")
+        public Float forwardForce;
 
-        @SerializedName("backward_acceleration")
-        public float backwardAcceleration;
+        @SerializedName("backward_force")
+        public Float backwardForce;
 
         @SerializedName("max_speed_forward")
         public float maxSpeedForward;
@@ -35,6 +36,9 @@ public class TrackedVehicleDataPojo extends BaseVehicleDataPojo {
 
         @SerializedName("track_size")
         public float trackSize = 0.3f;
+
+        @SerializedName("handling")
+        public TrackHandlingInfo handling = new TrackHandlingInfo();
 
     }
 

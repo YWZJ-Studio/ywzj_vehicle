@@ -143,7 +143,7 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     public WeaponUnit(int index, AbstractVehicle vehicle, WeaponUnitData data) {
         super(index, vehicle, data);
         this.seatOffset = data.getSeatOffset();
-        if (data.getBolts() != null) {
+        if (data.getBolts() != null && !data.getBolts().isEmpty()) {
             this.bolts.addAll(data.getBolts());
         } else {
             this.bolts.add(new Bolt(Vec3.ZERO, 0, 0, 0));
@@ -996,9 +996,11 @@ public class WeaponUnit extends RotatableUnit<WeaponUnitData> {
     }
 
     public Vec3 worldCurrentBoltPosition() {
-        Bolt bolt = getCurrentBolt();
-        VehicleCubeGroup.GlobalTransform globalTransform = xTurnGroup.globalTransform();
-        return worldBoltPosition(bolt, globalTransform, 1);
+        return worldBoltPosition(getCurrentBolt());
+    }
+
+    public Vec3 worldBoltPosition(Bolt bolt) {
+        return xTurnGroup == null ? worldPivotPosition() : worldBoltPosition(bolt, xTurnGroup.globalTransform(), 1);
     }
 
     private Vec3 worldBoltPosition(Bolt bolt, VehicleCubeGroup.GlobalTransform globalTransform, float partialTick) {

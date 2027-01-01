@@ -9,7 +9,8 @@ public class ClientWheeledVehicleContext extends ClientVehicleContext<WheeledVeh
     private static final float AIRBORNE_WHEEL_DAMPING = 2f;
     private float wheelRollingSpeed = 0f;
     private float wheelRotation = 0f;
-    private float steeringAngle = 0f;
+    private float steeringAngle;
+    private float steeringInput;
 
     public ClientWheeledVehicleContext(WheeledVehicle vehicle) {
         super(vehicle, vehicle.createScriptContext());
@@ -44,7 +45,9 @@ public class ClientWheeledVehicleContext extends ClientVehicleContext<WheeledVeh
     }
 
     private void updateSteeringAngle() {
-        steeringAngle = -scriptContext.getTurnAngle() * 16f;
+        float turn = scriptContext.getTurnAngle();
+        steeringAngle = -entity.getSteeringAngle(turn);
+        steeringInput = -entity.getSteeringInput(turn);
     }
 
     /**
@@ -66,19 +69,17 @@ public class ClientWheeledVehicleContext extends ClientVehicleContext<WheeledVeh
     }
 
     /**
-     * 获取转向角度（用于转向轮）
+     * 前轮实际转角（度）
      */
     public float getSteeringAngle() {
         return steeringAngle;
     }
-    
+
     /**
-     * 获取带角度限制的转向角度
-     * @param maxAngle 最大转向角度（度）
-     * @return 限制后的转向角度（度）
+     * 归一化的转向输入
      */
-    public float getSteeringAngle(float maxAngle) {
-        return Math.max(-maxAngle, Math.min(maxAngle, steeringAngle));
+    public float getSteeringInput() {
+        return steeringInput;
     }
 
     @Override
@@ -87,6 +88,8 @@ public class ClientWheeledVehicleContext extends ClientVehicleContext<WheeledVeh
         return switch (source) {
             case "wheel_rotation" -> getWheelDegrees(paramValue);
             case "steering_angle" -> getSteeringAngle();
+            case "steering_input" -> getSteeringInput();
+            case "tire_slip" -> entity.getTireSlip();
             default -> super.getBindingValue(source, param);
         };
     }

@@ -202,7 +202,9 @@ public class InputHandler {
 
     @SubscribeEvent
     public static void checkKey(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START) return;
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
         var mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player != null && (mc.screen != null || !mc.isWindowActive() || player.isSpectator())

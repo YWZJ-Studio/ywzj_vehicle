@@ -5,7 +5,8 @@
     "name": "GBU-12",
     "damage": 10,
     "velocity": 0,
-    "recoil": 0,
+    "recoil_impulse": 0,
+    "recoil_duration": 0,
     "shoot_interval": 400,
     "max_capacity": 2,
     "reload": {

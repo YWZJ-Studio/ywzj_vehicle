@@ -240,7 +240,9 @@ public class ThermalHandler implements ResourceManagerReloadListener {
     }
 
     private static void applyPostProcess(float partialTick) {
-        if (thermalChain == null) return;
+        if (thermalChain == null) {
+            return;
+        }
         try {
             thermalChain.process(partialTick);
         } catch (Exception e) {
