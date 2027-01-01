@@ -24,6 +24,7 @@
 
   "block.ywzj_vehicle.figure_box_block": "Figure Box",
   "block.ywzj_vehicle.machine_max_block": "3D Printer",
+  "block.ywzj_vehicle.gas_station_block": "Gas Station",
   "block.ywzj_vehicle.fuel": "Fuel",
 
   "key.category.ywzj_vehicle": "Limitless Vehicle",
@@ -177,6 +178,8 @@
   "screen.decoration_settings.title": "Decoration Settings",
   "screen.decoration_settings.controls": "Decoration",
   "screen.decoration_settings.preview": "Vehicle Preview",
+  "screen.gas_station.radius": "Refueling radius",
+  "screen.gas_station.distance": "%s blocks",
   "screen.vehicle_container.search": "Search by item name or ID",
   "screen.vehicle_container.matches": "Matches: %s",
   "screen.vehicle_container.empty": "No matching items",

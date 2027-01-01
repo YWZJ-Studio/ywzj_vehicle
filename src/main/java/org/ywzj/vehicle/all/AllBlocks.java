@@ -3,14 +3,17 @@ package org.ywzj.vehicle.all;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.block.FigureBoxBlock;
+import org.ywzj.vehicle.block.GasStationBlock;
 import org.ywzj.vehicle.block.MachineMaxBlock;
 
 import java.util.function.Supplier;
@@ -24,6 +27,10 @@ public class AllBlocks {
 
     public static final RegistryObject<Block> MACHINE_MAX_BLOCK = registerBlock(AllTabs.Category.MISC, "machine_max_block",
             () -> new MachineMaxBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).noOcclusion()), false);
+
+    public static final RegistryObject<Block> GAS_STATION_BLOCK = registerBlock(AllTabs.Category.MISC, "gas_station_block",
+            () -> new GasStationBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).strength(3.5F).sound(SoundType.METAL)
+                    .pushReaction(PushReaction.BLOCK).noOcclusion()), false);
 
     public static <T extends Block> RegistryObject<Block> registerBlock(AllTabs.Category category, String name, Supplier<T> block, boolean hasBlockItem) {
         RegistryObject<Block> toReturn = BLOCKS.register(name, block);

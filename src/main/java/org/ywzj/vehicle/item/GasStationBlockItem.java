@@ -1,0 +1,37 @@
+package org.ywzj.vehicle.item;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import org.ywzj.vehicle.client.render.item.GasStationBlockItemRenderer;
+
+import java.util.function.Consumer;
+
+public class GasStationBlockItem extends BlockItem {
+
+    public GasStationBlockItem(Block pBlock, Item.Properties pProperties) {
+        super(pBlock, pProperties);
+    }
+
+    @Override
+    public void initializeClient(Consumer<IClientItemExtensions> consumer) {
+        consumer.accept(new IClientItemExtensions() {
+
+            private GasStationBlockItemRenderer renderer;
+
+            @Override
+            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
+                Minecraft minecraft = Minecraft.getInstance();
+                if (renderer == null) {
+                    renderer = new GasStationBlockItemRenderer(minecraft.getBlockEntityRenderDispatcher(), minecraft.getEntityModels());
+                }
+                return renderer;
+            }
+
+        });
+    }
+
+}

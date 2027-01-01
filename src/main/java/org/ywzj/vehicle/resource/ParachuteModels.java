@@ -18,6 +18,9 @@ public final class ParachuteModels {
 
     @SubscribeEvent
     public static void registerModels(RegisterV2BedrockResourcesEvent event) {
+        if (!event.getDist().isClient()) {
+            return;
+        }
         event.treeModel(PARACHUTE_PACK).register();
         event.bakedModel(PARAGLIDER_CANOPY).register();
     }

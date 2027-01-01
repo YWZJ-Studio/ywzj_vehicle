@@ -30,6 +30,9 @@ public class BedrockModelLoader {
 
     @SubscribeEvent
     public static void onRegisterBedrockModelRenderers(RegisterBedrockModelEvent event) {
+        if (!event.getDist().isClient()) {
+            return;
+        }
         // 通用模型直接走sbm自带的加载器
         event.register(InternalAssets.BASIC_BULLET_MODEL, COMMON_LOADER);
         event.register(InternalAssets.GRENADE_40MM_MODEL, COMMON_LOADER);
@@ -37,6 +40,7 @@ public class BedrockModelLoader {
         event.register(InternalAssets.AERIAL_BOMB_MODEL, COMMON_LOADER);
         event.register(InternalAssets.MISSILE_AKD10_MODEL, COMMON_LOADER);
         event.register(InternalAssets.MACHINE_MAX_BLOCK_MODEL, COMMON_LOADER);
+        event.register(InternalAssets.GAS_STATION_BLOCK_MODEL, COMMON_LOADER);
     }
 
     public static BedrockModel getModel(ResourceLocation location) {

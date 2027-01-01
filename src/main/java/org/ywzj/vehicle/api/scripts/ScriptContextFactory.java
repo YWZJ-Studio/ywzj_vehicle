@@ -73,6 +73,7 @@ public final class ScriptContextFactory extends ContextFactory {
         @Override
         public boolean visibleToScripts(String className) {
             return className.startsWith("org.ywzj.vehicle.")
+                    || className.equals(VehicleContext[].class.getName())
                     || className.startsWith("com.sighs.apricityui.")
                     || className.equals("java.lang.String")
                     || contextClasses.contains(className);

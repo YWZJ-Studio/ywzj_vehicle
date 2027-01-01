@@ -22,6 +22,8 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 
 public class FuelTankItem extends VehicleItem {
 
+    public static final int CAPACITY = 125;
+
     public FuelTankItem(Properties properties) {
         super(properties);
     }

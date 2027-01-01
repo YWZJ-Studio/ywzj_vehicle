@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IGI",
+    "RFR",
+    "III"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "G": { "item": "minecraft:glass_pane" },
+    "R": { "item": "minecraft:red_concrete" },
+    "F": { "item": "ywzj_vehicle:fuel_tank" }
+  },
+  "result": {
+    "item": "ywzj_vehicle:gas_station_block",
+    "count": 1
+  }
+}

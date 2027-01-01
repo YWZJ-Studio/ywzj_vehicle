@@ -1,0 +1,200 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="aui-preload" content="true">
+    <meta name="aui-font-mode" content="web">
+    <meta name="aui-viewport" content="mode=browser, width=1280">
+    <link rel="stylesheet" href="/apricityui/theme/ore/ore.css">
+    <link rel="stylesheet" href="screen-common.css">
+    <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        body.ore-theme.station-screen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.35);
+        }
+
+        .station-screen .panel {
+            width: 678px;
+            max-height: 96%;
+            display: flex;
+            flex-direction: column;
+            color: var(--ore-ink);
+            background: #414244;
+        }
+
+        .station-screen .navbar {
+            padding: 6px 12px;
+            flex: 0 0 auto;
+            background: #323335;
+            border-bottom: 2px solid #242526;
+            box-shadow: inset 0 2px #515254;
+        }
+
+        #station-name {
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            color: var(--ore-ink);
+            font-size: 21px;
+        }
+
+        .station-screen #close-button:not(:hover):not(:active) {
+            background: #55575a;
+            box-shadow: inset 0 -3px #37383a, inset 0 2px #737578;
+        }
+
+        .station-screen container {
+            display: grid;
+            grid-template-columns: repeat(9, 42px);
+            grid-auto-rows: 42px;
+            gap: 2px;
+            width: 394px;
+        }
+
+        .station-screen slot {
+            --aui-slot-icon-scale: 2;
+            width: 42px;
+            height: 42px;
+            background-image: none;
+            background-color: #77787a;
+            box-shadow: inset 2px 2px #4d4e50, inset -2px -2px #b2b3b5;
+        }
+
+        .station-screen slot > item {
+            left: 3px;
+            top: 3px;
+            width: 36px;
+            height: 36px;
+        }
+
+        .station-screen .inventory {
+            flex: 0 0 auto;
+            margin-top: 10px;
+            padding: 0 14px 14px;
+            background: #323335;
+        }
+
+        .inventory-label {
+            padding: 7px 0;
+            font-size: 15px;
+        }
+
+        #player {
+            gap: 2px;
+            grid-template-columns: repeat(9, 42px);
+            grid-template-rows: 42px 42px 48px 42px;
+        }
+
+        .station-content {
+            display: flex;
+            min-height: 0;
+            overflow-y: auto;
+        }
+
+        .inventories {
+            width: 422px;
+            flex: 0 0 422px;
+        }
+
+        .storage {
+            padding: 14px 14px 0;
+        }
+
+        .station-info {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            flex: 1 1 0;
+            gap: 24px;
+            padding: 22px 18px;
+            background: #393a3c;
+            border-left: 2px solid #242526;
+        }
+
+        .reading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 17px;
+        }
+
+        .reading item {
+            width: 32px;
+            height: 32px;
+            --aui-slot-icon-scale: 2;
+        }
+
+        .readout {
+            margin-top: 10px;
+            padding: 10px 12px;
+            color: #b3cf81;
+            background: #202426;
+            box-shadow: inset 0 3px #15181a, 0 2px #55575a;
+            font-size: 28px;
+            text-align: right;
+        }
+
+        #radius {
+            width: 100%;
+            min-height: 26px;
+            margin: 14px 0 0;
+            accent-color: var(--ore-gold);
+        }
+
+        .limits {
+            display: flex;
+            justify-content: space-between;
+            color: var(--ore-ink-muted);
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body class="ore-theme station-screen">
+    <main class="panel">
+        <nav class="navbar">
+            <span id="station-name"></span>
+            <button id="close-button" class="button button-danger" type="button" aria-label="Close">X</button>
+        </nav>
+        <div class="station-content">
+            <div class="inventories">
+                <section class="storage">
+                    <container id="storage" bind="block_entity" primary="true">
+                        <slot index="0" repeat="27"><item>minecraft:air</item></slot>
+                    </container>
+                </section>
+                <section class="inventory">
+                    <div class="inventory-label"><translation>container.inventory</translation></div>
+                    <container id="player" bind="player">
+                        <slot index="9" repeat="27"><item>minecraft:air</item></slot>
+                        <slot index="0" repeat="9"><item>minecraft:air</item></slot>
+                    </container>
+                </section>
+            </div>
+            <aside class="station-info">
+                <div>
+                    <div class="reading">
+                        <translation>item.minecraft.coal</translation>
+                        <item>minecraft:coal</item>
+                    </div>
+                    <div id="coal-count" class="readout"></div>
+                </div>
+                <div>
+                    <div class="reading"><translation>screen.gas_station.radius</translation></div>
+                    <div id="distance" class="readout"></div>
+                    <input id="radius" type="range" min="1" max="64" step="1" value="16">
+                    <div class="limits"><span>1</span><span>64</span></div>
+                </div>
+            </aside>
+        </div>
+    </main>
+</body>
+</html>

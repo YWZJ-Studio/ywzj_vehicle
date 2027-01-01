@@ -73,6 +73,16 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         return entity;
     }
 
+    public VehicleContext<?>[] getNearbyVehicles(double radius) {
+        if (entity.level().isClientSide() || !Double.isFinite(radius) || radius <= 0) {
+            return new VehicleContext<?>[0];
+        }
+        double radiusSqr = radius * radius;
+        var vehicles = entity.level().getEntitiesOfClass(AbstractVehicle.class, entity.getBoundingBox().inflate(radius),
+                other -> other != entity && other.isAlive() && !other.isDestroyed() && entity.distanceToSqr(other) <= radiusSqr);
+        return vehicles.stream().map(AbstractVehicle::createScriptContext).toArray(VehicleContext<?>[]::new);
+    }
+
     public ControlUnit getControlUnit() {
         return entity.getDriverControlUnit();
     }
@@ -255,6 +265,10 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
 
     public float getEnergy() {
         return entity.getEnergy();
+    }
+
+    public float getEnergyCapacity() {
+        return entity.energyInfo.energyCapacity;
     }
 
     public void setEnergy(float amount) {

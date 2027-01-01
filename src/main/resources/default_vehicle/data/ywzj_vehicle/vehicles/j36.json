@@ -45,7 +45,7 @@
         "impact_multiplier": 3
     },
     "with_warning_receiver": true,
-    "center_offset": [0, 1.625, 0],
+    "center_offset": [0, 3.0640625, 0],
     "structure_model": "ywzj_vehicle:vehicle/j36",
     "structure_animations": "ywzj_vehicle:entity/j36.animation",
     "parts": [

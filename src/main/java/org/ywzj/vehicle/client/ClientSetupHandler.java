@@ -20,6 +20,7 @@ import org.ywzj.vehicle.all.*;
 import org.ywzj.vehicle.client.gui.*;
 import org.ywzj.vehicle.client.particle.*;
 import org.ywzj.vehicle.client.render.entity.block.FigureBoxBlockRenderer;
+import org.ywzj.vehicle.client.render.entity.block.GasStationBlockRenderer;
 import org.ywzj.vehicle.client.render.entity.block.MachineMaxBlockRenderer;
 import org.ywzj.vehicle.client.render.entity.misc.FakePlayerRenderer;
 import org.ywzj.vehicle.client.render.entity.misc.ParagliderCanopyRenderer;
@@ -33,6 +34,7 @@ import org.ywzj.vehicle.client.render.entity.weapon.DecoyFlareEntityRenderer;
 import org.ywzj.vehicle.client.render.entity.weapon.RocketEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
+import org.ywzj.vehicle.client.screen.GasStationScreen;
 import org.ywzj.vehicle.client.screen.VehicleContainerScreen;
 import org.ywzj.vehicle.entity.weapon.AmmoEntity;
 import org.ywzj.vehicle.entity.weapon.GrenadeEntity;
@@ -46,6 +48,7 @@ public class ClientSetupHandler {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> MenuScreens.register(AllMenus.VEHICLE_CONTAINER.get(), VehicleContainerScreen::new));
+        event.enqueueWork(() -> MenuScreens.register(AllMenus.GAS_STATION.get(), GasStationScreen::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.NONE_VEHICLE.get(), VehicleRender::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.VEHICLE_PART.get(), VehiclePartRender::new));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.WHEELED_VEHICLE.get(), VehicleRender::new));
@@ -92,6 +95,7 @@ public class ClientSetupHandler {
         BlockEntityRenderers.register(AllBlockEntities.FIGURE_BOX_BLOCK_ENTITY.get(), FigureBoxBlockRenderer::new);
         ItemBlockRenderTypes.setRenderLayer(AllBlocks.MACHINE_MAX_BLOCK.get(), RenderType.cutout());
         BlockEntityRenderers.register(AllBlockEntities.MACHINE_MAX_BLOCK_ENTITY.get(), MachineMaxBlockRenderer::new);
+        BlockEntityRenderers.register(AllBlockEntities.GAS_STATION_BLOCK_ENTITY.get(), GasStationBlockRenderer::new);
     }
 
     @SubscribeEvent

@@ -24,6 +24,7 @@
 
   "block.ywzj_vehicle.figure_box_block": "手办盒",
   "block.ywzj_vehicle.machine_max_block": "3D打印机",
+  "block.ywzj_vehicle.gas_station_block": "加油站",
   "block.ywzj_vehicle.fuel": "燃油",
 
   "key.category.ywzj_vehicle": "永无止境：载具",
@@ -177,6 +178,8 @@
   "screen.decoration_settings.title": "装饰设置",
   "screen.decoration_settings.controls": "装饰参数",
   "screen.decoration_settings.preview": "载具预览",
+  "screen.gas_station.radius": "加油半径",
+  "screen.gas_station.distance": "%s 格",
   "screen.vehicle_container.search": "搜索物品名称或 ID",
   "screen.vehicle_container.matches": "匹配 %s 格",
   "screen.vehicle_container.empty": "没有匹配的物品",
