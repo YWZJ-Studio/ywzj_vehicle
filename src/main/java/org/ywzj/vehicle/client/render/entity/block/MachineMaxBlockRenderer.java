@@ -56,6 +56,11 @@ public class MachineMaxBlockRenderer implements BlockEntityRenderer<MachineMaxBl
     }
 
     @Override
+    public boolean shouldRender(MachineMaxBlockEntity blockEntity, Vec3 cameraPos) {
+        return true;
+    }
+
+    @Override
     public void render(MachineMaxBlockEntity machineMaxBlockEntity, float partialTicks, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         poseStack.translate(0.5, 0, 0.5);

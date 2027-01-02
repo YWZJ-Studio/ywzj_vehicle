@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
 import org.ywzj.vehicle.block.GasStationBlock;
 import org.ywzj.vehicle.blockentity.GasStationBlockEntity;
 import org.ywzj.vehicle.client.resource.InternalAssets;
@@ -24,6 +25,11 @@ public class GasStationBlockRenderer implements BlockEntityRenderer<GasStationBl
 
     public GasStationBlockRenderer(BlockEntityRendererProvider.Context context) {
         font = context.getFont();
+    }
+
+    @Override
+    public boolean shouldRender(GasStationBlockEntity blockEntity, Vec3 cameraPos) {
+        return true;
     }
 
     @Override
