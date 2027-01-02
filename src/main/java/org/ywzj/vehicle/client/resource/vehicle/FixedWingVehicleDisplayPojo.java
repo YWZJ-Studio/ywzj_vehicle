@@ -2,17 +2,17 @@ package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.google.gson.annotations.SerializedName;
 import net.minecraft.resources.ResourceLocation;
-import org.ywzj.vehicle.YwzjVehicle;
+import org.ywzj.vehicle.client.resource.InternalAssets;
 
 public class FixedWingVehicleDisplayPojo extends VehicleDisplayPojo {
 
     @SerializedName("afterburner_model")
-    public ResourceLocation afterburnerModel = YwzjVehicle.resourceLocation("ywzj_vehicle:effect/afterburner_flame");
+    public ResourceLocation afterburnerModel = InternalAssets.AFTERBURNER_FLAME_MODEL;
 
     @SerializedName("afterburner_texture")
-    public ResourceLocation afterburnerTexture = YwzjVehicle.resourceLocation("ywzj_vehicle:textures/effect/afterburner_flame.png");
+    public ResourceLocation afterburnerTexture = InternalAssets.AFTERBURNER_FLAME_TEXTURE;
 
     @SerializedName("afterburner_animations")
-    public ResourceLocation afterburnerAnimations = YwzjVehicle.resourceLocation("ywzj_vehicle:effect/afterburner_flame.animation");
+    public ResourceLocation afterburnerAnimations = InternalAssets.AFTERBURNER_FLAME_ANIMATION;
 
 }

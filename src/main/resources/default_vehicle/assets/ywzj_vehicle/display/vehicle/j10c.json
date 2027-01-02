@@ -30,9 +30,22 @@
             "target": "world",
             "seat": "sighting_system",
             "view": "operator",
-            "offset": [0.140058, 2.806374, 5.108861],
+            "offset": [0.14005813, 2.80999096, 5.11148647],
             "rotation": [8.5, 0, 0],
-            "width": 0.12125,
+            "width": 0.099,
+            "height": 0.11941875,
+            "depth_test": true
+        },
+        {
+            "id": "ywzj_vehicle:rwr",
+            "script": "ywzj_vehicle:ui/rwr",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [-0.14005875, 2.80902943, 5.11134277],
+            "rotation": [8.5, 0, 0],
+            "width": 0.114125,
+            "height": 0.122684375,
             "depth_test": true
         }
     ],

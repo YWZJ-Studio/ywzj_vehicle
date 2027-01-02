@@ -1,12 +1,44 @@
 <html>
 <head>
+    <meta name="aui-preload" content="true">
     <meta name="aui-viewport" content="mode=fixed, width=480, height=480, scale=native, user-scalable=no">
     <style>
         html, body { margin: 0; padding: 0; background: transparent; pointer-events: none; }
-        #flight { position: absolute; left: 0; top: 0; width: 480px; height: 480px; }
+        body { --ink: #0cda20; }
+        #flight, #readouts { position: absolute; left: 0; top: 0; width: 480px; height: 480px; }
+        #readouts { display: none; color: var(--ink); font-size: 21px; }
+        #readouts.active { display: block; }
+        vehicle-readout {
+            position: absolute;
+            width: 116px;
+            height: 24px;
+            line-height: 24px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .left { left: 0; }
+        .right { right: 0; }
+        .primary { top: 35px; font-size: 34px; height: 34px; line-height: 34px; }
+        .secondary { top: 76px; }
+        .tertiary { top: 107px; }
+        #mach, #overload { font-size: 24px; }
+        .unit { top: 342px; width: 114px; }
+        .bottom { bottom: 39px; width: 180px; font-size: 23px; }
     </style>
 </head>
 <body>
     <vehicle-canvas id="flight" width="480" height="480"></vehicle-canvas>
+    <div id="readouts">
+        <vehicle-readout id="speed" class="left primary"></vehicle-readout>
+        <vehicle-readout id="altitude" class="right primary"></vehicle-readout>
+        <vehicle-readout id="mach" class="left secondary"></vehicle-readout>
+        <vehicle-readout id="overload" class="left tertiary"></vehicle-readout>
+        <vehicle-readout id="range" class="right secondary"></vehicle-readout>
+        <vehicle-readout id="closing" class="right tertiary"></vehicle-readout>
+        <vehicle-readout class="left unit">KM/H</vehicle-readout>
+        <vehicle-readout class="right unit">M</vehicle-readout>
+        <vehicle-readout id="throttle" class="left bottom"></vehicle-readout>
+        <vehicle-readout id="climb" class="right bottom"></vehicle-readout>
+    </div>
 </body>
 </html>

@@ -17,11 +17,9 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.UnmodifiableView;
 import org.mozillaa.javascript.Script;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
+import org.ywzj.vehicle.client.gui.custom.VehicleUiRenderer;
 import org.ywzj.vehicle.client.resource.animation.AnimationControllerDefinition;
-import org.ywzj.vehicle.client.resource.vehicle.AmmoDisplay;
-import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
-import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
+import org.ywzj.vehicle.client.resource.vehicle.*;
 import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
 
@@ -88,7 +86,6 @@ public enum ClientAssetsManager {
     }
 
     private CompletableFuture<Void> apply(ResourceManager resources, Prepared data, Executor client) {
-        // 指令重载和资源包重载可能重叠，上一批完成绑定后再替换动画、控制器和脚本
         applying = applying.handle((ignored, failure) -> null)
                 .thenComposeAsync(ignored -> bake(resources, data, client), client)
                 .whenCompleteAsync((ignored, failure) -> animations.clearData(), client);
@@ -105,7 +102,21 @@ public enum ClientAssetsManager {
         List<Runnable> bindings = new ArrayList<>();
         bindings.add(internalAssets.prepareModels(bakery, resources));
         data.displays().forEach((manager, json) -> bindings.add(manager.prepareModels(json, resources, bakery)));
-        // 全部烘焙完成后再回到客户端线程绑定动画和脚本，等待期间不阻塞渲染
+        bindings.add(() -> {
+            List<VehicleUi> pages = new ArrayList<>();
+            for (BaseDisplay display : vehicleDisplayManager.getDisplayMap().values()) {
+                if (display instanceof VehicleDisplay<?, ?> vehicle) {
+                    pages.addAll(vehicle.getUi());
+                }
+            }
+            for (BaseDisplay display : sightDisplayManager.getDisplayMap().values()) {
+                if (display instanceof SightDisplay sight) {
+                    pages.add(sight.getUi());
+                }
+            }
+            VehicleUiRenderer.preload(pages);
+        });
+
         return bakery.completion().thenRunAsync(() -> bindings.forEach(Runnable::run), client);
     }
 

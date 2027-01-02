@@ -1,5 +1,7 @@
 package org.ywzj.vehicle.client.gui.custom;
 
+import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.AnimationRateLimiter;
+import com.github.mcmodderanchor.simplebedrockmodel.v1.common.time.AnimationClocks;
 import com.sighs.apricityui.canvas.CanvasRenderingContext2D;
 import com.sighs.apricityui.element.Canvas;
 import com.sighs.apricityui.init.Document;
@@ -19,6 +21,9 @@ import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.context.VehicleContext;
 import org.ywzj.vehicle.vehicle.control.SightControl;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * 载具面板调用 {@code render(context, ui)}，炮镜调用 {@code render(context, ui, sight)}
  */
@@ -29,12 +34,15 @@ public final class VehicleUiScript {
     private final Scriptable scope;
     private final Function render;
     private final Object[] arguments;
+    private final List<VehicleCanvas> labeledCanvases = new ArrayList<>();
+    private long nextRenderNanos;
+    private boolean visible;
     private double focalLength;
     private WorldProjection projection;
     double zeroingOffset;
 
     // eye 为视点在窗口局部坐标系中的位置，单位为 CSS 像素
-    record WorldProjection(Vec3 camera, Quaternionf inverse, Vector3f eye) {
+    record WorldProjection(Vec3 camera, Quaternionf inverse, Vector3f eye, int width, int height) {
 
         ScriptVec3 project(ScriptVec3 position) {
             if (position == null || eye.z <= 0) {
@@ -52,9 +60,12 @@ public final class VehicleUiScript {
     }
 
     VehicleUiScript(AbstractVehicle vehicle, Document document, Script script, SightControl.Reticle reticle) {
+        this(new ClientVehicleContext<>(vehicle, vehicle.createScriptContext()), document, script, reticle);
+    }
+
+    VehicleUiScript(ClientVehicleContext<?, ?> clientContext, Document document, Script script, SightControl.Reticle reticle) {
         this.document = document;
-        this.context = vehicle.createScriptContext();
-        var clientContext = new ClientVehicleContext<>(vehicle, context);
+        this.context = clientContext.getScriptContext();
         ScriptContextFactory factory = ScriptContextFactory.get();
         try (Context cx = factory.enterContext()) {
             scope = factory.createScope(cx);
@@ -71,15 +82,28 @@ public final class VehicleUiScript {
     }
 
     boolean update(float partialTick, double focalLength, WorldProjection projection) {
+        long now = AnimationClocks.client().nowNanos();
+        if (now < nextRenderNanos) {
+            return visible;
+        }
+        long interval = AnimationRateLimiter.FPS_60;
+        if (nextRenderNanos == 0 || now - nextRenderNanos >= 2 * interval) {
+            nextRenderNanos = now;
+        }
+        nextRenderNanos = Math.max(nextRenderNanos + interval, now + 1);
+        visible = renderFrame(partialTick, focalLength, projection);
+        return visible;
+    }
+
+    private boolean renderFrame(float partialTick, double focalLength, WorldProjection projection) {
         context.setPartialTick(partialTick);
         this.focalLength = focalLength;
         this.projection = projection;
         zeroingOffset = Double.NaN;
-        for (Element element : document.getElements()) {
-            if (element instanceof VehicleCanvas canvas) {
-                canvas.labels.clear();
-            }
+        for (VehicleCanvas canvas : labeledCanvases) {
+            canvas.labels.clear();
         }
+        labeledCanvases.clear();
         try (Context cx = ScriptContextFactory.get().enterContext(); var ignored = Document.withContext(document)) {
             return !Boolean.FALSE.equals(render.call(cx, scope, scope, arguments));
         }
@@ -90,11 +114,11 @@ public final class VehicleUiScript {
     }
 
     public int getWidth() {
-        return document.getViewport().layoutWidth();
+        return projection == null ? document.getViewport().layoutWidth() : projection.width();
     }
 
     public int getHeight() {
-        return document.getViewport().layoutHeight();
+        return projection == null ? document.getViewport().layoutHeight() : projection.height();
     }
 
     /**
@@ -133,6 +157,9 @@ public final class VehicleUiScript {
         if (!(element(id) instanceof VehicleCanvas canvas)) {
             throw new IllegalArgumentException("Expected vehicle-canvas: " + id);
         }
+        if (canvas.labels.isEmpty()) {
+            labeledCanvases.add(canvas);
+        }
         canvas.labels.add(new VehicleCanvas.Label(text, x, y, height, 0xff000000 | rgb,
                 canvas.getContext("2d").getTransform()));
     }
@@ -146,7 +173,9 @@ public final class VehicleUiScript {
 
     public void setText(String id, String text) {
         Element element = element(id);
-        if (!element.getTextContent().equals(text)) {
+        if (element instanceof VehicleReadout readout) {
+            readout.setValue(text);
+        } else if (!element.getTextContent().equals(text)) {
             element.setTextContent(text);
         }
     }

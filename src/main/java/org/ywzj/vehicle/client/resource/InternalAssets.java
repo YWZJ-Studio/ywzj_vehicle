@@ -31,9 +31,9 @@ public class InternalAssets {
     public static final ResourceLocation REPAIR_TOOL_TEXTURE = YwzjVehicle.modLocation("textures/bedrock/item/repair_tool.png");
     public static final ResourceLocation REPAIR_TOOL_SLOT_TEXTURE = YwzjVehicle.modLocation("textures/item/repair_tool.png");
     public static final ResourceLocation REPAIR_TOOL_ANIMATION = YwzjVehicle.modLocation("item/repair_tool.animation");
-    public static final ResourceLocation ROCKET_MOTOR_FLAME_MODEL = YwzjVehicle.modLocation("effect/rocket_motor_flame");
-    public static final ResourceLocation ROCKET_MOTOR_FLAME_TEXTURE = YwzjVehicle.modLocation("textures/effect/rocket_motor_flame.png");
-    public static final ResourceLocation ROCKET_MOTOR_FLAME_ANIMATION = YwzjVehicle.modLocation("effect/rocket_motor_flame.animation");
+    public static final ResourceLocation AFTERBURNER_FLAME_MODEL = YwzjVehicle.modLocation("effect/afterburner_flame");
+    public static final ResourceLocation AFTERBURNER_FLAME_TEXTURE = YwzjVehicle.modLocation("textures/effect/afterburner_flame.png");
+    public static final ResourceLocation AFTERBURNER_FLAME_ANIMATION = YwzjVehicle.modLocation("effect/afterburner_flame.animation");
     public static final ResourceLocation MACHINE_MAX_BLOCK_MODEL = YwzjVehicle.modLocation("block/machine_max_block");
     public static final ResourceLocation MACHINE_MAX_BLOCK_TEXTURE = YwzjVehicle.modLocation("textures/block/machine_max_block.png");
     public static final ResourceLocation GAS_STATION_BLOCK_MODEL = YwzjVehicle.modLocation("block/gas_station_block");
@@ -45,21 +45,23 @@ public class InternalAssets {
     private BedrockAnimation rocketMotorFlameAnimation;
 
     Runnable prepareModels(ModelBakery bakery, ResourceManager resources) {
-        var pendingRocketMotorFlameModel = bakery.bake(ROCKET_MOTOR_FLAME_MODEL, ModelBakery.PRESERVE_ALL_BONES);
+        var pendingAfterburnerModel = bakery.bake(AFTERBURNER_FLAME_MODEL, ModelBakery.PRESERVE_ALL_BONES);
         return () -> {
             loadRepairTool(resources);
-            var baked = pendingRocketMotorFlameModel.join();
+            var baked = pendingAfterburnerModel.join();
             if (baked == null) {
-                throw new IllegalStateException("Failed to load rocket motor flame model.");
+                throw new IllegalStateException("Failed to load afterburner flame model.");
             }
             rocketMotorFlameModel = baked.createInstance();
             for (var bone : rocketMotorFlameModel.getBoneIndexes()) {
                 bone.illuminated = true;
             }
-            rocketMotorFlameAnimation = ClientAssetsManager.INSTANCE.getAnimation(ROCKET_MOTOR_FLAME_ANIMATION)
+            rocketMotorFlameAnimation = ClientAssetsManager.INSTANCE.getAnimation(AFTERBURNER_FLAME_ANIMATION)
                     .map(pojo -> BedrockAnimation.createAnimation(pojo, baked))
-                    .flatMap(animations -> animations.stream().findFirst())
-                    .orElseThrow(() -> new IllegalStateException("Failed to load rocket motor flame animation."));
+                    .flatMap(animations -> animations.stream()
+                            .filter(clip -> "afterburner_loop".equals(clip.getName()))
+                            .findFirst())
+                    .orElseThrow(() -> new IllegalStateException("Failed to load afterburner_loop animation."));
         };
     }
 

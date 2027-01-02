@@ -18,6 +18,7 @@ import org.ywzj.vehicle.client.render.animation.util.AnimationHandler;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.context.VehicleContext;
 import org.ywzj.vehicle.vehicle.part.SuspensionUnit;
+import org.ywzj.vehicle.vehicle.passenger.WarningReceiver;
 import org.ywzj.vehicle.vehicle.weapon.seeker.Radar;
 
 import java.util.ArrayList;
@@ -154,6 +155,10 @@ public class ClientVehicleContext<E extends AbstractVehicle, S extends VehicleCo
 
     public Radar.Info getRadar(String partId) {
         return Radar.Info.of(entity, partId, scriptContext.getPartialTick());
+    }
+
+    public WarningReceiver.Info getRwr() {
+        return entity.warningReceiver == null ? null : entity.warningReceiver.getInfo(scriptContext.getPartialTick());
     }
 
 }

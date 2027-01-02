@@ -192,7 +192,9 @@ dependencies {
     // 各类模组的兼容性测试
     modLocalRuntime 'curse.maven:configured-457570:5180900'
     modLocalRuntime 'curse.maven:spark-361579:4738952'
-    // ar
+    // 优化
+    def oculus = 'curse.maven:oculus-581495:6020952'
+    modCompileOnly oculus
     modLocalRuntime 'curse.maven:accelerated-rendering-1314021:8448250'
     // tacz
     modImplementation 'curse.maven:timeless-and-classics-zero-1028108:10115732'
@@ -213,7 +215,7 @@ dependencies {
     if (!project.gradle.startParameter.taskNames.any { it.contains('runServer') }) {
         modLocalRuntime 'maven.modrinth:embeddium:0.3.31+mc1.20.1'
         modLocalRuntime 'curse.maven:rubidium-extra-654373:6101745'
-        modLocalRuntime 'curse.maven:oculus-581495:6020952'
+        modLocalRuntime oculus
     }
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'

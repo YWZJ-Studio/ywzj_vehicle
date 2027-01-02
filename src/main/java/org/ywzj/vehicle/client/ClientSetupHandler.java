@@ -31,7 +31,7 @@ import org.ywzj.vehicle.client.render.entity.vehicle.custom.Ztl11Renderer;
 import org.ywzj.vehicle.client.render.entity.weapon.AmmoEntityRenderer;
 import org.ywzj.vehicle.client.render.entity.weapon.BulletEntityRenderer;
 import org.ywzj.vehicle.client.render.entity.weapon.DecoyFlareEntityRenderer;
-import org.ywzj.vehicle.client.render.entity.weapon.RocketEntityRenderer;
+import org.ywzj.vehicle.client.render.entity.weapon.RocketPropelledEntityRenderer;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.InternalAssets;
 import org.ywzj.vehicle.client.screen.GasStationScreen;
@@ -73,11 +73,12 @@ public class ClientSetupHandler {
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.HTF5980.get(), VehicleRender::new));
 
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.BULLET.get(), BulletEntityRenderer::new));
-        event.enqueueWork(() -> EntityRenderers.register(AllEntities.ROCKET.get(), RocketEntityRenderer::new));
+        event.enqueueWork(() -> EntityRenderers.register(AllEntities.ROCKET.get(),
+                ctx -> new RocketPropelledEntityRenderer<>(ctx, InternalAssets.ROCKET_57MM_MODEL, InternalAssets.ROCKET_57MM_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.AERIAL_BOMB.get(),
                 ctx -> new AmmoEntityRenderer<>(ctx, AmmoEntity::getWeaponId, InternalAssets.AERIAL_BOMB_MODEL, InternalAssets.AERIAL_BOMB_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.MISSILE.get(),
-                ctx -> new AmmoEntityRenderer<>(ctx, AmmoEntity::getWeaponId, InternalAssets.MISSILE_AKD10_MODEL, InternalAssets.MISSILE_AKD10_TEXTURE)));
+                ctx -> new RocketPropelledEntityRenderer<>(ctx, InternalAssets.MISSILE_AKD10_MODEL, InternalAssets.MISSILE_AKD10_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.SMOKE_GRENADE.get(),
                 ctx -> new AmmoEntityRenderer<>(ctx, GrenadeEntity::getWeaponId, InternalAssets.GRENADE_40MM_MODEL, InternalAssets.GRENADE_40MM_TEXTURE)));
         event.enqueueWork(() -> EntityRenderers.register(AllEntities.APS_GRENADE.get(),

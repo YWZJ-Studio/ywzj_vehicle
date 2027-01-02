@@ -8,6 +8,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.ywzj.vehicle.YwzjVehicle;
@@ -66,37 +67,39 @@ public class OverloadHandler implements ResourceManagerReloadListener {
         return true;
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (!active) {
+        if (!active || event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             return;
         }
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            Minecraft minecraft = Minecraft.getInstance();
-            ensureChain(minecraft);
+        float stamina = LocalVehiclePlayer.instance.stamina;
+        float capacity = AllConfigs.common.overloadCapacityMultiplier.get().floatValue();
+        float positiveStart = 100 - 30 * capacity;
+        float negativeStart = 100 + 10 * capacity;
+        int type;
+        float progress;
+        if (stamina < positiveStart) {
+            type = 2;
+            progress = (positiveStart - stamina) / (70 * capacity);
+        } else if (stamina > negativeStart) {
+            type = 1;
+            progress = (stamina - negativeStart) / (50 * capacity);
+        } else {
+            return;
+        }
+
+        Minecraft mc = Minecraft.getInstance();
+        if (!ensureChain(mc) || !(postChain instanceof PostPassesGetter getter)) {
+            return;
+        }
+        for (PostPass pass : getter.getPasses()) {
+            pass.getEffect().safeGetUniform("Progress").set(progress);
+            pass.getEffect().safeGetUniform("Type").set(type);
+        }
+        try {
             postChain.process(event.getPartialTick());
-            if (postChain instanceof PostPassesGetter getter) {
-                for (PostPass pass : getter.getPasses()) {
-                    float stamina = LocalVehiclePlayer.instance.stamina;
-                    float overloadCapacityMultiplier = AllConfigs.common.overloadCapacityMultiplier.get().floatValue();
-                    float positiveEffectStart = 100 - 30 * overloadCapacityMultiplier;
-                    float negativeEffectStart = 100 + 10 * overloadCapacityMultiplier;
-                    if (stamina < positiveEffectStart) {
-                        float positiveGLimit = 100 - 100 * overloadCapacityMultiplier;
-                        float progress = (positiveEffectStart - stamina) / (positiveEffectStart - positiveGLimit);
-                        pass.getEffect().safeGetUniform("Progress").set(progress);
-                        pass.getEffect().safeGetUniform("Type").set(2);
-                    } else if (stamina > negativeEffectStart) {
-                        float negativeGLimit = 100 + 60 * overloadCapacityMultiplier;
-                        float progress = (stamina - negativeEffectStart) / (negativeGLimit - negativeEffectStart);
-                        pass.getEffect().safeGetUniform("Progress").set(progress);
-                        pass.getEffect().safeGetUniform("Type").set(1);
-                    } else {
-                        pass.getEffect().safeGetUniform("Progress").set(0f);
-                    }
-                }
-            }
-            Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+        } finally {
+            mc.getMainRenderTarget().bindWrite(true);
         }
     }
 

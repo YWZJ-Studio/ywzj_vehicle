@@ -2,6 +2,8 @@ package org.ywzj.vehicle.item;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -35,8 +37,11 @@ public class FuelTankItem extends VehicleItem {
                 if (target instanceof AbstractVehicle vehicle) {
                     ItemStack fuelTankItemStack = player.getItemInHand(pHand);
                     int amount = fuelTankItemStack.getMaxDamage() - fuelTankItemStack.getDamageValue();
-                    amount = (int) vehicle.addEnergy(amount);
-                    ((FuelTankItem) AllItems.FUEL_TANK.get()).remain(fuelTankItemStack, amount);
+                    int remaining = (int) vehicle.addEnergy(amount);
+                    ((FuelTankItem) AllItems.FUEL_TANK.get()).remain(fuelTankItemStack, remaining);
+                    if (remaining < amount) {
+                        player.level().playSound(null, player, SoundEvents.BREWING_STAND_BREW, SoundSource.PLAYERS, 1.0F, 1.0F);
+                    }
                     return InteractionResult.sidedSuccess(player.level().isClientSide);
                 }
             }

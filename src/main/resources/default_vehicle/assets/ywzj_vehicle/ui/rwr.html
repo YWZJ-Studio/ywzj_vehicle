@@ -1,0 +1,42 @@
+<html>
+<head>
+    <meta name="aui-preload" content="true">
+    <meta name="aui-viewport" content="mode=fixed, width=320, height=320, scale=native, user-scalable=no">
+    <style>
+        html, body { margin: 0; padding: 0; background: transparent; pointer-events: none; }
+        body {
+            --screen: #041710;
+            --grid: #215f49;
+            --frame: #4dbc79;
+            --ink: #67ff96;
+            --lock: #ffbf42;
+            --missile: #ff5555;
+        }
+        #rwr, #readouts { position: absolute; left: 0; top: 0; width: 320px; height: 320px; }
+        #readouts { transform-origin: 0 0; font-size: 22px; color: var(--ink); }
+        .lock #readouts { color: var(--lock); }
+        .missile #readouts { color: var(--missile); }
+        vehicle-readout {
+            position: absolute;
+            height: 22px;
+            line-height: 22px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        #title { left: 1.2222px; top: 10.4444px; width: 62px; color: var(--ink); }
+        #alert, #bearing { right: -1.2222px; width: 76px; }
+        #alert { top: 10.4444px; }
+        #bearing { top: 294.4444px; }
+        #source { left: 9px; top: 294.8333px; width: 96px; height: 21px; font-size: 21px; line-height: 21px; }
+    </style>
+</head>
+<body>
+    <vehicle-canvas id="rwr" width="320" height="320"></vehicle-canvas>
+    <div id="readouts">
+        <vehicle-readout id="title">RWR</vehicle-readout>
+        <vehicle-readout id="alert"></vehicle-readout>
+        <vehicle-readout id="bearing"></vehicle-readout>
+        <vehicle-readout id="source"></vehicle-readout>
+    </div>
+</body>
+</html>

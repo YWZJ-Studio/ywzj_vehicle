@@ -1,6 +1,7 @@
 const RAD = Math.PI / 180
 const INK = "#0cda20"
 const RGB = parseInt(INK.slice(1), 16)
+let hudInk
 const DIRECTIONS = ["S", "SW", "W", "NW", "N", "NE", "E", "SE"]
 const FIELD = { x: 130, y: 170 }
 const MARKER = { halfWidth: 27, top: 24, bottom: 15 }
@@ -225,11 +226,21 @@ function radarTargets(g, ui, radar, marker, gaps) {
     return track || weapon
 }
 
+function signed(value) {
+    return (value > 0 ? "+" : "") + value
+}
+
 function render(context, ui) {
-    const g = ui.getDocument().getElementById("flight").getContext("2d")
+    if (!hudInk) {
+        const doc = ui.getDocument()
+        const color = String(doc.body.getCustomProperty("--ink") || INK)
+        hudInk = { color, rgb: parseInt(color.slice(1), 16) }
+        doc.getElementById("readouts").setClassName("active")
+    }
+    const g = ui.getContext2D("flight")
     const focal = ui.getFocalLength()
     function label(text, x, y, size) {
-        ui.drawMinecraftText("flight", String(text), x, y, size, RGB)
+        ui.drawMinecraftText("flight", String(text), x, y, size, hudInk.rgb)
     }
     const yaw = context.getViewYRot()
     const pitch = -context.getViewXRot()
@@ -239,7 +250,7 @@ function render(context, ui) {
     const altitude = context.getY()
 
     g.reset()
-    g.setStrokeStyle(INK)
+    g.setStrokeStyle(hudInk.color)
     g.setLineCap("round")
     g.setLineJoin("round")
 
@@ -260,19 +271,12 @@ function render(context, ui) {
     attitude(g, label, focal, pitch, roll, gaps)
     g.restore()
 
-    label(Math.round(speed), 58, 52, 34)
-    label(Math.round(altitude), 422, 52, 34)
-    label("M " + (speed / 1224).toFixed(2), 58, 88, 24)
-    label("G " + context.getOverload().toFixed(1), 58, 119, 24)
-    if (track) {
-        const closing = Math.round(track.closingSpeed() * 20)
-        label("R " + Math.round(track.distance()), 422, 88, 21)
-        label("VC " + (closing > 0 ? "+" : "") + closing, 422, 119, 21)
-    }
-    label("KM/H", 57, 354, 21)
-    label("M", 423, 354, 21)
-    const bottom = centerY + FIELD.y + 19
-    label("THR " + Math.round(context.getThrottleLevel()) + "%", 90, bottom, 23)
-    const climb = Math.round(v.y * 20)
-    label((climb > 0 ? "+" : "") + climb + " M/S", 390, bottom, 23)
+    ui.setText("speed", String(Math.round(speed)))
+    ui.setText("altitude", String(Math.round(altitude)))
+    ui.setText("mach", "M " + (speed / 1224).toFixed(2))
+    ui.setText("overload", "G " + context.getOverload().toFixed(1))
+    ui.setText("range", track ? "R " + Math.round(track.distance()) : "")
+    ui.setText("closing", track ? "VC " + signed(Math.round(track.closingSpeed() * 20)) : "")
+    ui.setText("throttle", "THR " + Math.round(context.getThrottleLevel()) + "%")
+    ui.setText("climb", signed(Math.round(v.y * 20)) + " M/S")
 }

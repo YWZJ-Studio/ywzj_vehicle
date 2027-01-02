@@ -1,10 +1,5 @@
 package org.ywzj.vehicle.entity.weapon;
 
-import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
-import com.maydaymemory.mae.control.runner.AnimationContext;
-import com.maydaymemory.mae.control.runner.AnimationRunner;
-import com.maydaymemory.mae.control.runner.PlayingState;
-import com.maydaymemory.mae.control.runner.StopState;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
@@ -20,8 +15,6 @@ import org.ywzj.vehicle.all.AllEntities;
 import org.ywzj.vehicle.all.AllSounds;
 import org.ywzj.vehicle.audio.VehicleSound;
 import org.ywzj.vehicle.client.particle.RocketSmokeEmitter;
-import org.ywzj.vehicle.client.resource.ClientAssetsManager;
-import org.ywzj.vehicle.client.resource.InternalAssets;
 import org.ywzj.vehicle.custom.CommonAssetsManager;
 import org.ywzj.vehicle.custom.weapon.VehicleWeaponIndex;
 import org.ywzj.vehicle.custom.weapon.data.VehicleRocketWeaponData;
@@ -39,7 +32,6 @@ public class RocketEntity extends AmmoEntity {
     public float motorBurnTime;
     public Vec3 engineNozzleOffset;
     public float dragCoefficient;
-    public AnimationRunner animationRunner;
     private VehicleSound sound;
     private RocketSmokeEmitter smokeEmitter;
 
@@ -77,14 +69,6 @@ public class RocketEntity extends AmmoEntity {
         VehicleWeaponIndex<?, ?> vehicleWeaponIndex = CommonAssetsManager.vehicleWeaponManager().getIndex(getWeaponId()).orElse(null);
         if (vehicleWeaponIndex != null && vehicleWeaponIndex.data() instanceof VehicleRocketWeaponData data) {
             initRocket(data);
-        }
-        InternalAssets assets = ClientAssetsManager.INSTANCE.getInternalAssets();
-        BedrockAnimation flameAnimation = assets.getRocketMotorFlameAnimation();
-        AnimationContext animContext = new AnimationContext(flameAnimation.getSpecifiedEndTimeS());
-        animationRunner = new AnimationRunner(flameAnimation, animContext);
-        animationRunner.setState(new PlayingState(System::nanoTime, StopState::new));
-        if (triggered) {
-            animContext.setProgress(flameAnimation.getSpecifiedEndTimeS());
         }
     }
 

@@ -372,6 +372,20 @@ public class VehicleContext<E extends AbstractVehicle> extends BaseScriptContext
         return entity.getPartUnit(id).map(part -> part.getOwner() != null).orElse(false);
     }
 
+    /**
+     * 部件当前的血量
+     */
+    public float getPartHealth(String id) {
+        return entity.getPartUnit(id).map(PartUnit::getHealth).orElse(-1f);
+    }
+
+    /**
+     * 部件的最大血量
+     */
+    public float getPartMaxHealth(String id) {
+        return entity.getPartUnit(id).map(PartUnit::getMaxHealth).orElse(-1f);
+    }
+
     public boolean isPartDestroyed(String id) {
         return entity.getPartUnit(id).map(PartUnit::isDestroyed).orElse(false);
     }

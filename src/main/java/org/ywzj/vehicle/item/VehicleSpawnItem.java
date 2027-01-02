@@ -100,7 +100,9 @@ public class VehicleSpawnItem extends VehicleItem {
         if (vehicleDataOptional.isPresent()) {
             Entity vehicle = vehicleDataOptional.get().construct(level, hitResult.getLocation(), 0, player.getYRot());
             if (level.addFreshEntity(vehicle)) {
-                itemStack.shrink(1);
+                if (!player.getAbilities().instabuild) {
+                    itemStack.shrink(1);
+                }
                 return InteractionResultHolder.sidedSuccess(itemStack, false);
             }
         }

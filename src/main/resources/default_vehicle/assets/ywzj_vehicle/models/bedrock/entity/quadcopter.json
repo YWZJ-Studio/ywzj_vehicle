@@ -2588,6 +2588,82 @@
                     ]
                 },
                 {
+                    "name": "illum_front_left",
+                    "parent": "wing1",
+                    "pivot": [-20.28939, 11.375, 17.9518],
+                    "cubes": [
+                        {
+                            "origin": [-20.30939, 11.125, 14.9318],
+                            "size": [3.04, 0.5, 3.04],
+                            "uv": {
+                                "north": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "east": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "south": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "west": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "up": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "down": {"uv": [85, 60], "uv_size": [1, 1]}
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "illum_front_right",
+                    "parent": "wing2",
+                    "pivot": [20.28939, 11.375, 17.9518],
+                    "cubes": [
+                        {
+                            "origin": [17.26939, 11.125, 14.9318],
+                            "size": [3.04, 0.5, 3.04],
+                            "uv": {
+                                "north": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "east": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "south": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "west": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "up": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "down": {"uv": [85, 42], "uv_size": [1, 1]}
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "illum_rear_left",
+                    "parent": "wing3",
+                    "pivot": [-20.15681, 11.375, -18.46922],
+                    "cubes": [
+                        {
+                            "origin": [-20.17681, 11.125, -18.48922],
+                            "size": [3.04, 0.5, 3.04],
+                            "uv": {
+                                "north": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "east": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "south": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "west": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "up": {"uv": [85, 42], "uv_size": [1, 1]},
+                                "down": {"uv": [85, 42], "uv_size": [1, 1]}
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "illum_rear_right",
+                    "parent": "wing4",
+                    "pivot": [20.15681, 11.375, -18.46922],
+                    "cubes": [
+                        {
+                            "origin": [17.13681, 11.125, -18.48922],
+                            "size": [3.04, 0.5, 3.04],
+                            "uv": {
+                                "north": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "east": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "south": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "west": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "up": {"uv": [85, 60], "uv_size": [1, 1]},
+                                "down": {"uv": [85, 60], "uv_size": [1, 1]}
+                            }
+                        }
+                    ]
+                },
+                {
                     "name": "ropes",
                     "parent": "quadcopter",
                     "pivot": [1, 5.75, -0.95],

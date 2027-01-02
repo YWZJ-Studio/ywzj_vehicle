@@ -3,8 +3,11 @@ package org.ywzj.vehicle.client.gui.custom;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
+import com.sighs.apricityui.layout.Size;
 import com.sighs.apricityui.parser.HTML;
 import com.sighs.apricityui.render.Base;
+import com.sighs.apricityui.resource.async.style.StyleAsyncHandler;
+import com.sighs.apricityui.viewport.ApricityViewport;
 import com.sighs.apricityui.world.WorldWindow;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -21,24 +24,67 @@ import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleUi;
+import org.ywzj.vehicle.client.resource.vehicle.VehicleUiPojo.Target;
+import org.ywzj.vehicle.compat.TranslucentRenderCompat;
 import org.ywzj.vehicle.entity.vehicle.AbstractVehicle;
 import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 import org.ywzj.vehicle.vehicle.control.SightControl;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 
 @Mod.EventBusSubscriber(value = Dist.CLIENT)
 public final class VehicleUiRenderer {
 
     private static final Map<AbstractVehicle, VehicleDisplay<?, ?>> visible = new LinkedHashMap<>();
     private static final Map<Key, Panel> panels = new LinkedHashMap<>();
+    private static final VehicleUiWarmup warmup = new VehicleUiWarmup();
+    private static final PoseStack worldPose = new PoseStack();
+    private static RenderLevelStageEvent.Stage drawStage;
     private static float projectionY;
 
     private record Key(AbstractVehicle vehicle, VehicleUi ui, SightControl.Reticle reticle) {}
 
     static {
         Element.register("VEHICLE-CANVAS", VehicleCanvas::new);
+        Element.register("VEHICLE-READOUT", VehicleReadout::new);
+    }
+
+    private static boolean registerTemplate(String path, String html) {
+        if (html.equals(HTML.getTemple(path))) {
+            return false;
+        }
+        HTML.putTemple(path, html);
+        return true;
+    }
+
+    public static void preload(List<VehicleUi> pages) {
+        Set<String> changed = new HashSet<>();
+        for (VehicleUi ui : pages) {
+            String path = ui.templatePath();
+            if (registerTemplate(path, ui.html)) {
+                changed.add(path);
+            }
+        }
+        warmup.prepare(pages);
+        if (changed.isEmpty()) {
+            return;
+        }
+        HTML.prepareTemplates();
+        for (var template : HTML.preparedTemplateResources()) {
+            String path = template.path();
+            if (!changed.contains(path)) {
+                continue;
+            }
+            try {
+                var viewport = ApricityViewport.spec(path).createState(path).resolve(Minecraft.getInstance().getWindow());
+                StyleAsyncHandler.INSTANCE.warmUpTemplateStyles(path,
+                        template.externalStyleSrcs(),
+                        template.inlineStyles(),
+                        new Size(viewport.layoutWidth(), viewport.layoutHeight()));
+            } catch (RuntimeException e) {
+                YwzjVehicle.LOGGER.warn("Failed to preload vehicle UI {}", path, e);
+            }
+        }
     }
 
     public static void collect(AbstractVehicle vehicle, VehicleDisplay<?, ?> display) {
@@ -49,11 +95,15 @@ public final class VehicleUiRenderer {
     public static void onWorld(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             visible.clear();
+        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            worldPose.last().pose().set(event.getPoseStack().last().pose());
+            worldPose.last().normal().set(event.getPoseStack().last().normal());
+            drawStage = TranslucentRenderCompat.drawStage();
         }
-        // AUI 半透明背景会写入深度，需在粒子之后绘制
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+        if (event.getStage() != drawStage) {
             return;
         }
+        drawStage = null;
         projectionY = event.getProjectionMatrix().m11();
         LocalVehiclePlayer player = LocalVehiclePlayer.instance;
         if (player != null && player.onVehicle() && !visible.containsKey(player.vehicle)) {
@@ -72,8 +122,8 @@ public final class VehicleUiRenderer {
                 Key key = new Key(vehicle, ui, null);
                 Panel panel = panels.computeIfAbsent(key, Panel::new);
                 panel.active = true;
-                if (ui.target == VehicleUi.Target.WORLD) {
-                    panel.draw(event.getPoseStack(), event.getPartialTick(), event);
+                if (ui.target == Target.WORLD) {
+                    panel.draw(worldPose, event.getPartialTick(), event);
                 }
             }
         }
@@ -96,11 +146,15 @@ public final class VehicleUiRenderer {
     @SubscribeEvent
     public static void onScreen(RenderGuiEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.options.hideGui || mc.level == null) {
+        if (mc.level == null || mc.player == null || mc.screen != null) {
+            return;
+        }
+        warmup.advance(event.getGuiGraphics());
+        if (mc.options.hideGui) {
             return;
         }
         for (Panel panel : panels.values()) {
-            if (panel.key.reticle == null && panel.key.ui.target == VehicleUi.Target.SCREEN) {
+            if (panel.key.reticle == null && panel.key.ui.target == Target.SCREEN) {
                 panel.draw(event.getGuiGraphics().pose(), event.getPartialTick(), null);
             }
         }
@@ -132,6 +186,7 @@ public final class VehicleUiRenderer {
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        warmup.reset();
         visible.clear();
         panels.values().forEach(Panel::close);
         panels.clear();
@@ -151,6 +206,25 @@ public final class VehicleUiRenderer {
             this.key = key;
         }
 
+        private static WorldWindow createWindow(String path, VehicleUi ui) {
+            if (ui.height == null) {
+                return new WorldWindow(path, Vec3.ZERO, ui.maxDistance);
+            }
+            // 保留小数像素，让 AUI 按模型开口的实际比例居中、裁剪，画布和文字共用一个缩放系数。
+            float aspect = ui.width / ui.height;
+            return new WorldWindow(path, Vec3.ZERO, ui.maxDistance) {
+                @Override
+                public float getWidth() {
+                    return Math.min(super.getWidth(), super.getHeight() * aspect);
+                }
+
+                @Override
+                public float getHeight() {
+                    return Math.min(super.getHeight(), super.getWidth() / aspect);
+                }
+            };
+        }
+
         private void ensureOpen() {
             if (document != null && !document.isDisposed()) {
                 return;
@@ -158,11 +232,9 @@ public final class VehicleUiRenderer {
             script = null;
             VehicleUi ui = key.ui;
             String path = ui.templatePath();
-            if (!ui.html.equals(HTML.getTemple(path))) {
-                HTML.putTemple(path, ui.html);
-            }
-            if (ui.target == VehicleUi.Target.WORLD) {
-                window = new WorldWindow(path, Vec3.ZERO, ui.maxDistance);
+            registerTemplate(path, ui.html);
+            if (ui.target == Target.WORLD) {
+                window = createWindow(path, ui);
                 window.setMaxDisplayDistance(ui.maxDistance);
                 window.setDepthTest(ui.depthTest);
                 document = window.document;
@@ -199,11 +271,12 @@ public final class VehicleUiRenderer {
                     window.setOrientation(rotation.rotateYXZ(
                             (float) Math.toRadians(-ui.rotation.y), (float) Math.toRadians(ui.rotation.x),
                             (float) Math.toRadians(ui.rotation.z)).rotateY((float) Math.PI));
-                    window.setScale(ui.width / window.getWidth());
+                    float width = window.getWidth();
+                    window.setScale(ui.width / width);
                     Quaternionf inverse = new Quaternionf(rotation).conjugate();
                     Vector3f eye = inverse.transform(camera.subtract(position).toVector3f()).div(window.getScale());
                     focalLength = Math.abs(eye.z);
-                    projection = new VehicleUiScript.WorldProjection(camera, inverse, eye);
+                    projection = new VehicleUiScript.WorldProjection(camera, inverse, eye, (int) Math.ceil(width), (int) Math.ceil(window.getHeight()));
                 } else {
                     ensureOpen();
                     focalLength = projectionY * document.getViewport().layoutHeight() * 0.5;

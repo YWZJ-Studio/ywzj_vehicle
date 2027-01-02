@@ -5,6 +5,28 @@
     "slot_texture": "ywzj_vehicle:textures/slot/ah_6.png",
     "animations": "ywzj_vehicle:entity/ah_6.animation",
     "animation_controller": "ywzj_vehicle:ah_6_controller",
+    "ui": [
+        {
+            "id": "ywzj_vehicle:attitude_indicator",
+            "script": "ywzj_vehicle:ui/attitude_indicator",
+            "target": "world",
+            "view": "operator",
+            "offset": [0.368672, 1.86794295, 2.03741248],
+            "rotation": [12.5, 0, 0],
+            "width": 0.28075,
+            "depth_test": true
+        },
+        {
+            "id": "ywzj_vehicle:attitude_indicator",
+            "script": "ywzj_vehicle:ui/attitude_indicator",
+            "target": "world",
+            "view": "operator",
+            "offset": [-0.368672, 1.86794295, 2.03741248],
+            "rotation": [12.5, 0, 0],
+            "width": 0.28075,
+            "depth_test": true
+        }
+    ],
     "sounds": {
         "engine_start": "ywzj_vehicle:ah_6_engine_start",
         "engine_run": "ywzj_vehicle:ah_6_engine_run"

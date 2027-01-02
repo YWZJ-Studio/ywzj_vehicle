@@ -38,7 +38,6 @@ public class ThermalHandler implements ResourceManagerReloadListener {
     private static PostChain thermalChain;
     private static int lastWidth = 0;
     private static int lastHeight = 0;
-    private static boolean seeThroughWalls = false;
     private static final double THERMAL_RANGE = 512;
     private static final double THERMAL_RANGE_SQ = THERMAL_RANGE * THERMAL_RANGE;
     private static final List<ParticleRenderType> THERMAL_PARTICLE_TYPES = List.of(ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT, RocketPropulsionSmokeParticle.RENDER_TYPE);
@@ -100,7 +99,6 @@ public class ThermalHandler implements ResourceManagerReloadListener {
             lastWidth = mc.getWindow().getWidth();
             lastHeight = mc.getWindow().getHeight();
             thermalChain.resize(lastWidth, lastHeight);
-            seeThroughWalls = false;
         }
         return true;
     }
@@ -118,16 +116,17 @@ public class ThermalHandler implements ResourceManagerReloadListener {
         thermalBuffer.setClearColor(0.0F, 0.0F, 0.0F, 0.0F);
         thermalBuffer.clear(Minecraft.ON_OSX);
 
-        // 复制主深度缓冲以实现方块遮挡，仅首次成功前尝试
-        if (!seeThroughWalls) {
-            if (mc.getMainRenderTarget().isStencilEnabled() && !thermalBuffer.isStencilEnabled()) {
-                thermalBuffer.enableStencil();
-            }
-            try {
-                thermalBuffer.copyDepthFrom(mc.getMainRenderTarget());
-            } catch (Throwable ignored) {
-                seeThroughWalls = true;
-            }
+        RenderTarget main = mc.getMainRenderTarget();
+        if (main.isStencilEnabled() && !thermalBuffer.isStencilEnabled()) {
+            thermalBuffer.enableStencil();
+        }
+        try {
+            thermalBuffer.copyDepthFrom(main);
+        } catch (RuntimeException e) {
+            YwzjVehicle.LOGGER.warn("Failed to copy world depth for thermal imaging", e);
+            cleanup();
+            main.bindWrite(true);
+            return;
         }
 
         thermalBuffer.bindWrite(true);

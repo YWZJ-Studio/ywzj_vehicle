@@ -8,8 +8,6 @@ import com.sighs.apricityui.render.Base;
 import com.sighs.apricityui.render.Rect;
 import com.sighs.apricityui.spi.AuiServices;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.LightTexture;
 import org.joml.Matrix4f;
 
 import java.util.ArrayList;
@@ -26,6 +24,10 @@ final class VehicleCanvas extends Canvas {
         this.tagName = tagName;
     }
 
+    boolean hasTexture() {
+        return textureLocation != null;
+    }
+
     @Override
     protected void drawCanvas(PoseStack poseStack, Rect rect) {
         super.drawCanvas(poseStack, rect);
@@ -34,25 +36,19 @@ final class VehicleCanvas extends Canvas {
         }
         Base.commitLocalDraws();
         var origin = rect.getContentPosition();
-        Minecraft mc = Minecraft.getInstance();
-        var buffers = mc.renderBuffers().bufferSource();
-        Font font = mc.font;
-        Font.DisplayMode mode = Base.isDepthTestEnabled() ? Font.DisplayMode.NORMAL : Font.DisplayMode.SEE_THROUGH;
         poseStack.pushPose();
         try {
             poseStack.translate(origin.x, origin.y, 0);
             Base.offsetPaintDepth(poseStack, 0.25f);
             for (Label label : labels) {
                 DOMMatrix t = label.transform;
-                float scale = label.height / font.lineHeight;
                 Matrix4f pose = new Matrix4f(poseStack.last().pose()).mul(new Matrix4f()
                         .m00((float) t.a).m01((float) t.b).m10((float) t.c).m11((float) t.d)
                         .m30((float) t.e).m31((float) t.f))
-                        .translate(label.x, label.y, 0).scale(scale, scale, 1);
-                font.drawInBatch(label.text, -font.width(label.text) / 2f, -font.lineHeight / 2f,
-                        label.color, false, pose, buffers, mode, 0, LightTexture.FULL_BRIGHT);
+                        .translate(label.x, label.y, 0);
+                VehicleReadout.drawCentered(pose, label.text, label.height, label.color);
             }
-            buffers.endBatch();
+            Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
         } finally {
             poseStack.popPose();
         }

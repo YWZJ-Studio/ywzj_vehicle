@@ -16,7 +16,6 @@ import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
 import org.ywzj.vehicle.client.resource.vehicle.BaseDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.SightDisplay;
 import org.ywzj.vehicle.client.resource.vehicle.VehicleDisplay;
-import org.ywzj.vehicle.client.resource.vehicle.VehicleUi;
 import org.ywzj.vehicle.custom.ScriptManager;
 import org.ywzj.vehicle.custom.serialize.GsonUtil;
 import org.ywzj.vehicle.util.ResourceScanner;
@@ -85,7 +84,7 @@ public class DisplayManager {
                 display.setDisplayId(displayIdAndDataJson.getKey());
                 Runnable bind = display.prepareModels(bakery);
                 if (display instanceof VehicleDisplay<?, ?> vehicleDisplay) {
-                    vehicleDisplay.setUi(VehicleUi.load(obj.get("ui"), display.getDisplayId(), manager, scriptManager));
+                    vehicleDisplay.initializeUi(manager, scriptManager);
                     if (vehicleDisplay.getCabinDisplay() != null) {
                         Runnable body = bind;
                         Runnable cabin = vehicleDisplay.getCabinDisplay().prepareModels(bakery);
@@ -95,7 +94,7 @@ public class DisplayManager {
                         };
                     }
                 } else if (display instanceof SightDisplay sight) {
-                    sight.setUi(VehicleUi.load(obj.get("ui"), display.getDisplayId(), manager, scriptManager));
+                    sight.initializeUi(manager, scriptManager);
                 }
                 pending.add(new Pending(display, bind));
             } catch (Exception e) {

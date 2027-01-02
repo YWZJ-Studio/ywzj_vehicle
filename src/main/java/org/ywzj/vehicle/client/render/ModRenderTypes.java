@@ -39,7 +39,7 @@ public class ModRenderTypes extends RenderType {
         CompositeState state = CompositeState.builder()
                 .setTextureState(new TextureStateShard(location, false, false))
                 .setShaderState(RENDERTYPE_EYES_SHADER)
-                .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                .setTransparencyState(LIGHTNING_TRANSPARENCY)
                 .setCullState(NO_CULL)
                 .setWriteMaskState(COLOR_WRITE)
                 .createCompositeState(false);

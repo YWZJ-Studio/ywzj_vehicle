@@ -13,9 +13,12 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.ywzj.vehicle.compat.TranslucentRenderCompat;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Mod.EventBusSubscriber(value = Dist.CLIENT)
@@ -27,8 +30,21 @@ public final class LateTranslucentRenderPass {
     private static byte[] triangleData = new byte[0];
     private static RenderType currentType;
     private static boolean collecting;
+    private static RenderLevelStageEvent.Stage drawStage;
 
-    private record Batch(RenderType type, BufferBuilder.RenderedBuffer buffer) {
+    private record Batch(RenderType type, BufferBuilder.RenderedBuffer buffer, float nearestZ) {
+
+        private static final Comparator<Batch> BACK_TO_FRONT = Comparator.comparingDouble(Batch::nearestZ);
+
+        private static float findNearestZ(BufferBuilder.RenderedBuffer buffer) {
+            ByteBuffer vertices = buffer.vertexBuffer();
+            int stride = buffer.drawState().format().getVertexSize();
+            float nearest = Float.NEGATIVE_INFINITY;
+            for (int offset = 2 * Float.BYTES; offset < vertices.limit(); offset += stride) {
+                nearest = Math.max(nearest, vertices.getFloat(offset));
+            }
+            return Math.min(nearest, 0);
+        }
 
         private void draw() {
             type.setupRenderState();
@@ -66,7 +82,7 @@ public final class LateTranslucentRenderPass {
             if (currentType.mode() == VertexFormat.Mode.TRIANGLES) {
                 sortTriangles(buffer);
             }
-            BATCHES.add(new Batch(currentType, buffer));
+            BATCHES.add(new Batch(currentType, buffer, Batch.findNearestZ(buffer)));
         }
         currentType = null;
     }
@@ -105,6 +121,7 @@ public final class LateTranslucentRenderPass {
             BUFFER.end().release();
         }
         collecting = false;
+        drawStage = null;
         currentType = null;
         BUFFER.discard();
         BATCHES.clear();
@@ -115,14 +132,18 @@ public final class LateTranslucentRenderPass {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             clear();
             collecting = true;
+            drawStage = TranslucentRenderCompat.drawStage();
         } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             collecting = false;
             finishBatch();
-        } else if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            // 在粒子之后、世界空间 UI 之前，按提交顺序绘制半透明部件
+        } else if (event.getStage() == drawStage && !BATCHES.isEmpty()) {
+            boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
             try {
+                RenderSystem.depthMask(true);
+                BATCHES.sort(Batch.BACK_TO_FRONT);
                 BATCHES.forEach(Batch::draw);
             } finally {
+                RenderSystem.depthMask(depthMask);
                 clear();
             }
         }

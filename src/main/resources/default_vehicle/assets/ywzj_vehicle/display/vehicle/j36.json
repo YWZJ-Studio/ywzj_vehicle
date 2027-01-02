@@ -35,9 +35,20 @@
             "target": "world",
             "seat": "sighting_system",
             "view": "operator",
-            "offset": [0.3203125, 3.290625, 9.0290625],
+            "offset": [0.3203125, 3.290625, 9.031125],
             "rotation": [0, 0, 0],
-            "width": 0.228125,
+            "width": 0.23525,
+            "depth_test": true
+        },
+        {
+            "id": "ywzj_vehicle:rwr",
+            "script": "ywzj_vehicle:ui/rwr",
+            "target": "world",
+            "seat": "sighting_system",
+            "view": "operator",
+            "offset": [0.7109375, 3.290625, 9.031125],
+            "rotation": [0, 0, 0],
+            "width": 0.23525,
             "depth_test": true
         }
     ],

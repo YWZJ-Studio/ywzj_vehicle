@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.NotNull;
+import org.ywzj.vehicle.client.render.LateTranslucentRenderPass;
 import org.ywzj.vehicle.client.resource.InternalAssets;
 import org.ywzj.vehicle.entity.weapon.BulletEntity;
 import org.ywzj.vehicle.resource.BedrockModelLoader;
@@ -28,16 +29,17 @@ public class BulletEntityRenderer extends AmmoEntityRenderer<BulletEntity> {
         }
         var model = BedrockModelLoader.getModel(InternalAssets.BASIC_BULLET_MODEL);
         poseStack.pushPose();
-        {
+        try {
             poseStack.mulPose(Axis.YP.rotationDegrees(-trail.yaw()));
             poseStack.mulPose(Axis.XP.rotationDegrees(trail.pitch()));
             poseStack.translate(0, 0, trail.length() / 2.0);
             poseStack.scale(trail.width(), trail.width(), trail.length());
             RenderType type = RenderType.energySwirl(InternalAssets.BASIC_BULLET_TEXTURE, 15, 15);
-            VertexConsumer builder = bufferSource.getBuffer(type);
+            VertexConsumer builder = LateTranslucentRenderPass.getBufferSource(bufferSource).getBuffer(type);
             model.renderToBuffer(poseStack, builder, packedLight, OverlayTexture.NO_OVERLAY, bullet.getTracerR(), bullet.getTracerG(), bullet.getTracerB(), 1);
+        } finally {
+            poseStack.popPose();
         }
-        poseStack.popPose();
     }
 
     @Override

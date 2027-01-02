@@ -93,6 +93,7 @@ public final class VehicleBedrockModel {
         if (invisibleBones != null) {
             invisibleBones.forEach(invisibleBone -> invisibleBone.visible = false);
         }
+        MultiBufferSource lateTranslucentBufferSource = LateTranslucentRenderPass.getBufferSource(bufferSource);
         for (BakedSpecialBoneEntry entry : bakedSpecialBoneEntries) {
             if (instance.getBone(entry.boneIndex) == null || !isVisible(instance, entry.boneIndex, rootIndex)) {
                 continue;
@@ -101,20 +102,19 @@ public final class VehicleBedrockModel {
             switch (entry.effect.type) {
                 case MUZZLE_FLASH -> {
                     RenderType type = ModRenderTypes.muzzleFlash(effectTexture);
-                    instance.renderSingleBone(poseStack, entry.boneIndex, bufferSource, type, type, packedLight,
+                    instance.renderSingleBone(poseStack, entry.boneIndex, lateTranslucentBufferSource, type, type, packedLight,
                             packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, true);
                 }
                 case TRANSPARENT -> {
-                    MultiBufferSource buffers = LateTranslucentRenderPass.getBufferSource(bufferSource);
                     var bone = instance.baseModel().bones()[entry.boneIndex];
                     if (bone.hasQuadsInTree()) {
                         instance.renderSingleBonePass(poseStack, entry.boneIndex,
-                                buffers.getBuffer(ModRenderTypes.cubeTransparent(effectTexture)),
+                                lateTranslucentBufferSource.getBuffer(ModRenderTypes.cubeTransparent(effectTexture)),
                                 packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, true, true);
                     }
                     if (bone.hasVerticesInTree()) {
                         instance.renderSingleBonePass(poseStack, entry.boneIndex,
-                                buffers.getBuffer(ModRenderTypes.polyMeshTransparent(effectTexture)),
+                                lateTranslucentBufferSource.getBuffer(ModRenderTypes.polyMeshTransparent(effectTexture)),
                                 packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F, false, true);
                     }
                 }

@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.ywzj.vehicle.particle.RocketPropulsionSmokeOption;
+import org.ywzj.vehicle.vehicle.LocalVehiclePlayer;
 
 @OnlyIn(Dist.CLIENT)
 public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
@@ -35,9 +36,17 @@ public class RocketPropulsionSmokeParticle extends TextureSheetParticle {
         @Override
         public void end(Tesselator tesselator) {
             try {
+                BufferBuilder buffer = tesselator.getBuilder();
+                LocalVehiclePlayer player = LocalVehiclePlayer.instance;
+                if (!buffer.isCurrentBatchEmpty() && player != null && player.onVehicle()
+                        && player.viewType == LocalVehiclePlayer.ViewType.OPERATOR) {
+                    RenderSystem.depthMask(true);
+                    buffer.setQuadSorting(RenderSystem.getVertexSorting());
+                }
                 PARTICLE_SHEET_TRANSLUCENT.end(tesselator);
                 var emission = EMISSION.endOrDiscardIfEmpty();
                 if (emission != null) {
+                    RenderSystem.depthMask(false);
                     RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE,
                             GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
                     BufferUploader.drawWithShader(emission);

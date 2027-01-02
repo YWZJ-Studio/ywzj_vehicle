@@ -2,6 +2,7 @@ package org.ywzj.vehicle.client.resource.vehicle;
 
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.BoneIndexProvider;
 import com.github.mcmodderanchor.simplebedrockmodel.v1.common.animation.BedrockAnimation;
+import net.minecraft.server.packs.resources.ResourceManager;
 import org.mozillaa.javascript.*;
 import org.ywzj.vehicle.YwzjVehicle;
 import org.ywzj.vehicle.api.scripts.ScriptContextFactory;
@@ -29,10 +30,12 @@ public abstract class VehicleDisplay<E extends AbstractVehicle, CTX extends Clie
     protected Map<String, Function> scriptFunctions = new HashMap<>();
     protected VehicleDisplay<E, CTX> cabinDisplay;
     private final List<VehicleKeyHint> keyHints;
+    private final List<VehicleUiPojo> uiDefinitions;
     private List<VehicleUi> ui = List.of();
 
     protected VehicleDisplay(VehicleDisplayPojo pojo) {
         super(pojo);
+        this.uiDefinitions = pojo.ui;
         if (pojo.cabinModel != null) {
             pojo.model = pojo.cabinModel;
             pojo.texture = pojo.cabinTexture;
@@ -217,8 +220,8 @@ public abstract class VehicleDisplay<E extends AbstractVehicle, CTX extends Clie
         return ui;
     }
 
-    public void setUi(List<VehicleUi> ui) {
-        this.ui = ui;
+    public void initializeUi(ResourceManager resources, ScriptManager scripts) {
+        this.ui = VehicleUi.load(uiDefinitions, displayId, resources, scripts);
     }
 
 }

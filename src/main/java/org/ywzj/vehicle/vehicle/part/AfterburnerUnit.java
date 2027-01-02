@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.ywzj.vehicle.client.render.LateTranslucentRenderPass;
 import org.ywzj.vehicle.client.render.ModRenderTypes;
 import org.ywzj.vehicle.client.resource.ClientAssetsManager;
 import org.ywzj.vehicle.client.resource.vehicle.FixedWingVehicleDisplay;
@@ -109,18 +110,19 @@ public class AfterburnerUnit extends SwitchableUnit<SwitchableUnitData> {
             return;
         }
         pPoseStack.pushPose();
-        {
+        try {
             pPoseStack.translate(afterburnerOffset.x, afterburnerOffset.y, afterburnerOffset.z);
             pPoseStack.scale(scale, scale, scale);
             pPoseStack.mulPose(Axis.YP.rotationDegrees(yRot));
             pPoseStack.mulPose(Axis.XP.rotationDegrees(xRot));
-            afterburnerModel.renderToBuffer(pPoseStack, bufferSource,
+            afterburnerModel.renderToBuffer(pPoseStack, LateTranslucentRenderPass.getBufferSource(bufferSource),
                     ModRenderTypes.afterburner(texture, VertexFormat.Mode.QUADS),
                     ModRenderTypes.afterburner(texture, VertexFormat.Mode.TRIANGLES),
                     pPackedLight,
                     OverlayTexture.pack(0f, false));
+        } finally {
+            pPoseStack.popPose();
         }
-        pPoseStack.popPose();
     }
 
     private void transitionOn() {

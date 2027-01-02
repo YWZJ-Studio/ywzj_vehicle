@@ -30,6 +30,7 @@
     },
     "uav": true,
     "structure_model": "ywzj_vehicle:vehicle/quadcopter",
+    "scripts": ["ywzj_vehicle:quadcopter_lights"],
     "parts": [
         {
             "id": "sighting_system",
@@ -50,6 +51,66 @@
             "optical_sight_type": "crt",
             "zoom_max": 8,
             "weapons": []
+        },
+        {
+            "id": "navigation_light_front_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.navigation_light",
+            "type": "ywzj_vehicle:light",
+            "render_bone": "illum_front_left",
+            "offset": [1.26809, 0.71094, 1.12199],
+            "direction": [1, -0.35, 1],
+            "color": [1, 0.022, 0.012],
+            "size": 0.038,
+            "lens_radius": 0.045,
+            "glow_radius": 0.85,
+            "intensity": 1.8,
+            "manual_control": false
+        },
+        {
+            "id": "navigation_light_front_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.navigation_light",
+            "type": "ywzj_vehicle:light",
+            "render_bone": "illum_front_right",
+            "offset": [-1.26809, 0.71094, 1.12199],
+            "direction": [-1, -0.35, 1],
+            "color": [0.018, 1, 0.055],
+            "size": 0.038,
+            "lens_radius": 0.045,
+            "glow_radius": 0.85,
+            "intensity": 1.8,
+            "manual_control": false
+        },
+        {
+            "id": "navigation_light_rear_left",
+            "name": "part.ywzj_vehicle.left_light",
+            "group": "part.ywzj_vehicle.navigation_light",
+            "type": "ywzj_vehicle:light",
+            "render_bone": "illum_rear_left",
+            "offset": [1.2598, 0.71094, -1.15433],
+            "direction": [1, -0.35, -1],
+            "color": [0.018, 1, 0.055],
+            "size": 0.038,
+            "lens_radius": 0.045,
+            "glow_radius": 0.85,
+            "intensity": 1.8,
+            "manual_control": false
+        },
+        {
+            "id": "navigation_light_rear_right",
+            "name": "part.ywzj_vehicle.right_light",
+            "group": "part.ywzj_vehicle.navigation_light",
+            "type": "ywzj_vehicle:light",
+            "render_bone": "illum_rear_right",
+            "offset": [-1.2598, 0.71094, -1.15433],
+            "direction": [-1, -0.35, -1],
+            "color": [1, 0.022, 0.012],
+            "size": 0.038,
+            "lens_radius": 0.045,
+            "glow_radius": 0.85,
+            "intensity": 1.8,
+            "manual_control": false
         }
     ]
 }

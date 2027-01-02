@@ -1,12 +1,54 @@
 <html>
 <head>
+    <meta name="aui-preload" content="true">
     <meta name="aui-viewport" content="mode=fixed, width=320, height=320, scale=native, user-scalable=no">
     <style>
         html, body { margin: 0; padding: 0; background: transparent; pointer-events: none; }
-        #radar { position: absolute; left: 0; top: 0; width: 320px; height: 320px; }
+        body {
+            --screen: #041710;
+            --grid: #215f49;
+            --frame: #4dbc79;
+            --ink: #67ff96;
+            --echo: #9affb5;
+            --lock: #d6ffdc;
+        }
+        #radar, #readouts { position: absolute; left: 0; top: 0; width: 320px; height: 320px; }
+        #readouts { transform-origin: 0 0; color: var(--ink); font-size: 22px; }
+        vehicle-readout {
+            display: none;
+            position: absolute;
+            height: 22px;
+            line-height: 22px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .off #offline, .search .online, .track .online, .search .scan, .track .lock { display: block; }
+        #offline { top: 149px; width: 320px; }
+        .angle { top: 5px; width: 84px; }
+        #min-angle { left: 0; }
+        #max-angle { right: 0; }
+        #range { top: 5px; left: 84px; width: 152px; }
+        .status { top: 296px; }
+        .mode { left: 0; width: 80px; }
+        #type { left: 80px; width: 160px; }
+        #zero { right: 0; width: 84px; }
+        #distance { left: 80px; width: 100px; }
+        #closing { left: 180px; width: 130px; }
     </style>
 </head>
 <body>
     <vehicle-canvas id="radar" width="320" height="320"></vehicle-canvas>
+    <div id="readouts">
+        <vehicle-readout id="offline">OFF</vehicle-readout>
+        <vehicle-readout id="min-angle" class="online angle"></vehicle-readout>
+        <vehicle-readout id="range" class="online"></vehicle-readout>
+        <vehicle-readout id="max-angle" class="online angle"></vehicle-readout>
+        <vehicle-readout class="scan status mode">SRC</vehicle-readout>
+        <vehicle-readout class="lock status mode">TRK</vehicle-readout>
+        <vehicle-readout id="type" class="scan status"></vehicle-readout>
+        <vehicle-readout id="zero" class="scan status">0M</vehicle-readout>
+        <vehicle-readout id="distance" class="lock status"></vehicle-readout>
+        <vehicle-readout id="closing" class="lock status"></vehicle-readout>
+    </div>
 </body>
 </html>
